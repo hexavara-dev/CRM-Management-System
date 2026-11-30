@@ -237,8 +237,8 @@ export function LeadsPipelineTab({
             </span>
           </label>
           <label className="space-y-1">
-            <span className="block text-xs font-medium">Project</span>
-            <Select value={projectId} onValueChange={setProjectId} disabled={projectsQuery.isLoading}><SelectTrigger aria-label="Filter project"><SelectValue placeholder="Semua Project" /></SelectTrigger><SelectContent><SelectItem value="all">Semua Project</SelectItem>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}{!projectsQuery.isLoading && projects.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Belum ada Project aktif</p>}</SelectContent></Select>
+            <span className="block text-xs font-medium">Product</span>
+            <Select value={projectId} onValueChange={setProjectId} disabled={projectsQuery.isLoading}><SelectTrigger aria-label="Filter product"><SelectValue placeholder="Semua Product" /></SelectTrigger><SelectContent><SelectItem value="all">Semua Product</SelectItem>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}{!projectsQuery.isLoading && projects.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Belum ada Product aktif</p>}</SelectContent></Select>
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium">Assigned Sales</span>

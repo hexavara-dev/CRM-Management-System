@@ -85,11 +85,11 @@ export default function ProjectDetailPage() {
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title={project?.name ?? "Project"} breadcrumbs={["Product Management", "Projects", project?.name ?? "Project"]} />
+        <PageHeader title={project?.name ?? "Product"} breadcrumbs={["Product Management", "Products", project?.name ?? "Product"]} />
         <div className="space-y-4 p-4">
           <PageHeading
             title={
-              project?.name ?? (isLoading ? "Loading..." : "Project not found")
+              project?.name ?? (isLoading ? "Loading..." : "Product not found")
             }
             extraCrumb={project?.name}
             actions={
@@ -112,12 +112,12 @@ export default function ProjectDetailPage() {
             <Skeleton className="h-64 rounded-xl" />
           ) : !project ? (
             <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
-              Project not found.{" "}
+              Product not found.{" "}
               <Link
                 href="/projects"
                 className="font-medium text-[#1980C0] hover:underline"
               >
-                Back to projects
+                Back to products
               </Link>
             </div>
           ) : (
@@ -133,14 +133,14 @@ export default function ProjectDetailPage() {
                     >
                       <Link href={`/projects/${project.id}/edit`}>
                         <Pencil className="size-4" />
-                        Ubah Proyek
+                        Ubah Product
                       </Link>
                     </Button>
                     {/* Tombol disabled tidak menerima hover, jadi alasan (title) dipasang di pembungkusnya. */}
                     <span
                       title={
                         (project.unitSummary?.total ?? 0) > 0
-                          ? "Proyek dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Proyek."
+                          ? "Product dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Product."
                           : undefined
                       }
                     >
@@ -159,7 +159,7 @@ export default function ProjectDetailPage() {
                         }}
                       >
                         <Trash2 className="size-4" />
-                        Hapus Proyek
+                        Hapus Product
                       </Button>
                     </span>
                   </div>
@@ -204,8 +204,8 @@ export default function ProjectDetailPage() {
                     className="h-7 gap-1 text-xs text-[#667085]"
                     aria-label={
                       summaryCollapsed
-                        ? "Tampilkan ringkasan proyek"
-                        : "Sembunyikan ringkasan proyek"
+                        ? "Tampilkan ringkasan product"
+                        : "Sembunyikan ringkasan product"
                     }
                   >
                     {summaryCollapsed ? (
@@ -296,25 +296,6 @@ export default function ProjectDetailPage() {
                     </div>
 
                     <div className="space-y-3">
-                      <InfoCard title="Detail Property">
-                        <dl className="space-y-2 text-[11px]">
-                          {[
-                            ["Code:", project.code],
-                            ["Status:", statusOf(project.isActive)],
-                            ["Total Units:", String(project.totalSlots)],
-                          ].map(([label, value]) => (
-                            <div
-                              key={label}
-                              className="flex items-center justify-between gap-2"
-                            >
-                              <dt className="text-[#6b6b6b]">{label}</dt>
-                              <dd className="font-medium text-[#1f1f1f]">
-                                {value}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </InfoCard>
                       <InfoCard title="Location Detail">
                         <p className="flex items-start gap-2 text-[11px] leading-4 text-[#6b6b6b]">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
@@ -393,12 +374,12 @@ export default function ProjectDetailPage() {
                     onSuccess: () => router.push("/projects"),
                   });
                 }}
-                title={`Hapus project “${project.name}”?`}
-                description="Tindakan ini permanen dan tidak dapat dibatalkan. Project yang masih memiliki unit harus dinonaktifkan terlebih dahulu."
+                title={`Hapus product “${project.name}”?`}
+                description="Tindakan ini permanen dan tidak dapat dibatalkan. Product yang masih memiliki unit harus dinonaktifkan terlebih dahulu."
                 loading={deleteProject.isPending}
                 confirmDisabled={deleteConfirmation.trim().toLowerCase() !== "delete"}
                 cancelLabel="Batal"
-                confirmLabel="Hapus project"
+                confirmLabel="Hapus product"
               >
                 <div className="space-y-1.5 py-2">
                   <label htmlFor="delete-project-confirmation" className="text-xs font-medium text-[#344054]">

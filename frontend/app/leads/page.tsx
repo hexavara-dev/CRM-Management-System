@@ -230,7 +230,7 @@ export default function LeadsPage() {
       },
       {
         id: "project",
-        header: "Project Diminati",
+        header: "Product Diminati",
         size: 170,
         accessorFn: (row) => row.project?.name || row.location?.name || "-",
         cell: ({ row }) =>
@@ -572,17 +572,17 @@ export default function LeadsPage() {
                       </span>
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-xs font-medium">Project</span>
+                      <span className="block text-xs font-medium">Product</span>
                       <Select
                         value={projectFilter}
                         onValueChange={setProjectFilter}
                         disabled={projectsQuery.isLoading}
                       >
                         <SelectTrigger aria-label="Filter project">
-                          <SelectValue placeholder="Semua Project" />
+                          <SelectValue placeholder="Semua Product" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">Semua Project</SelectItem>
+                          <SelectItem value="all">Semua Product</SelectItem>
                           {projectOptions.map((project) => (
                             <SelectItem
                               key={project.value}

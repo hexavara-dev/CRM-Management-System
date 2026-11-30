@@ -187,7 +187,7 @@ export default function FacilityConfigurationPage() {
                           </TableCell>
                         )}
                         {show("usage") && (
-                          <TableCell className="text-center text-sm text-[#1f1f1f]">{facility.usageCount} project</TableCell>
+                          <TableCell className="text-center text-sm text-[#1f1f1f]">{facility.usageCount} product</TableCell>
                         )}
                         {show("status") && (
                           <TableCell className="text-center">
