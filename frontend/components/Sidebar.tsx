@@ -218,7 +218,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           icon: CreditCard,
           visible: true,
           children: [
-            { title: "Projects", url: "/projects", icon: TextAlignStart },
+            { title: "Products", url: "/projects", icon: TextAlignStart },
             { title: "Types", url: "/types", icon: Barcode },
             {
               title: "Specifications & Media",

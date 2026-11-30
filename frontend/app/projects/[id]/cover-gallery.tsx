@@ -28,7 +28,7 @@ export function CoverGallery({ project }: { project: ProjectDetail }) {
           onClick={() => showImage(0)}
           className="relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#F4F4F5] disabled:cursor-default"
           aria-label={
-            main ? "Buka galeri foto proyek" : "Belum ada foto proyek"
+            main ? "Buka galeri foto product" : "Belum ada foto product"
           }
         >
           {main ? (

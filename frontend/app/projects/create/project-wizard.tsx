@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Box, MapPin, Sparkles } from "lucide-react";
+import { Box, ImagePlus, MapPin, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateProject, useUpdateProject } from "@/hooks/use-projects";
 import { buildProjectPayload } from "./build-payload";
@@ -133,7 +133,7 @@ export function ProjectWizard({
       });
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Data proyek belum valid.",
+                error instanceof Error ? error.message : "Data product belum valid.",
       );
       return null;
     }
@@ -221,11 +221,11 @@ export function ProjectWizard({
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title={projectId ? "Edit Project" : "Create Project"} breadcrumbs={["Product Management", "Projects", projectId ? "Edit Project" : "Create Project"]} />
+        <PageHeader title={projectId ? "Edit Product" : "Create Product"} breadcrumbs={["Product Management", "Products", projectId ? "Edit Product" : "Create Product"]} />
         <div className="space-y-4 p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <PageHeading
-              title={projectId ? "Edit Project" : "Create Project"}
+              title={projectId ? "Edit Product" : "Create Product"}
             />
             <Stepper current={step} clickable={!!projectId} onStepChange={goToStep} />
           </div>
@@ -296,38 +296,36 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <Box className="size-5" />
-                Informasi Proyek
+                Informasi Product
               </h3>
               <div className="grid items-start gap-x-6 gap-y-4 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                <Field label="Kode Proyek" required>
+                <Field label="Kode Product" required>
                   <Input
                     name="code"
-                    placeholder="Masukkan kode proyek"
+                    placeholder="Masukkan kode product"
                     defaultValue={initial?.info.code}
                     required
                     className={INPUT}
                   />
                 </Field>
-                <Field label="Nama Proyek" required>
+                <Field label="Nama Product" required>
                   <Input
                     name="name"
-                    placeholder="Masukkan nama proyek"
+                    placeholder="Masukkan nama product"
                     defaultValue={initial?.info.name}
                     required
                     className={INPUT}
                   />
                 </Field>
-                <Field label="Deskripsi Proyek (Opsional)">
+                <Field label="Deskripsi Product (Opsional)">
                   <MiniRichTextEditor
                     name="description"
                     initialValue={initial?.info.description}
                     className="min-h-48"
                   />
                 </Field>
-                </div>
-                <div className="min-w-0 space-y-4">
-                <Field label="Status Proyek" required>
+                <Field label="Status Product" required>
                   <SelectField
                     name="status"
                     placeholder="Pilih status"
@@ -339,7 +337,9 @@ export function ProjectWizard({
                     required
                   />
                 </Field>
-                  <Field label="Sampul Proyek (Opsional)" action={<CoverGuide />}>
+                </div>
+                <div className="min-w-0 space-y-4">
+                  <Field label="Sampul Product (Opsional)" action={<CoverGuide />}>
                     <CoverUpload
                     name="cover"
                     existing={existingMedia}
@@ -351,16 +351,21 @@ export function ProjectWizard({
                   </Field>
                 <Field label="Siteplan (Opsional)">
                   <div className="space-y-2">
-                    <label className="group relative flex aspect-square w-full max-w-[280px] cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-[#1980C0] bg-[#F6FAFD] transition hover:bg-[#EAF5FC] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
+                    <label className="group relative flex aspect-square w-full max-w-[280px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-dashed border-[#9CA3AF] bg-white text-xs text-[#6B6B6B] transition hover:border-[#1980C0] hover:text-[#1980C0] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
                       {siteplanPreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element -- object URL lokal atau URL storage.
                         <img src={siteplanPreviewUrl} alt="Preview siteplan" className="size-full object-contain" />
                       ) : (
-                        <span className="text-xs text-[#667085]">Klik untuk memilih siteplan</span>
+                        <>
+                          <ImagePlus className="size-12 text-[#D0D5DD]" strokeWidth={1.5} />
+                          <span>Tambah Baru</span>
+                        </>
                       )}
-                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-3 py-1.5 text-center text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
-                        {siteplanPreviewUrl ? "Klik untuk mengganti siteplan" : "Pilih gambar siteplan"}
-                      </span>
+                      {siteplanPreviewUrl && (
+                        <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-3 py-1.5 text-center text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+                          Klik untuk mengganti siteplan
+                        </span>
+                      )}
                       <Input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -399,7 +404,7 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <Sparkles className="size-5" />
-                Fasilitas Proyek
+                Fasilitas Product
               </h3>
               <FacilityPicker
                 selected={facilityAttributeIds}
@@ -411,7 +416,7 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <MapPin className="size-5" />
-                Alamat Proyek
+                Alamat Product
               </h3>
               <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
                 <RegionFields

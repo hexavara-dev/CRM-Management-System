@@ -58,16 +58,16 @@ export default function ProjectsPage() {
       <AppSidebar />
       <SidebarInset className="w-0">
         <PageHeader
-          title="Projects"
-          breadcrumbs={["Product Management", "Projects"]}
+          title="Products"
+          breadcrumbs={["Product Management", "Products"]}
           actions={
             <Button
               asChild
-              className="h-10 rounded-xl bg-[#1980C0] px-4 text-sm text-white hover:bg-[#166ea6]"
+              size="action"
             >
               <Link href="/projects/create">
                 <Plus className="size-4" />
-                Add Property
+                Add Product
               </Link>
             </Button>
           }
@@ -75,7 +75,7 @@ export default function ProjectsPage() {
         <div className="space-y-4 p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <SummaryCard
-              label="Total Project"
+              label="Total Product"
               value={data?.summary.total ?? "—"}
               color="text-[#1E9E55]"
             />
@@ -136,12 +136,12 @@ export default function ProjectsPage() {
                 </span>
                 <div className="space-y-1">
                   <h2 className="text-sm font-semibold text-[#991B1B]">
-                    Daftar proyek belum dapat dimuat
+                    Daftar product belum dapat dimuat
                   </h2>
                   <p className="text-xs leading-5 text-[#7F1D1D]">
                     {errorMessage(
                       error,
-                      "Terjadi masalah saat memuat data proyek.",
+                      "Terjadi masalah saat memuat data product.",
                     )}
                   </p>
                 </div>
@@ -163,13 +163,13 @@ export default function ProjectsPage() {
           ) : !data ? (
             <div role="status" className="grid min-h-[50vh] place-items-center content-center gap-3 text-sm text-[#475467]">
               <LoaderCircle className="size-10 animate-spin text-[#1980C0]" />
-              Memuat daftar proyek...
+              Memuat daftar product...
             </div>
           ) : projects.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
               {data.summary.total === 0
-                ? "Belum ada proyek. Klik Add Property untuk membuat proyek pertama."
-                : "Tidak ada proyek yang cocok dengan pencarian atau filter."}
+                ? "Belum ada product. Klik Add Product untuk membuat product pertama."
+                : "Tidak ada product yang cocok dengan pencarian atau filter."}
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

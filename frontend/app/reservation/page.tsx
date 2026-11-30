@@ -84,8 +84,7 @@ export default function ReservationPage() {
           actions={
             <Button
               type="button"
-              size="lg"
-              className="px-4 shadow-[0_5px_14px_rgba(11,127,232,0.22)]"
+              size="action"
               onClick={() => setIsCreateDialogOpen(true)}
             >
               <Plus data-icon="inline-start" />

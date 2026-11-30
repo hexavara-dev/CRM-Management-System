@@ -314,7 +314,7 @@ export default function TypesPage() {
                   type="button"
                   onClick={openCreate}
                   disabled={!data?.projects.length}
-                  className="h-10 rounded-xl bg-[#0866FF] px-4 text-sm hover:bg-[#0757D5]"
+                  size="action"
                 >
                   <Plus className="size-4" />
                   Tambah Tipe
@@ -323,7 +323,7 @@ export default function TypesPage() {
             </div>
           </div>
           <p className="-mt-3 text-sm text-[#475467]">
-            Kelola tipe unit (rumah) di setiap project perumahan.
+            Kelola tipe unit (rumah) di setiap product perumahan.
           </p>
 
           {isLoading ? (
@@ -342,7 +342,7 @@ export default function TypesPage() {
                 valueClassName="text-[#101828]"
               />
               <Metric
-                label="Total Project"
+                label="Total Product"
                 value={data?.summary.totalProjects ?? 0}
                 icon={Building2}
                 className="bg-[#EAFBEF] text-[#12833B]"
@@ -356,7 +356,7 @@ export default function TypesPage() {
                 valueClassName="text-[#101828]"
               />
               <Metric
-                label="Rata-rata Tipe / Project"
+                label="Rata-rata Tipe / Product"
                 value={(data?.summary.averageTypes ?? 0).toLocaleString(
                   "id-ID",
                   { maximumFractionDigits: 1 },
@@ -371,7 +371,7 @@ export default function TypesPage() {
           <section className="overflow-hidden rounded-xl border border-[#E4EAF2] bg-white">
             <div className="grid gap-3 border-b border-[#E4EAF2] bg-[#FCFDFF] p-4 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(160px,0.8fr)_minmax(240px,1.6fr)_minmax(160px,0.8fr)]">
               <div className="space-y-1.5 text-xs font-semibold text-[#344054]">
-                <span>Project</span>
+                <span>Product</span>
                 <SearchableSelect
                   value={projectFilter === "all" ? undefined : projectFilter}
                   onChange={(value) =>
@@ -380,8 +380,8 @@ export default function TypesPage() {
                       setTypeFilter("all");
                     })
                   }
-                  placeholder="Semua Project"
-                  searchPlaceholder="Cari project..."
+                  placeholder="Semua Product"
+                  searchPlaceholder="Cari product..."
                   options={(data?.projects ?? []).map((project) => ({
                     value: project.id,
                     label: project.name,
@@ -454,7 +454,7 @@ export default function TypesPage() {
                     <TableRow className="bg-[#F5F8FC] hover:bg-[#F5F8FC]">
                       {[
                         "No.",
-                        "Project",
+                        "Product",
                         "Type",
                         "Gambar",
                         "Spesifikasi Utama",
