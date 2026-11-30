@@ -49,4 +49,39 @@ describe('StatisticsUseCases pipelines', () => {
       ['Won', 0],
     ]);
   });
+
+  it('counts products that have a configured product type for the dashboard summary', async () => {
+    const db = fakePrisma({ 'product.count': 3 });
+    const stats = await new StatisticsUseCases(db as never).getStatistics('t-1');
+
+    expect(stats.totalProducts).toBe(3);
+    expect(db.product!.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId: 't-1', variants: { some: {} } }),
+      })
+    );
+  });
+
+  it('returns the project, unit, and type for each upcoming visit', async () => {
+    const db = fakePrisma();
+    await new StatisticsUseCases(db as never).getStatistics('t-1');
+
+    expect(db.viewing!.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          unit: {
+            select: {
+              code: true,
+              variant: {
+                select: {
+                  name: true,
+                  product: { select: { name: true } },
+                },
+              },
+            },
+          },
+        }),
+      })
+    );
+  });
 });

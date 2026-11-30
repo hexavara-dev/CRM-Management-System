@@ -2,11 +2,11 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 
 export interface StatisticsResult {
   totalProjectActive: number;
-  totalTypes: number;
+  totalProducts: number;
   totalUnits: number;
   summaryChanges: {
     projects: number | null;
-    types: number | null;
+    products: number | null;
     units: number | null;
     ongoingDeals: number | null;
     wonDeals: number | null;
@@ -264,10 +264,12 @@ export class StatisticsUseCases {
       },
     });
 
-    const [totalProjectActive, totalTypes, totalUnits, leadStages, dealStages] =
+    const [totalProjectActive, totalProducts, totalUnits, leadStages, dealStages] =
       await Promise.all([
         this.prisma.product.count({ where: { tenantId, isActive: true } }),
-        this.prisma.productVariant.count({ where: { tenantId } }),
+        // A product belongs to one product category and is counted only after it
+        // has at least one product type. This avoids counting structural categories.
+        this.prisma.product.count({ where: { tenantId, variants: { some: {} } } }),
         this.prisma.productUnit.count({ where: { tenantId } }),
         this.prisma.stage.findMany({
           where: { tenantId, entityType: 'lead', isActive: true },
@@ -281,10 +283,10 @@ export class StatisticsUseCases {
         }),
       ]);
 
-    const [previousProjects, previousTypes, previousUnits, previousOngoingDeals, previousWonDeals, previousLostDeals] =
+    const [previousProjects, previousProducts, previousUnits, previousOngoingDeals, previousWonDeals, previousLostDeals] =
       await Promise.all([
         this.prisma.product.count({ where: { tenantId, isActive: true, createdAt: { lt: currentMonthStart } } }),
-        this.prisma.productVariant.count({ where: { tenantId, createdAt: { lt: currentMonthStart } } }),
+        this.prisma.product.count({ where: { tenantId, variants: { some: {} }, createdAt: { lt: currentMonthStart } } }),
         this.prisma.productUnit.count({ where: { tenantId, createdAt: { lt: currentMonthStart } } }),
         this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, ...openDealStatus } }),
         this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, status: { is: { isClosingStatus: true } } } }),
@@ -315,6 +317,17 @@ export class StatisticsUseCases {
             name: true,
             customer: { select: { firstName: true, lastName: true } },
             location: { select: { name: true } },
+            unit: {
+              select: {
+                code: true,
+                variant: {
+                  select: {
+                    name: true,
+                    product: { select: { name: true } },
+                  },
+                },
+              },
+            },
           },
         }),
         this.prisma.productUnit.groupBy({
@@ -356,11 +369,11 @@ export class StatisticsUseCases {
 
     return {
       totalProjectActive,
-      totalTypes,
+      totalProducts,
       totalUnits,
       summaryChanges: {
         projects: percentageChange(totalProjectActive, previousProjects),
-        types: percentageChange(totalTypes, previousTypes),
+        products: percentageChange(totalProducts, previousProducts),
         units: percentageChange(totalUnits, previousUnits),
         ongoingDeals: percentageChange(ongoingDeals, previousOngoingDeals),
         wonDeals: percentageChange(wonDeals, previousWonDeals),
