@@ -261,8 +261,8 @@ export function ReservationDetailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="overflow-visible sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>
             {mode === "edit" ? "Ubah Reservasi" : "Detail Reservasi"}
           </DialogTitle>
@@ -289,8 +289,10 @@ export function ReservationDetailDialog({
           <p className="py-8 text-center text-sm">Reservasi tidak ditemukan.</p>
         ) : mode === "detail" ? (
           <>
-            <Details reservation={reservation} />
-            <DialogFooter>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+              <Details reservation={reservation} />
+            </div>
+            <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
               <Button type="button" variant="outline" onClick={onClose}>
                 Tutup
               </Button>
@@ -301,8 +303,9 @@ export function ReservationDetailDialog({
           </>
         ) : (
           <FormProvider {...form}>
-            <form onSubmit={submit} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <LabelText htmlFor="edit-reservation-project">
                     Project
@@ -513,12 +516,13 @@ export function ReservationDetailDialog({
                   />
                 </div>
               </div>
-              {update.isError && (
-                <div role="alert">
-                  <ErrorText>{reservationErrorMessage(update.error)}</ErrorText>
-                </div>
-              )}
-              <DialogFooter>
+                {update.isError && (
+                  <div role="alert" className="mt-4">
+                    <ErrorText>{reservationErrorMessage(update.error)}</ErrorText>
+                  </div>
+                )}
+              </div>
+              <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
                 <Button
                   type="button"
                   variant="outline"

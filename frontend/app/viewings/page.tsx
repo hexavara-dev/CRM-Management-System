@@ -449,18 +449,16 @@ export default function ViewingsPage() {
                   Add Visit
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-2xl">
-                <DialogHeader>
+              <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                <DialogHeader className="shrink-0 border-b px-6 py-4">
                   <DialogTitle>Add Visit Schedule</DialogTitle>
                   <DialogDescription>
                     Buat jadwal visit untuk customer.
                   </DialogDescription>
                 </DialogHeader>
                 <FormProvider {...addForm}>
-                  <form
-                    onSubmit={addForm.handleSubmit(onSubmitAdd)}
-                    className="grid grid-cols-2 gap-4"
-                  >
+                  <form onSubmit={addForm.handleSubmit(onSubmitAdd)} className="flex min-h-0 flex-1 flex-col">
+                    <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
                     <FormSelect
                       name="customerId"
                       label="Nama Customer"
@@ -568,20 +566,19 @@ export default function ViewingsPage() {
                         rows={4}
                       />
                     </div>
-                    <div className="col-span-2">
-                      <DialogFooter>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setIsAddDialogOpen(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button type="submit" disabled={isCreating}>
-                          {isCreating ? "Saving..." : "Save Visit"}
-                        </Button>
-                      </DialogFooter>
                     </div>
+                    <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsAddDialogOpen(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={isCreating}>
+                        {isCreating ? "Saving..." : "Save Visit"}
+                      </Button>
+                    </DialogFooter>
                   </form>
                 </FormProvider>
               </DialogContent>
@@ -648,18 +645,16 @@ export default function ViewingsPage() {
       </SidebarInset>
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Edit Visit Schedule</DialogTitle>
             <DialogDescription>
               Update visit information and follow-up progress.
             </DialogDescription>
           </DialogHeader>
           <FormProvider {...editForm}>
-            <form
-              onSubmit={editForm.handleSubmit(onSubmitEdit)}
-              className="grid grid-cols-2 gap-4"
-            >
+            <form onSubmit={editForm.handleSubmit(onSubmitEdit)} className="flex min-h-0 flex-1 flex-col">
+              <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
               {user?.role === "owner" && (
                 <FormSelect
                   name="customerId"
@@ -765,20 +760,19 @@ export default function ViewingsPage() {
                   rows={4}
                 />
               </div>
-              <div className="col-span-2">
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsEditDialogOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isUpdating}>
-                    {isUpdating ? "Saving..." : "Save Changes"}
-                  </Button>
-                </DialogFooter>
               </div>
+              <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isUpdating}>
+                  {isUpdating ? "Saving..." : "Save Changes"}
+                </Button>
+              </DialogFooter>
             </form>
           </FormProvider>
         </DialogContent>
