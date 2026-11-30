@@ -34,8 +34,8 @@ assert.deepEqual(payload.locations, [
 assert.deepEqual(payload.units, [{ code: "A-01", variantIndex: 0, typeVariantIndex: 0, locationKey: "n2" }]); // Reserved tidak dikirim
 // Tanda "sudah terjual" manual dikirim, termasuk pembatalannya.
 assert.deepEqual(
-  buildProjectPayload({ info, unitTypes: [type36], nodes, units: [{ ...units[0], status: "Sold" }, { ...units[0], id: "u2", code: "A-02", status: "Available" }] }).units.map((u) => u.status),
-  ["SOLD", "AVAILABLE"],
+  buildProjectPayload({ info, unitTypes: [type36], nodes, units: [{ ...units[0], status: "Sold" }, { ...units[0], id: "u2", code: "A-02", status: "Available" }, { ...units[0], id: "u3", code: "A-03", status: "Blocked" }] }).units.map((u) => u.status),
+  ["SOLD", "AVAILABLE", "BLOCKED"],
 );
 
 assert.throws(() => buildProjectPayload({ info, unitTypes: [type36], nodes: [{ ...nodes[0], level: "Room" }], units: [] }), /belum didukung/);

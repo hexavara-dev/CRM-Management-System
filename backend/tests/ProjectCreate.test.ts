@@ -318,6 +318,7 @@ describe('project request validation', () => {
     const unit = { code: 'U1', variantIndex: 0, status: 'SOLD' };
     expect(validateProduct({ ...base, units: [unit] }).units?.[0]).toMatchObject({ status: 'SOLD' });
     expect(validateProduct({ units: [unit] }, true).units).toHaveLength(1);
+    expect(validateProduct({ ...base, units: [{ ...unit, status: 'BLOCKED' }] }).units?.[0]).toMatchObject({ status: 'BLOCKED' });
   });
 
   it('only accepts available or sold new units; a fake id does not bypass it on create', () => {

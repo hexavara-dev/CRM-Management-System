@@ -67,6 +67,12 @@ describe('project edit wizard persistence', () => {
     expect(tx.productUnit.deleteMany).not.toHaveBeenCalled();
   });
 
+  it('blocks a unit without transactions', async () => {
+    const { tx, prisma } = fixture('SOLD');
+    await new ProductUseCase(prisma as never).update('p-1', 't-1', { ...baseInput, units: [{ ...baseInput.units[0]!, status: 'BLOCKED' }] });
+    expect(tx.productUnit.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'BLOCKED' }) }));
+  });
+
   it('marks a unit without transactions as sold and back', async () => {
     const sold = fixture();
     await new ProductUseCase(sold.prisma as never).update('p-1', 't-1', {
