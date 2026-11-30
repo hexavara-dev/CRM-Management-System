@@ -29,7 +29,6 @@ export function requestLogMiddleware(req: Request, res: Response, next: NextFunc
   const requestId = randomUUID();
   const started = performance.now();
   res.locals.requestId = requestId;
-  res.setHeader('X-Request-Id', requestId);
 
   const originalJson = res.json.bind(res);
   res.json = ((body: unknown) => {

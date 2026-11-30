@@ -1,4 +1,5 @@
-import { mapHttpError } from '../src/infrastructure/utils/HttpErrorMapper.js';
+import { jest } from '@jest/globals';
+import { mapHttpError, respondWithError } from '../src/infrastructure/utils/HttpErrorMapper.js';
 
 describe('mapHttpError', () => {
   it.each([
@@ -88,5 +89,37 @@ describe('mapHttpError', () => {
     expect(
       mapHttpError({ message: 'Invalid `prisma.product.create()`\nForeign key constraint violated on the fields: (`category_id`)' })
     ).toEqual({ status: 409, message: 'Data terkait tidak ditemukan atau masih dipakai di tempat lain.' });
+  });
+
+  it('returns only a user-facing error and keeps codes and request IDs out of the response', () => {
+    const response = {
+      locals: { requestId: '36b69a5e-b765-4ba0-99f9-3d1819dd03d3' },
+      status: jest.fn(),
+      json: jest.fn(),
+    };
+    response.status.mockReturnValue(response);
+
+    respondWithError(response as never, new Error('Nomor HP sudah terdaftar pada Lead lain (conflict)'));
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({
+      error: 'Nomor HP sudah terdaftar pada Lead lain',
+    });
+  });
+
+  it('returns a clear duplicate-email error without technical detail', () => {
+    const response = {
+      locals: {},
+      status: jest.fn(),
+      json: jest.fn(),
+    };
+    response.status.mockReturnValue(response);
+
+    respondWithError(response as never, new Error('Email sudah terdaftar pada Lead lain (conflict)'));
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({
+      error: 'Email sudah terdaftar pada Lead lain',
+    });
   });
 });

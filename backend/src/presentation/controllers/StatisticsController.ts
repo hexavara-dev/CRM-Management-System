@@ -10,7 +10,7 @@ export class StatisticsController {
       // 1. Get tenantId from decoded JWT user object
       const user = (req as any).user;
       if (!user || (!user.tenantId && !user.tenant_id)) {
-        return res.status(401).json({ error: 'Tenant not identified in session' });
+        return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
 
       const tenantId = user.tenantId || user.tenant_id;

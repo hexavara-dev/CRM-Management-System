@@ -23,7 +23,7 @@ function handle(
     try {
       const result = await action(tenantOf(req), req);
       if (result === null) {
-        res.status(404).json({ error: 'Availability data not found' });
+        res.status(404).json({ error: 'Data ketersediaan tidak ditemukan.' });
         return;
       }
       res.status(statusCode).json(result);

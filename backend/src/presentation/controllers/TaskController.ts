@@ -9,7 +9,7 @@ export class TaskController {
   async create(req: Request, res: Response) {
     try {
       const tenantId = (req as any).user?.tenantId;
-      if (!tenantId) return res.status(401).json({ error: 'Tenant context missing' });
+      if (!tenantId) return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       const result = await this.taskUseCases.create(validateTaskCreate(req.body?.data ?? req.body), tenantId);
       return res.status(201).json(result);
     } catch (error: any) {
@@ -40,7 +40,7 @@ export class TaskController {
   async getMe(req: Request, res: Response) {
     try {
       const userId = (req as any).user?.userId;
-      if (!userId) return res.status(401).json({ error: 'User context missing' });
+      if (!userId) return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       const result = await this.taskUseCases.getTasksByUser(req, userId);
       return res.status(200).json(result);
     } catch (error: any) {

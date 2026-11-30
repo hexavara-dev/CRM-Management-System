@@ -27,13 +27,13 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
     try {
       cookieToken = decodeURIComponent(encodedCookieToken);
     } catch {
-      return res.status(401).json({ error: 'Unauthorized. Invalid access token.' });
+      return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
     }
   }
   let accessToken = cookieToken || req.headers.authorization;
 
   if (!accessToken) {
-    return res.status(401).json({ error: 'Unauthorized. Access token not provided' });
+    return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
   }
 
   while (accessToken.toLowerCase().startsWith('bearer ')) {
@@ -52,7 +52,7 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
     ) throw new Error('Invalid token payload');
     decodedAccessToken = decoded;
   } catch {
-    return res.status(401).json({ error: 'Unauthorized. Invalid access token.' });
+    return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
   }
 
   try {
@@ -60,7 +60,7 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
       where: { id: decodedAccessToken.userId, tenantId: decodedAccessToken.tenantId },
       select: { id: true, tenantId: true, role: true, isActive: true, tenant: { select: { isActive: true } } },
     });
-    if (!user) return res.status(401).json({ error: 'Unauthorized. Invalid access token.' });
+    if (!user) return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
     // Menonaktifkan user langsung memutus sesinya, tanpa menunggu token kedaluwarsa.
     if (user.isActive === false) return res.status(401).json({ error: 'Akun Anda tidak aktif. Hubungi administrator.' });
     // Company Inactive memutus semua user-nya; super admin tidak terpengaruh.
@@ -100,7 +100,7 @@ export const authMiddleware = createAuthMiddleware(prisma);
 /** Endpoint pengelolaan company: memeriksa akun super admin, termasuk saat sedang membuka company lain. */
 export const requireSuperAdmin = (req: Request, res: Response, next: NextFunction) => {
   if ((req as any).user?.superAdmin !== true) {
-    return res.status(403).json({ error: 'Forbidden. Insufficient permissions' });
+    return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
   }
   next();
 };
@@ -108,7 +108,7 @@ export const requireSuperAdmin = (req: Request, res: Response, next: NextFunctio
 export const requireRole = (role: string) => {
   return (req: Request, res: Response, next: NextFunction) => {
     if ((req as any).user.role !== role) {
-      return res.status(403).json({ error: 'Forbidden. Insufficient permissions' });
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
     }
     next();
   };
