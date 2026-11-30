@@ -169,7 +169,6 @@ export function mapHttpError(error: unknown): MappedHttpError {
 
 export function respondWithError(res: Response, error: unknown) {
   const mapped = mapHttpError(error);
-  const requestId = typeof res.locals?.requestId === 'string' ? res.locals.requestId : undefined;
   const candidate = error as {
     name?: unknown;
     code?: unknown;
@@ -187,20 +186,42 @@ export function respondWithError(res: Response, error: unknown) {
   const internalMessage = safeErrorText(candidate?.message);
   const stack = safeErrorText(candidate?.stack);
   const failure: RequestFailureDetails = {
-    clientMessage: mapped.message,
+    clientMessage: clientMessage(mapped.status, mapped.message),
     errorType,
     errorCode,
     ...(internalMessage ? { internalMessage } : {}),
     ...(stack ? { stack } : {}),
   };
   res.locals.requestFailure = failure;
-  const message =
-    requestId && mapped.status >= 500
-      ? `${mapped.message} Kode laporan: ${requestId}`
-      : mapped.message;
+  const message = clientMessage(mapped.status, mapped.message);
   return res.status(mapped.status).json({
     error: message,
-    code: errorCode,
-    ...(requestId ? { requestId } : {}),
   });
+}
+
+/** Only deliberately user-facing business messages may cross the HTTP boundary. */
+function clientMessage(status: MappedHttpError['status'], message: string): string {
+  const cleaned = message.replace(/\s*\(conflict\)\.?$/i, '').trim();
+  if (/^Nomor HP sudah terdaftar pada Lead lain\.?$/i.test(cleaned)) return cleaned;
+  if (/^Email sudah terdaftar pada Lead lain\.?$/i.test(cleaned)) return cleaned;
+  if (/^Kode unit sudah dipakai/i.test(cleaned)) return cleaned;
+  if (/^Kode proyek sudah dipakai/i.test(cleaned)) return cleaned;
+  if (/^Data terkait tidak ditemukan atau masih dipakai/i.test(cleaned)) return cleaned;
+
+  switch (status) {
+    case 400:
+      return 'Data yang diisi belum valid. Periksa kembali formulir Anda.';
+    case 401:
+      return 'Sesi Anda telah berakhir. Silakan masuk kembali.';
+    case 403:
+      return 'Anda tidak memiliki akses untuk melakukan tindakan ini.';
+    case 404:
+      return 'Data yang diminta tidak ditemukan.';
+    case 409:
+      return 'Data tidak dapat diproses karena bertentangan dengan data yang sudah ada.';
+    case 503:
+      return 'Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.';
+    default:
+      return 'Terjadi gangguan pada sistem. Silakan coba lagi.';
+  }
 }

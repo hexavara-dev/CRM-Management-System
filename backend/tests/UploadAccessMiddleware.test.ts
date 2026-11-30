@@ -35,7 +35,7 @@ describe('uploadTenantAccessMiddleware', () => {
 
     expect(next).not.toHaveBeenCalled();
     expect(response.status).toHaveBeenCalledWith(404);
-    expect(response.json).toHaveBeenCalledWith({ error: 'File not found.' });
+    expect(response.json).toHaveBeenCalledWith({ error: 'File tidak ditemukan.' });
   });
 
   it('rejects malformed encoded paths', () => {

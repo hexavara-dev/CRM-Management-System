@@ -27,7 +27,7 @@ export class DealController {
     try {
       const { tenantId } = (req as any).user || {};
       if (!tenantId) {
-        return res.status(401).json({ error: 'Tenant context missing' });
+        return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
 
       const { page, limit } = parsePagination(req.query as Record<string, unknown>);

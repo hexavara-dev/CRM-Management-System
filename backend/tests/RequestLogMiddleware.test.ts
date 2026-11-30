@@ -33,7 +33,7 @@ describe('request logging', () => {
     response.emit('finish');
 
     expect(next).toHaveBeenCalledTimes(1);
-    expect(response.setHeader).toHaveBeenCalledWith('X-Request-Id', expect.any(String));
+    expect(response.setHeader).not.toHaveBeenCalled();
     const entry = JSON.parse(log.mock.calls[0]?.[1] as string);
     expect(entry).toMatchObject({ action: 'POST /api/auth/login', status: 401 });
     expect(entry.request.body).toEqual({
@@ -56,12 +56,10 @@ describe('request logging', () => {
 
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledWith({
-      error: 'An unexpected server error occurred. Kode laporan: request-123',
-      code: 'HTTP_500',
-      requestId: 'request-123',
+      error: 'Terjadi gangguan pada sistem. Silakan coba lagi.',
     });
     expect(response.locals.requestFailure).toMatchObject({
-      clientMessage: 'An unexpected server error occurred.',
+      clientMessage: 'Terjadi gangguan pada sistem. Silakan coba lagi.',
       errorType: 'Error',
       errorCode: 'HTTP_500',
       internalMessage: 'private database password',
