@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { buildMenuSections } from "@/components/Sidebar";
+import { buildMenuSections, SUPER_ADMIN_MENU } from "@/components/Sidebar";
 
 const matches = (pathname: string, url: string) =>
   url === "/" ? pathname === "/" : pathname === url || pathname.startsWith(`${url}/`);
@@ -23,7 +23,7 @@ export function getBreadcrumbTrail(pathname: string): string[] {
     }
   };
 
-  for (const section of buildMenuSections(true)) {
+  for (const section of [...buildMenuSections(true), ...SUPER_ADMIN_MENU]) {
     for (const item of section.items) {
       if (item.children) {
         for (const child of item.children) {
