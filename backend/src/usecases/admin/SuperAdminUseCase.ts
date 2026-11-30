@@ -7,10 +7,19 @@ export const COMPANY_ROLES = ['owner', 'member'] as const;
 export type CompanyRole = (typeof COMPANY_ROLES)[number];
 export const SUPER_ADMIN_ROLE = 'super_admin';
 
-export type CompanyUserInput = { name: string; email: string; password: string; role: CompanyRole };
-export type CompanyUserUpdate = { name?: string; role?: CompanyRole; password?: string };
+export type CompanyUserInput = { name: string; email: string; password: string; role: CompanyRole; isActive?: boolean };
+export type CompanyUserUpdate = { name?: string; role?: CompanyRole; password?: string; isActive?: boolean };
 
-const USER_SELECT = { id: true, name: true, email: true, role: true, createdAt: true } as const;
+export type UserListFilter = {
+  page: number;
+  limit: number;
+  search?: string | undefined;
+  companyId?: string | undefined;
+  role?: CompanyRole | undefined;
+  status?: 'active' | 'inactive' | undefined;
+};
+
+const USER_SELECT ={ id: true, name: true, email: true, role: true, isActive: true, createdAt: true } as const;
 /** Company milik super admin (platform) tidak termasuk company yang dikelola. */
 const MANAGED_COMPANY = { users: { none: { role: SUPER_ADMIN_ROLE } } } satisfies Prisma.CompanyWhereInput;
 
@@ -39,6 +48,31 @@ export class SuperAdminUseCase {
       adminCount: count(company.id, 'owner'),
       salesCount: count(company.id, 'member'),
     }));
+  }
+
+  /** Semua user Admin Perusahaan dan Sales lintas company (tanpa super admin). */
+  async listUsers(filter: UserListFilter) {
+    const search = filter.search?.trim();
+    const where: Prisma.UserWhereInput = {
+      role: filter.role ?? { in: [...COMPANY_ROLES] },
+      tenant: { ...MANAGED_COMPANY, ...(filter.companyId ? { id: filter.companyId } : {}) },
+      ...(filter.status ? { isActive: filter.status === 'active' } : {}),
+      ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
+    };
+    const [total, users] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (filter.page - 1) * filter.limit,
+        take: filter.limit,
+        select: { ...USER_SELECT, tenant: { select: { id: true, name: true } } },
+      }),
+    ]);
+    return {
+      data: users.map(({ tenant, ...user }) => ({ ...user, company: tenant })),
+      meta: { page: filter.page, limit: filter.limit, total, totalPages: Math.max(1, Math.ceil(total / filter.limit)) },
+    };
   }
 
   async getCompany(companyId: string) {
@@ -74,20 +108,30 @@ export class SuperAdminUseCase {
     await this.getCompany(companyId);
     await this.assertEmailFree(input.email);
     return this.prisma.user.create({
-      data: { tenantId: companyId, name: input.name, email: input.email, role: input.role, password: await bcrypt.hash(input.password, 10) },
+      data: {
+        tenantId: companyId,
+        name: input.name,
+        email: input.email,
+        role: input.role,
+        isActive: input.isActive ?? true,
+        password: await bcrypt.hash(input.password, 10),
+      },
       select: USER_SELECT,
     });
   }
 
   async updateUser(companyId: string, userId: string, input: CompanyUserUpdate) {
     const user = await this.companyUser(companyId, userId);
-    if (input.role === 'member' && user.role === 'owner') await this.assertAnotherAdmin(companyId, userId);
+    // Admin aktif yang diturunkan jadi Sales atau dinonaktifkan tidak boleh menjadi yang terakhir.
+    const losesAdmin = user.role === 'owner' && user.isActive && (input.role === 'member' || input.isActive === false);
+    if (losesAdmin) await this.assertAnotherAdmin(companyId, userId);
     return this.prisma.user.update({
       where: { id: userId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.role !== undefined ? { role: input.role } : {}),
         ...(input.password !== undefined ? { password: await bcrypt.hash(input.password, 10) } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       },
       select: USER_SELECT,
     });
@@ -95,7 +139,7 @@ export class SuperAdminUseCase {
 
   async deleteUser(companyId: string, userId: string) {
     const user = await this.companyUser(companyId, userId);
-    if (user.role === 'owner') await this.assertAnotherAdmin(companyId, userId);
+    if (user.role === 'owner' && user.isActive) await this.assertAnotherAdmin(companyId, userId);
     await this.prisma.user.delete({ where: { id: userId } });
     return { message: 'User deleted' };
   }
@@ -105,15 +149,15 @@ export class SuperAdminUseCase {
     await this.getCompany(companyId);
     const user = await this.prisma.user.findFirst({
       where: { id: userId, tenantId: companyId, role: { in: [...COMPANY_ROLES] } },
-      select: { id: true, role: true },
+      select: { id: true, role: true, isActive: true },
     });
     if (!user) throw new Error('User not found');
     return user;
   }
 
   private async assertAnotherAdmin(companyId: string, userId: string) {
-    const others = await this.prisma.user.count({ where: { tenantId: companyId, role: 'owner', id: { not: userId } } });
-    if (!others) throw new Error('Conflict: a company must keep at least one company admin');
+    const others = await this.prisma.user.count({ where: { tenantId: companyId, role: 'owner', isActive: true, id: { not: userId } } });
+    if (!others) throw new Error('Conflict: a company must keep at least one active company admin');
   }
 
   private async assertEmailFree(email: string) {

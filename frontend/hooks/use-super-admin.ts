@@ -18,6 +18,7 @@ export interface AdminCompanyUser {
   name: string | null;
   email: string;
   role: CompanyRole;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -37,9 +38,10 @@ export interface CompanyUserInput {
   email: string;
   password: string;
   role: CompanyRole;
+  isActive?: boolean;
 }
 
-export type CompanyUserUpdate = Partial<Pick<CompanyUserInput, "name" | "role" | "password">>;
+export type CompanyUserUpdate = Partial<Pick<CompanyUserInput, "name" | "role" | "password">> & { isActive?: boolean };
 
 const errorText = (error: unknown, fallback: string) =>
   (error as { response?: { data?: { error?: string } } }).response?.data?.error || fallback;
@@ -47,7 +49,26 @@ const errorText = (error: unknown, fallback: string) =>
 const KEYS = {
   companies: ["admin-companies"] as const,
   company: (id: string) => ["admin-company", id] as const,
+  users: ["admin-users"] as const,
 };
+
+export interface AdminUserListItem extends AdminCompanyUser {
+  company: { id: string; name: string };
+}
+
+export interface AdminUserFilter {
+  page: number;
+  limit: number;
+  search?: string;
+  companyId?: string;
+  role?: CompanyRole;
+  status?: "active" | "inactive";
+}
+
+export interface AdminUserList {
+  data: AdminUserListItem[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
 
 /** Fetch hanya untuk super admin agar user lain tidak memicu 403. */
 function useIsSuperAdmin() {
@@ -60,6 +81,17 @@ export function useAdminCompanies() {
     queryKey: KEYS.companies,
     queryFn: async () => (await api.get<{ data: AdminCompany[] }>("/api/admin/companies")).data.data,
     enabled,
+  });
+}
+
+/** Semua user Admin Perusahaan dan Sales lintas company. */
+export function useAdminUsers(filter: AdminUserFilter) {
+  const enabled = useIsSuperAdmin();
+  return useQuery({
+    queryKey: [...KEYS.users, filter],
+    queryFn: async () => (await api.get<AdminUserList>("/api/admin/users", { params: filter })).data,
+    enabled,
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -84,7 +116,7 @@ export function useCreateCompany() {
   });
 }
 
-/** Perubahan user memengaruhi detail company dan jumlah admin/sales di daftar company. */
+/** Perubahan user memengaruhi detail company, jumlah admin/sales di daftar company, dan daftar User Management. */
 function useCompanyUserMutation<T>(companyId: string, request: (input: T) => Promise<unknown>, success: string, failure: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -92,6 +124,7 @@ function useCompanyUserMutation<T>(companyId: string, request: (input: T) => Pro
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: KEYS.company(companyId) });
       queryClient.invalidateQueries({ queryKey: KEYS.companies });
+      queryClient.invalidateQueries({ queryKey: KEYS.users });
       toast.success(success);
     },
     onError: (error) => toast.error(errorText(error, failure)),

@@ -58,6 +58,7 @@ import {
   Target,
   TextAlignStart,
   User2,
+  UserCog,
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
@@ -192,7 +193,10 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
   {
     // Grup pertama tanpa label, sama seperti sidebar user lain.
     visible: true,
-    items: [{ title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true }],
+    items: [
+      { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
+      { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
+    ],
   },
 ];
 

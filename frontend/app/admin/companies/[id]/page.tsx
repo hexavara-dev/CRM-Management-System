@@ -117,6 +117,7 @@ export default function AdminCompanyDetailPage() {
                       <TableHead>Nama</TableHead>
                       <TableHead>Email</TableHead>
                       <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead>Dibuat</TableHead>
                       <TableHead className="text-right">Aksi</TableHead>
                     </TableRow>
@@ -134,6 +135,12 @@ export default function AdminCompanyDetailPage() {
                             )}
                           >
                             {roleLabel(user.role)}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", user.isActive ? "text-[#12833B]" : "text-[#667085]")}>
+                            <span aria-hidden="true" className={cn("size-2 rounded-full", user.isActive ? "bg-[#1E9E55]" : "bg-[#98A2B3]")} />
+                            {user.isActive ? "Active" : "Inactive"}
                           </span>
                         </TableCell>
                         <TableCell>{formatDate(user.createdAt)}</TableCell>

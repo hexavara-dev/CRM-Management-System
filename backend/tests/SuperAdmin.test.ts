@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { SuperAdminUseCase } from '../src/usecases/admin/SuperAdminUseCase.js';
-import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate } from '../src/presentation/validation/superAdmin.js';
+import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../src/presentation/validation/superAdmin.js';
 import { requireSuperAdmin } from '../src/presentation/middlewares/AuthMiddleware.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
@@ -22,7 +22,7 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     user: {
       groupBy: fn([{ tenantId: 'c-1', role: 'owner', _count: { _all: 1 } }, { tenantId: 'c-1', role: 'member', _count: { _all: 3 } }]),
       findMany: fn([]),
-      findFirst: jest.fn(async ({ where }: any) => (where.email ? (over.email ?? null) : ('user' in over ? over.user : { id: 'u-1', role: 'member' }))),
+      findFirst: jest.fn(async ({ where }: any) => (where.email ? (over.email ?? null) : ('user' in over ? over.user : { id: 'u-1', role: 'member', isActive: true }))),
       create: jest.fn(async ({ data }: any) => ({ id: 'u-new', ...data })),
       update: jest.fn(async ({ data }: any) => ({ id: 'u-1', ...data })),
       delete: fn({}),
@@ -66,12 +66,21 @@ describe('SuperAdminUseCase', () => {
   });
 
   it('keeps at least one company admin', async () => {
-    const owner = { user: { id: 'u-1', role: 'owner' }, otherAdmins: 0 };
-    await expect(setup(owner).useCase.updateUser('c-1', 'u-1', { role: 'member' })).rejects.toThrow(/at least one company admin/);
-    await expect(setup(owner).useCase.deleteUser('c-1', 'u-1')).rejects.toThrow(/at least one company admin/);
+    const owner = { user: { id: 'u-1', role: 'owner', isActive: true }, otherAdmins: 0 };
+    await expect(setup(owner).useCase.updateUser('c-1', 'u-1', { role: 'member' })).rejects.toThrow(/at least one active company admin/);
+    await expect(setup(owner).useCase.deleteUser('c-1', 'u-1')).rejects.toThrow(/at least one active company admin/);
     const ok = setup({ ...owner, otherAdmins: 1 });
     await ok.useCase.deleteUser('c-1', 'u-1');
     expect(ok.prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'u-1' } });
+  });
+
+  it('does not let the last active admin be deactivated, but deactivates sales', async () => {
+    const owner = { user: { id: 'u-1', role: 'owner', isActive: true }, otherAdmins: 0 };
+    await expect(setup(owner).useCase.updateUser('c-1', 'u-1', { isActive: false })).rejects.toThrow(/at least one active company admin/);
+    const sales = setup();
+    await sales.useCase.updateUser('c-1', 'u-1', { isActive: false });
+    expect(sales.prisma.user.update.mock.calls[0]![0].data).toEqual({ isActive: false });
+    expect(sales.prisma.user.count).not.toHaveBeenCalled();
   });
 
   it('changes role, name and password of a sales user', async () => {
@@ -112,5 +121,38 @@ describe('super admin route guard', () => {
     const next = jest.fn();
     guard({ user: { role: 'owner', superAdmin: true } } as any, {} as any, next as never);
     expect(next).toHaveBeenCalled();
+  });
+});
+
+describe('super admin user list', () => {
+  it('lists company users across companies with filters and pagination', async () => {
+    const { prisma, useCase } = setup();
+    prisma.user.count.mockResolvedValue(23);
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'u-1', name: 'Siti', email: 's@a.id', role: 'member', isActive: true, createdAt: new Date(), tenant: { id: 'c-1', name: 'Ampro' } },
+    ]);
+    const result = await useCase.listUsers({ page: 3, limit: 10, search: ' siti ', companyId: 'c-1', role: 'member', status: 'inactive' });
+    const args = prisma.user.findMany.mock.calls[0]![0];
+    expect(args.where).toEqual({
+      role: 'member',
+      tenant: { users: { none: { role: 'super_admin' } }, id: 'c-1' },
+      isActive: false,
+      OR: [{ name: { contains: 'siti' } }, { email: { contains: 'siti' } }],
+    });
+    expect([args.skip, args.take]).toEqual([20, 10]);
+    expect(result.data[0]).toMatchObject({ id: 'u-1', company: { id: 'c-1', name: 'Ampro' } });
+    expect(result.meta).toEqual({ page: 3, limit: 10, total: 23, totalPages: 3 });
+  });
+
+  it('never lists super admins and validates the query', async () => {
+    const { prisma, useCase } = setup();
+    prisma.user.count.mockResolvedValue(0);
+    await useCase.listUsers({ page: 1, limit: 10 });
+    expect(prisma.user.findMany.mock.calls[0]![0].where.role).toEqual({ in: ['owner', 'member'] });
+    expect(() => validateUserListQuery({ role: 'super_admin' })).toThrow(/role must be one of/);
+    expect(() => validateUserListQuery({ status: 'deleted' })).toThrow(/status must be one of/);
+    expect(() => validateUserListQuery({ companyId: 'x; drop' })).toThrow(/Invalid companyId/);
+    expect(() => validateUserListQuery({ limit: '500' })).toThrow(/at most 100/);
+    expect(validateUserListQuery({ page: '2', role: '', search: ' a ' })).toMatchObject({ page: 2, limit: 10, role: undefined, search: 'a' });
   });
 });

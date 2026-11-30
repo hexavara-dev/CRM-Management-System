@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { SuperAdminUseCase } from '../../usecases/admin/SuperAdminUseCase.js';
-import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate } from '../validation/superAdmin.js';
+import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../validation/superAdmin.js';
 
 function handle(fn: (req: Request, res: Response) => Promise<void>) {
   return async (req: Request, res: Response) => {
@@ -19,6 +19,10 @@ export class SuperAdminController {
 
   listCompanies = handle(async (_req, res) => {
     res.json({ data: await this.admin.listCompanies() });
+  });
+
+  listUsers = handle(async (req, res) => {
+    res.json(await this.admin.listUsers(validateUserListQuery(req.query as Record<string, unknown>)));
   });
 
   getCompany = handle(async (req, res) => {

@@ -409,6 +409,7 @@ app.delete('/api/financing-banks/:id', authMiddleware, financingBanks.remove);
 const superAdmin = new SuperAdminController(new SuperAdminUseCase(prisma));
 const superAdminOnly = requireSuperAdmin;
 app.get('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.listCompanies);
+app.get('/api/admin/users', authMiddleware, superAdminOnly, superAdmin.listUsers);
 app.post('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.createCompany);
 app.get('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.getCompany);
 app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly, superAdmin.createUser);
