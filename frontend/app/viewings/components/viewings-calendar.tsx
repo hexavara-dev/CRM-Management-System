@@ -24,7 +24,7 @@ import {
   getViewingSalesName,
 } from "@/lib/viewing-display";
 import type { Viewing } from "@/types/viewing";
-import { MapPin, Pencil, Trash2, UserRound } from "lucide-react";
+import { MapPin, Pencil, Plus, Trash2, UserRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ViewingStatusPill, resolveStatusColor } from "./viewing-status-pill";
 
@@ -58,6 +58,7 @@ type ViewingsCalendarProps = {
   isLoading: boolean;
   isError?: boolean;
   currentMonth: Date;
+  onAdd: (date: string) => void;
   onEdit: (viewing: Viewing) => void;
   onDelete: (viewing: Viewing) => void;
 };
@@ -94,6 +95,7 @@ export function ViewingsCalendar({
   isLoading,
   isError,
   currentMonth,
+  onAdd,
   onEdit,
   onDelete,
 }: ViewingsCalendarProps) {
@@ -263,13 +265,28 @@ export function ViewingsCalendar({
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="flex max-h-[90vh] w-full max-w-[95vw] flex-col overflow-hidden sm:max-w-3xl lg:max-w-5xl">
-          <DialogHeader>
-            <DialogTitle className="capitalize">
-              Visit pada {selectedDateLabel}
-            </DialogTitle>
-            <DialogDescription>
-              Total {selectedViewings.length} visit terjadwal.
-            </DialogDescription>
+          <DialogHeader className="flex-row items-start justify-between gap-4 space-y-0 pr-8">
+            <div className="space-y-1.5">
+              <DialogTitle className="capitalize">
+                Visit pada {selectedDateLabel}
+              </DialogTitle>
+              <DialogDescription>
+                Total {selectedViewings.length} visit terjadwal.
+              </DialogDescription>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="h-10 shrink-0 rounded-xl px-4 text-sm"
+              onClick={() => {
+                if (!selectedDateKey) return;
+                setIsDialogOpen(false);
+                onAdd(selectedDateKey);
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              Add Visit
+            </Button>
           </DialogHeader>
 
           {isLoading ? (

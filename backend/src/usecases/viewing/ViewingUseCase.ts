@@ -74,6 +74,15 @@ export class ViewingUseCase {
 
     await this.validateRelations(dto, dto.tenantId);
 
+    if (dto.statusId) {
+      const status = await this.statusRepository.findById(dto.statusId);
+      if ((status?.isClosingStatus || status?.isFailedStatus) && status.type === 'viewing') {
+        throw new Error(
+          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
+        );
+      }
+    }
+
     const defaultStatus = await this.statusRepository.findOne({
       tenantId: dto.tenantId,
       type: 'viewing',
@@ -187,9 +196,9 @@ export class ViewingUseCase {
 
     if (dto.statusId) {
       const status = await this.statusRepository.findById(dto.statusId);
-      if (status && status.isClosingStatus && status.type === 'viewing') {
+      if (status && (status.isClosingStatus || status.isFailedStatus) && status.type === 'viewing') {
         throw new Error(
-          'Cannot manually set viewing to a closing status. Please use the evidence upload flow.'
+          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
         );
       }
     }

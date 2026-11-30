@@ -285,12 +285,44 @@ export default function ViewingsPage() {
       viewingStatuses.map((status, index) => ({
         value: status.id,
         label: status.name,
+        isClosingStatus: status.isClosingStatus,
+        isFailedStatus: status.isFailedStatus,
         color:
           status.color ||
           FALLBACK_STATUS_COLORS[index % FALLBACK_STATUS_COLORS.length],
       })),
     [viewingStatuses],
   );
+
+  const editableStatusOptions = useMemo(
+    () =>
+      statusOptions.filter(
+        (status) => !status.isClosingStatus && !status.isFailedStatus,
+      ),
+    [statusOptions],
+  );
+
+  const selectedViewingStatus = viewingStatuses.find(
+    (status) => status.id === selectedViewing?.statusId,
+  );
+  const isSelectedViewingFinal = Boolean(
+    selectedViewingStatus?.isClosingStatus || selectedViewingStatus?.isFailedStatus,
+  );
+  const editStatusOptions = useMemo(() => {
+    if (!selectedViewingStatus || !isSelectedViewingFinal) {
+      return editableStatusOptions;
+    }
+    return [
+      {
+        value: selectedViewingStatus.id,
+        label: selectedViewingStatus.name,
+        color: selectedViewingStatus.color,
+        isClosingStatus: selectedViewingStatus.isClosingStatus,
+        isFailedStatus: selectedViewingStatus.isFailedStatus,
+      },
+      ...editableStatusOptions,
+    ];
+  }, [editableStatusOptions, isSelectedViewingFinal, selectedViewingStatus]);
 
   const durationOptions = useMemo(() => {
     const minutes = new Set(DURATION_PRESETS);
@@ -356,7 +388,15 @@ export default function ViewingsPage() {
     if (!selectedViewing) return;
 
     try {
-      await updateViewing({ id: selectedViewing.id, data: buildPayload(data) });
+      const payload = buildPayload(data);
+      const { statusId: _statusId, ...payloadWithoutStatus } = payload;
+      await updateViewing({
+        id: selectedViewing.id,
+        data:
+          data.statusId === selectedViewing.statusId
+            ? payloadWithoutStatus
+            : payload,
+      });
       editForm.reset(EMPTY_FORM);
       setIsEditDialogOpen(false);
       setSelectedViewing(null);
@@ -384,6 +424,14 @@ export default function ViewingsPage() {
   const handleDelete = (viewing: Viewing) => {
     setSelectedViewing(viewing);
     setIsDeleteDialogOpen(true);
+  };
+
+  const openAddDialog = (visitDate?: string) => {
+    addForm.reset({
+      ...EMPTY_FORM,
+      ...(visitDate ? { visitDate } : {}),
+    });
+    setIsAddDialogOpen(true);
   };
 
   const onConfirmDelete = async () => {
@@ -443,7 +491,7 @@ export default function ViewingsPage() {
               <DialogTrigger asChild>
                 <Button
                   className="bg-blue-600 text-white hover:bg-blue-700"
-                  onClick={() => addForm.reset(EMPTY_FORM)}
+                  onClick={() => openAddDialog()}
                 >
                   <Plus className="mr-2 h-4 w-4" />
                   Add Visit
@@ -542,7 +590,7 @@ export default function ViewingsPage() {
                       name="statusId"
                       label="Status"
                       placeholder="Select viewing status"
-                      options={statusOptions}
+                      options={editableStatusOptions}
                       renderOption={(option) => (
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate">{option.label}</span>
@@ -556,7 +604,7 @@ export default function ViewingsPage() {
                         </span>
                       )}
                       className="col-span-1"
-                      disabled={statusOptions.length === 0}
+                      disabled={editableStatusOptions.length === 0}
                     />
                     <div className="col-span-2">
                       <FormTextarea
@@ -601,6 +649,7 @@ export default function ViewingsPage() {
                 isLoading={isLoading}
                 isError={isError}
                 currentMonth={currentMonth}
+                onAdd={openAddDialog}
                 onEdit={openEditDialog}
                 onDelete={handleDelete}
               />
@@ -736,7 +785,7 @@ export default function ViewingsPage() {
                 name="statusId"
                 label="Status"
                 placeholder="Select viewing status"
-                options={statusOptions}
+                options={editStatusOptions}
                 renderOption={(option) => (
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate">{option.label}</span>
@@ -750,7 +799,7 @@ export default function ViewingsPage() {
                   </span>
                 )}
                 className="col-span-1"
-                disabled={statusOptions.length === 0}
+                disabled={isSelectedViewingFinal || editStatusOptions.length === 0}
               />
               <div className="col-span-2">
                 <FormTextarea
