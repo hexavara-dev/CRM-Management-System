@@ -66,7 +66,7 @@ const paymentLabels: Record<DealPaymentMethod, string> = {
 const dealColumns = [
   "No.",
   "Lead/Customer",
-  "Project",
+  "Product",
   "Unit",
   "Harga Deals",
   "Pembayaran",
@@ -82,7 +82,7 @@ const dealColumns = [
 const dealColumnWidths: Record<(typeof dealColumns)[number], number> = {
   "No.": 48,
   "Lead/Customer": 170,
-  Project: 180,
+  Product: 180,
   Unit: 135,
   "Harga Deals": 145,
   Pembayaran: 120,
@@ -374,7 +374,7 @@ export default function DealsPage() {
                 </Popover>
               </div>
               <div>
-                <FilterLabel>Project</FilterLabel>
+                <FilterLabel>Product</FilterLabel>
                 <Select
                   value={filters.projectId ?? "all"}
                   onValueChange={(value) =>
@@ -384,10 +384,10 @@ export default function DealsPage() {
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Semua Project" />
+                    <SelectValue placeholder="Semua Product" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua Project</SelectItem>
+                    <SelectItem value="all">Semua Product</SelectItem>
                     {projects?.data.map((project) => (
                       <SelectItem key={project.id} value={project.id}>
                         {project.name}
@@ -624,7 +624,11 @@ export default function DealsPage() {
                                   : deal.bankName || "-"}
                               </td>
                               <td className="px-1.5 py-1.5">
-                                <Badge className="max-w-full truncate rounded-lg px-1 py-0.5 text-[10px]" title={deal.stage?.name}>
+                                <Badge
+                                  colorHex={deal.stage?.color ?? "#64748B"}
+                                  className="max-w-full truncate px-1.5 py-0.5 text-[10px]"
+                                  title={deal.stage?.name}
+                                >
                                   {deal.stage?.name || "Belum ditentukan"}
                                 </Badge>
                               </td>

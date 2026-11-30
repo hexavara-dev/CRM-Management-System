@@ -33,7 +33,6 @@ export type BadgeProps = {
 } & React.ComponentPropsWithoutRef<typeof Slot.Root> &
   VariantProps<typeof badgeVariants> & { asChild?: boolean };
 
-const LIGHT_TEXT = "#F9FAFB";
 const DARK_TEXT = "#111827";
 
 function hexToRgb(hex: string) {
@@ -72,26 +71,18 @@ function getRelativeLuminance(r: number, g: number, b: number) {
   return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
 }
 
-function getContrastRatio(l1: number, l2: number) {
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
-}
+function getSoftStatusStyle(colorHex: string, textColor?: string): React.CSSProperties {
+  const rgb = hexToRgb(colorHex);
 
-function getReadableTextColor(backgroundHex: string) {
-  const rgb = hexToRgb(backgroundHex);
   if (!rgb) {
-    return DARK_TEXT;
+    return { backgroundColor: colorHex, color: textColor ?? DARK_TEXT };
   }
 
-  const bgLuminance = getRelativeLuminance(rgb.r, rgb.g, rgb.b);
-  const lightLuminance = getRelativeLuminance(249, 250, 251);
-  const darkLuminance = getRelativeLuminance(17, 24, 39);
-
-  const lightContrast = getContrastRatio(bgLuminance, lightLuminance);
-  const darkContrast = getContrastRatio(bgLuminance, darkLuminance);
-
-  return lightContrast >= darkContrast ? LIGHT_TEXT : DARK_TEXT;
+  const luminance = getRelativeLuminance(rgb.r, rgb.g, rgb.b);
+  return {
+    backgroundColor: `rgb(${rgb.r} ${rgb.g} ${rgb.b} / 0.14)`,
+    color: textColor ?? (luminance > 0.7 ? DARK_TEXT : colorHex),
+  };
 }
 
 function Badge({
@@ -103,16 +94,16 @@ function Badge({
   ...props
 }: BadgeProps) {
   const Comp = asChild ? Slot.Root : "span";
-  const resolvedTextColor = colorHex
-    ? (textColor ?? getReadableTextColor(colorHex))
-    : textColor;
+  const statusStyle = colorHex
+    ? getSoftStatusStyle(colorHex, textColor)
+    : undefined;
 
   return (
     <Comp
       data-slot="badge"
       data-variant={variant}
       className={cn(badgeVariants({ variant }), className)}
-      style={{ backgroundColor: colorHex, color: resolvedTextColor }}
+      style={statusStyle ?? (textColor ? { color: textColor } : undefined)}
       {...props}
     />
   );

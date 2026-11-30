@@ -1,9 +1,10 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
-import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
+import { resolvePipelineColor } from "@/lib/pipeline-color";
 import { cn } from "@/lib/utils";
 import type { Deal, DealHistory } from "@/types/deal";
 import {
@@ -227,15 +228,9 @@ export function DealOverview({
                 label={isLost ? "Fase Deal Terakhir" : "Fase Deal"}
                 icon={Flag}
               >
-                <span
-                  className="inline-flex max-w-full break-words rounded-md px-2 py-0.5 text-xs leading-tight"
-                  style={{
-                    backgroundColor: stageColor,
-                    color: pipelineTextColor(stageColor),
-                  }}
-                >
+                <Badge colorHex={stageColor} className="max-w-full whitespace-normal">
                   {currentStage?.name || "Belum ada fase"}
-                </span>
+                </Badge>
               </InfoRow>
               <InfoRow label="Status Deal" icon={BadgeInfo}>
                 <span

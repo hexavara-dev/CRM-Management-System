@@ -530,7 +530,7 @@ export default function DealDetailPage() {
           </DialogHeader>
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Project</Label>
+              <Label>Product</Label>
               <select
                 className={selectClass}
                 value={editProjectId}
@@ -539,7 +539,7 @@ export default function DealDetailPage() {
                   setEditUnitId("");
                 }}
               >
-                <option value="">Pilih project</option>
+                <option value="">Pilih product</option>
                 {(projects?.data ?? [])
                   // Project nonaktif tidak dijual; project unit Deal saat ini tetap tampil.
                   .filter(
