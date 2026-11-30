@@ -184,23 +184,12 @@ export function ViewingsCalendar({
               const isCurrentMonth = day.getMonth() === currentMonth.getMonth();
               const isToday = dateKey === todayKey;
 
-              if (!isCurrentMonth) {
-                return (
-                  <div
-                    key={dateKey}
-                    className="min-h-24 border-r border-b bg-white p-2 last:border-r-0"
-                  >
-                    <span className="text-sm text-slate-300">
-                      {day.getDate()}
-                    </span>
-                  </div>
-                );
-              }
-
               return (
                 <div
                   key={dateKey}
-                  className="min-h-24 cursor-pointer border-r border-b bg-white p-2 transition-colors last:border-r-0 hover:bg-slate-50/60"
+                  className={`min-h-24 cursor-pointer border-r border-b p-2 transition-colors last:border-r-0 hover:bg-slate-50/60 ${
+                    isCurrentMonth ? "bg-white" : "bg-slate-50/50"
+                  }`}
                   role="button"
                   tabIndex={0}
                   onClick={() => openDateDialog(dateKey)}
@@ -214,7 +203,11 @@ export function ViewingsCalendar({
                   <div className="mb-1.5">
                     <span
                       className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full text-sm font-medium ${
-                        isToday ? "bg-blue-600 text-white" : "text-slate-800"
+                        isToday
+                          ? "bg-blue-600 text-white"
+                          : isCurrentMonth
+                            ? "text-slate-800"
+                            : "text-slate-300"
                       }`}
                     >
                       {day.getDate()}
