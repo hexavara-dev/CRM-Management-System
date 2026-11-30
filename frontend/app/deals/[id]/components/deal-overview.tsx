@@ -5,7 +5,7 @@ import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
 import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
 import { cn } from "@/lib/utils";
-import type { Deal, DealHistory, DealPayment } from "@/types/deal";
+import type { Deal, DealHistory } from "@/types/deal";
 import {
   BadgeInfo,
   Building2,
@@ -27,7 +27,6 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
-import { DealPaymentSummary } from "./deal-payment-summary";
 
 const date = (value?: string | Date | null) =>
   value
@@ -124,15 +123,11 @@ export function DealOverview({
   deal,
   stages,
   history,
-  payments,
-  onAddPayment,
   onOpenDocuments,
 }: {
   deal: Deal;
   stages: PipelineStage[];
   history: DealHistory[];
-  payments: DealPayment[];
-  onAddPayment: () => void;
   onOpenDocuments: () => void;
 }) {
   const sortedStages = [...stages]
@@ -163,6 +158,7 @@ export function DealOverview({
   const stageColor = resolvePipelineColor(configuredStageColor, "#F79009");
   const project = deal.unit?.variant.product;
   const documents = deal.attachments ?? [];
+  const isLost = deal.status?.isFailedStatus === true;
 
   return (
     <div className="grid gap-3 p-4 lg:grid-cols-[1.2fr_1fr]">
@@ -227,7 +223,10 @@ export function DealOverview({
                   ? date(deal.expectedClosingDate)
                   : "—"}
               </InfoRow>
-              <InfoRow label="Fase Deal" icon={Flag}>
+              <InfoRow
+                label={isLost ? "Fase Deal Terakhir" : "Fase Deal"}
+                icon={Flag}
+              >
                 <span
                   className="inline-flex max-w-full break-words rounded-md px-2 py-0.5 text-xs leading-tight"
                   style={{
@@ -236,6 +235,18 @@ export function DealOverview({
                   }}
                 >
                   {currentStage?.name || "Belum ada fase"}
+                </span>
+              </InfoRow>
+              <InfoRow label="Status Deal" icon={BadgeInfo}>
+                <span
+                  className={cn(
+                    "inline-flex rounded-md px-2 py-0.5 text-xs leading-tight",
+                    isLost
+                      ? "bg-[#FEE4E2] text-[#B42318]"
+                      : "bg-[#EFF8FF] text-[#175CD3]",
+                  )}
+                >
+                  {deal.status?.name || "Aktif"}
                 </span>
               </InfoRow>
               <InfoRow label="Last Activity" icon={CalendarDays}>
@@ -255,8 +266,6 @@ export function DealOverview({
             </div>
           </div>
         </SectionCard>
-
-        <DealPaymentSummary payments={payments} onAddPayment={onAddPayment} />
 
         <SectionCard
           title="Informasi Customer"

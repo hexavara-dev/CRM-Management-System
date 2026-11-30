@@ -46,6 +46,7 @@ export function DealHeader({
   onAddActivity: () => void;
   onChangeStage: () => void;
 }) {
+  const isLost = deal.status?.isFailedStatus === true;
   const customer = deal.lead?.customer;
   const name = customer
     ? `${customer.firstName} ${customer.lastName || ""}`.trim()
@@ -107,14 +108,21 @@ export function DealHeader({
           <Button
             size="sm"
             onClick={onLost}
+            disabled={isLost}
             className={
-              hasPendingLost
-                ? "bg-[#F79009] hover:bg-[#DC6803]"
-                : "bg-[#D92D20] hover:bg-[#B42318]"
+              isLost
+                ? "bg-[#98A2B3] text-white opacity-100 hover:bg-[#98A2B3]"
+                : hasPendingLost
+                  ? "bg-[#F79009] hover:bg-[#DC6803]"
+                  : "bg-[#D92D20] hover:bg-[#B42318]"
             }
           >
             <LockKeyhole className="mr-1.5 size-4" />
-            {hasPendingLost ? "Lost Pending" : "Lost Deals (Verifikasi)"}
+            {isLost
+              ? "Deal sudah Lost"
+              : hasPendingLost
+                ? "Lost Pending"
+                : "Lost Deals (Verifikasi)"}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -134,9 +142,11 @@ export function DealHeader({
               <DropdownMenuItem onSelect={onAddActivity}>
                 <Activity className="size-4" /> Tambah Activity
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onChangeStage}>
-                <TrendingUp className="size-4" /> Ubah Fase Deal
-              </DropdownMenuItem>
+              {!isLost && (
+                <DropdownMenuItem onSelect={onChangeStage}>
+                  <TrendingUp className="size-4" /> Ubah Fase Deal
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

@@ -314,7 +314,9 @@ export default function DealDetailPage() {
         <DealHeader
           deal={deal}
           hasPendingLost={!!pendingLost}
-          onLost={() => setLostOpen(true)}
+          onLost={() => {
+            if (!deal.status?.isFailedStatus) setLostOpen(true);
+          }}
           onEdit={openEdit}
           onAddActivity={() => setActivityOpen(true)}
           onChangeStage={() => {
@@ -328,8 +330,6 @@ export default function DealDetailPage() {
               deal={deal}
               stages={stages}
               history={workflow.history}
-              payments={workflow.payments}
-              onAddPayment={() => setPaymentOpen(true)}
               onOpenDocuments={() => openTab("documents")}
             />
           )}
@@ -378,6 +378,11 @@ export default function DealDetailPage() {
                   placeholder="Catatan persetujuan atau penolakan (opsional)"
                 />
               </div>
+              {pendingLost.requestedBy.id === user?.id && (
+                <p className="text-xs text-[#B42318]">
+                  Pengaju tidak dapat memverifikasi pengajuannya sendiri.
+                </p>
+              )}
               <DialogFooter>
                 <Button
                   variant="outline"
@@ -399,11 +404,6 @@ export default function DealDetailPage() {
                   Setujui Lost
                 </Button>
               </DialogFooter>
-              {pendingLost.requestedBy.id === user?.id && (
-                <p className="text-xs text-[#B42318]">
-                  Pengaju tidak dapat memverifikasi pengajuannya sendiri.
-                </p>
-              )}
             </div>
           ) : (
             <div className="space-y-4 py-2">
@@ -520,15 +520,15 @@ export default function DealDetailPage() {
       </Dialog>
 
       <Dialog open={editOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Edit Deal</DialogTitle>
             <DialogDescription>
               Perbarui informasi transaksi Deal. Fase mengikuti konfigurasi
               Deals Pipeline.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-2 sm:grid-cols-2">
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Project</Label>
               <select
@@ -670,7 +670,7 @@ export default function DealDetailPage() {
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
               Batal
             </Button>

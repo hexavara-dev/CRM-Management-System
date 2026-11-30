@@ -781,18 +781,16 @@ export default function LeadsPage() {
       />
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="min-w-2xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Edit Lead</DialogTitle>
             <DialogDescription>
               Update the lead information below.
             </DialogDescription>
           </DialogHeader>
           <FormProvider {...editForm}>
-            <form
-              onSubmit={editForm.handleSubmit(onSubmitEdit)}
-              className="grid grid-cols-2 gap-4"
-            >
+            <form onSubmit={editForm.handleSubmit(onSubmitEdit)} className="flex min-h-0 flex-1 flex-col">
+              <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
               <FormSelect
                 name="salutation"
                 label="Salutation"
@@ -869,18 +867,17 @@ export default function LeadsPage() {
               <div className="col-span-2">
                 <FormTextarea name="notes" label="Notes" rows={3} />
               </div>
-              <div className="col-span-2">
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsEditDialogOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit">Save Changes</Button>
-                </DialogFooter>
               </div>
+              <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Save Changes</Button>
+              </DialogFooter>
             </form>
           </FormProvider>
         </DialogContent>

@@ -311,7 +311,7 @@ export default function LeadDetailPage() {
       />
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
           <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Edit Lead</DialogTitle>
             <DialogDescription>
@@ -477,7 +477,7 @@ export default function LeadDetailPage() {
                 </div>
               </form>
             </div>
-            <DialogFooter className="shrink-0 border-t px-6 py-4">
+            <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <Button
                 type="button"
                 variant="outline"

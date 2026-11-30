@@ -174,8 +174,8 @@ export function CreateReservationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="overflow-visible sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>Buat Reservasi</DialogTitle>
           <DialogDescription>
             {initialSelection
@@ -185,8 +185,9 @@ export function CreateReservationDialog({
         </DialogHeader>
 
         <FormProvider {...form}>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+              <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <LabelText htmlFor="reservation-project">Project</LabelText>
                 {initialSelection ? (
@@ -410,16 +411,17 @@ export function CreateReservationDialog({
               </div>
             </div>
 
-            {mutationError && (
-              <div
-                role="alert"
-                className="rounded-md bg-destructive/10 px-3 py-2"
-              >
-                <ErrorText>{mutationError}</ErrorText>
-              </div>
-            )}
+              {mutationError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-md bg-destructive/10 px-3 py-2"
+                >
+                  <ErrorText>{mutationError}</ErrorText>
+                </div>
+              )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
               <Button
                 type="button"
                 variant="outline"
