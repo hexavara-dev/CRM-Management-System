@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { AuthUseCases, SESSION_DAYS } from '../../usecases/auth/AuthUseCases.js';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import { validateAccountUpdate } from '../validation/CrmRequestValidation.js';
+import { validateBody } from '../../infrastructure/utils/RequestValidation.js';
 
 export class AuthController {
   constructor(private authUseCases: AuthUseCases) {}
@@ -71,6 +72,20 @@ export class AuthController {
       if (!userId) throw new Error('Unauthenticated');
       const result = await this.authUseCases.getMe(userId);
       return res.status(200).json(result);
+    } catch (error: any) {
+      return respondWithError(res, error);
+    }
+  }
+
+  async changeOwnPassword(req: Request, res: Response) {
+    try {
+      const userId = (req as any).user?.userId;
+      if (!userId) throw new Error('Unauthenticated');
+      const { currentPassword, newPassword } = validateBody(req.body, {
+        currentPassword: { type: 'string', required: true, max: 128 },
+        newPassword: { type: 'string', required: true, max: 128 },
+      });
+      return res.status(200).json(await this.authUseCases.changeOwnPassword(userId, currentPassword, newPassword));
     } catch (error: any) {
       return respondWithError(res, error);
     }

@@ -58,3 +58,48 @@ describe('authMiddleware database verification', () => {
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+describe('authMiddleware super admin company access', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  const COMPANY = '11111111-1111-4111-8111-111111111111';
+  async function run(role: string, cookieCompany: string | null, company: unknown = { id: COMPANY }) {
+    const token = jwt.sign({ userId: 'user-1', tenantId: 'platform', role }, process.env.JWT_SECRET!);
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'platform', role }) },
+      company: { findFirst: jest.fn().mockResolvedValue(company) },
+    };
+    const cookie = `accessToken=${token}${cookieCompany ? `; actAsCompany=${cookieCompany}` : ''}`;
+    const request = { headers: { cookie } } as Request;
+    const response = responseMock();
+    const next = jest.fn();
+    await createAuthMiddleware(prisma as never)(request, response, next);
+    return { request: request as any, response, next, prisma };
+  }
+
+  it('lets a super admin work inside the opened company as its admin', async () => {
+    const { request, next, prisma } = await run('super_admin', COMPANY);
+    expect(request.user).toEqual({ userId: 'user-1', tenantId: COMPANY, role: 'owner', superAdmin: true, actingAs: COMPANY });
+    expect(prisma.company.findFirst.mock.calls[0]![0].where).toEqual({ id: COMPANY, users: { none: { role: 'super_admin' } } });
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it('keeps the super admin on its own company without the cookie', async () => {
+    const { request } = await run('super_admin', null);
+    expect(request.user).toEqual({ userId: 'user-1', tenantId: 'platform', role: 'super_admin', superAdmin: true });
+  });
+
+  it('ignores the cookie for normal users', async () => {
+    const { request, prisma } = await run('owner', COMPANY);
+    expect(request.user).toEqual({ userId: 'user-1', tenantId: 'platform', role: 'owner' });
+    expect(prisma.company.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown or platform company', async () => {
+    const { response, next } = await run('super_admin', COMPANY, null);
+    expect(response.status).toHaveBeenCalledWith(404);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
