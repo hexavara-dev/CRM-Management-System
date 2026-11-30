@@ -179,6 +179,7 @@ describe('LeadUseCases', () => {
       leadLabel: {
         findMany: jest.fn(async () => [{ id: 'label-1', type: 'TEMPERATURE' }]),
       },
+      customer: { findMany: jest.fn(async () => []) },
       $transaction: jest.fn(async (callback) => callback(tx)),
     };
     const useCases = new LeadUseCases(
@@ -221,6 +222,94 @@ describe('LeadUseCases', () => {
         customer: { create: expect.objectContaining({ age: 35 }) },
       })
     );
+  });
+
+  it('rejects a duplicate phone in the legacy Lead API within the same tenant', async () => {
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-existing', phoneNumber: '+62 812 3456 7890' },
+        ]),
+      },
+      stage: { findFirst: jest.fn(async () => ({ id: 'stage-1' })) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.createLead({
+        tenantId: 'tenant-1',
+        firstName: 'Budi Santoso',
+        phone: '0812-3456-7890',
+      }),
+    ).rejects.toThrow(/Nomor HP sudah terdaftar/i);
+  });
+
+  it('rejects a duplicate email in the legacy Lead API, ignoring case and outer spaces', async () => {
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-existing', email: 'existing@example.com' },
+        ]),
+      },
+      stage: { findFirst: jest.fn(async () => ({ id: 'stage-1' })) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.createLead({
+        tenantId: 'tenant-1',
+        firstName: 'Budi Santoso',
+        email: ' Existing@Example.com ',
+      }),
+    ).rejects.toThrow(/Email sudah terdaftar/i);
+  });
+
+  it('rejects a duplicate email when the legacy Lead API edits a Lead', async () => {
+    const existing = await mockRepo.create({
+      tenantId: 'tenant-1',
+      customerId: 'customer-current',
+      assignedUserId: 'user-1',
+    });
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-other', email: 'existing@example.com' },
+        ]),
+      },
+      auditLog: { findMany: jest.fn(async () => []) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.updateLead(existing.id, { email: 'EXISTING@example.com' }, 'owner', 'user-1', 'tenant-1'),
+    ).rejects.toThrow(/Email sudah terdaftar/i);
   });
 
   it('rejects a product variant or campaign outside the selected parent', async () => {
