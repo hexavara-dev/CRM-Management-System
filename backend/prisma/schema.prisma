@@ -149,6 +149,7 @@ model Stage {
   @@unique([tenantId, terminalGuard])
   @@unique([tenantId, defaultGuard])
   @@unique([tenantId, wonGuard])
+  @@unique([tenantId, entityType, name])
   @@map("stage")
 }
 
@@ -172,6 +173,7 @@ model Status {
 
   @@unique([tenantId, defaultGuard])
   @@unique([tenantId, closingGuard])
+  @@unique([tenantId, type, name])
   @@map("status")
 }
 
@@ -767,6 +769,7 @@ model Source {
   Deal      Deal[]
   campaigns LeadCampaign[]
 
+  @@unique([tenantId, type, name])
   @@map("source")
 }
 
@@ -889,6 +892,7 @@ model ProductVariant {
   leads         Lead[]
 
   @@index([productId])
+  @@unique([productId, name])
   @@map("product_variants")
 }
 

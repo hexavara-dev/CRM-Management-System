@@ -46,7 +46,10 @@ const LABELS = [
 
 function prisma(over: Record<string, unknown> = {}) {
   const tx = {
-    customer: { create: fn({ id: 'c-1' }) },
+    customer: {
+      create: fn({ id: 'c-1' }),
+      findMany: fn('duplicateCustomers' in over ? over.duplicateCustomers : []),
+    },
     lead: { create: fn({ id: 'l-1' }) },
     leadInterest: { createMany: fn({ count: 1 }) },
     leadActivity: { create: fn({}) },
@@ -208,6 +211,40 @@ describe('LeadFormSubmissionUseCase', () => {
       where: { id: 'v-1', tenantId: 't-1', isLocked: false },
       data: { isLocked: true },
     });
+  });
+
+  it('rejects a phone already used by a Lead, including a differently formatted Indonesian number', async () => {
+    const db = prisma({
+      duplicateCustomers: [{ id: 'c-existing', phoneNumber: '+62 812-3456-7890' }],
+    });
+
+    await expect(submit(db)).rejects.toThrow(/Nomor HP sudah terdaftar/i);
+    expect(db.tx.customer.create).not.toHaveBeenCalled();
+    expect(db.tx.customer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: 't-1',
+          leads: { some: { tenantId: 't-1', isDeleted: false } },
+        }),
+      }),
+    );
+  });
+
+  it('rejects an email already used by a Lead, ignoring case and outer spaces', async () => {
+    const db = prisma({
+      duplicateCustomers: [{ id: 'c-existing', email: 'siti@example.com' }],
+    });
+
+    await expect(submit(db, values({ email: ' SITI@EXAMPLE.COM ' }))).rejects.toThrow(/Email sudah terdaftar/i);
+    expect(db.tx.customer.create).not.toHaveBeenCalled();
+    expect(db.tx.customer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: 't-1',
+          leads: { some: { tenantId: 't-1', isDeleted: false } },
+        }),
+      }),
+    );
   });
 
   it('assigns the lead to the creator when no sales is chosen', async () => {

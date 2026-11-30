@@ -162,6 +162,14 @@ function assertUniqueSpecifications(variants: VariantInput[]) {
   }
 }
 
+/** Nama tipe rumah harus unik dalam satu proyek agar pilihan tipe tidak ambigu. */
+function assertUniqueVariantNames(variants: VariantInput[]) {
+  const names = variants.map((variant) => variant.name?.trim().toLocaleLowerCase() ?? '');
+  if (names.some((name) => !name) || new Set(names).size !== names.length) {
+    throw new Error('Nama tipe rumah tidak boleh kosong atau duplikat dalam satu proyek');
+  }
+}
+
 /** Finds (or creates) UNIT_TYPE attribute masters by code, cached for one transaction. */
 function specificationMasters(tx: Prisma.TransactionClient, tenantId: string) {
   const ids = new Map<string, string>();
@@ -495,6 +503,7 @@ export class ProductUseCase {
     const variants = input.variants ?? [];
     if (variants.length === 0) throw new Error('variants must contain at least one variant');
     this.assertTypeImages(variants, typeImages, typeVariantImages);
+    assertUniqueVariantNames(variants);
     assertUniqueSpecifications(variants);
     const locations = orderLocations(input.locations ?? []);
     const units = input.units ?? [];
@@ -946,6 +955,7 @@ export class ProductUseCase {
     const locations = orderLocations(input.locations as LocationInput[]);
     const units = input.units as UnitInput[];
     if (!variants.length) throw new Error('variants must contain at least one variant');
+    assertUniqueVariantNames(variants);
     assertUniqueSpecifications(variants);
     const normalizedVariants = variants.map((variant) => this.typeVariantsOf(variant));
     assertUnits(units, normalizedVariants.map((items) => items.length), new Set(locations.map((location) => location.key)));

@@ -2,6 +2,7 @@ import type { Lead, Deal, LeadActivity, Status, Stage, Prisma, PrismaClient } fr
 import type { PrismaGenericRepository } from '../../infrastructure/repositories/PrismaGenericRepository.js';
 import type { CreateLeadDTO, UpdateLeadDTO } from '../../presentation/dtos/LeadDTO.js';
 import { grandfatheredStageIds, isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
+import { assertNoDuplicateLeadEmail, assertNoDuplicateLeadPhone } from './leadPhoneDuplicate.js';
 
 const USER_PUBLIC_FIELDS = {
   id: true,
@@ -174,6 +175,12 @@ export class LeadUseCases {
     }
 
     await this.validateRelations(dto, dto.tenantId);
+    if (this.prisma) {
+      await Promise.all([
+        assertNoDuplicateLeadPhone(this.prisma, dto.tenantId, dto.phone),
+        assertNoDuplicateLeadEmail(this.prisma, dto.tenantId, dto.email),
+      ]);
+    }
 
     const defaultStage = this.prisma
       ? await this.prisma.stage.findFirst({
@@ -369,6 +376,16 @@ export class LeadUseCases {
 
     if (!tenantId) throw new Error('Tenant context missing');
     await this.validateRelations(dto, tenantId);
+    if (this.prisma) {
+      await Promise.all([
+        dto.phone !== undefined
+          ? assertNoDuplicateLeadPhone(this.prisma, tenantId, dto.phone, lead.customerId)
+          : undefined,
+        dto.email !== undefined
+          ? assertNoDuplicateLeadEmail(this.prisma, tenantId, dto.email, lead.customerId)
+          : undefined,
+      ]);
+    }
 
     const updateData: any = {};
     const auditChanges: any = {};

@@ -7,6 +7,7 @@ import {
   type FormFieldInput,
   type SystemFieldKey,
 } from './LeadFormTemplateUseCase.js';
+import { assertNoDuplicateLeadEmail, assertNoDuplicateLeadPhone } from '../lead/leadPhoneDuplicate.js';
 
 const section = (label: string, icon: string): FormFieldInput => ({
   label,
@@ -359,6 +360,10 @@ export class LeadFormSubmissionUseCase {
     if (stageId && !stage) throw new Error(`${f('lead_stage').label} not found`);
 
     const persist = async (tx: Prisma.TransactionClient) => {
+      await Promise.all([
+        assertNoDuplicateLeadPhone(tx, tenantId, phone),
+        assertNoDuplicateLeadEmail(tx, tenantId, email),
+      ]);
       const customer = await tx.customer.create({
         data: { tenantId, firstName: name, phoneNumber: phone, email, gender, age, location: address },
         select: { id: true },

@@ -33,6 +33,22 @@ describe('ProductUseCase', () => {
     );
   });
 
+  it('rejects duplicate housing-type names before writing the project', async () => {
+    const prisma = productPrisma();
+    const useCase = new ProductUseCase(prisma as never);
+
+    await expect(
+      useCase.create('t-1', {
+        ...baseProduct,
+        variants: [
+          { name: 'Type 36', basePrice: 350000000 },
+          { name: ' type 36 ', basePrice: 400000000 },
+        ],
+      }),
+    ).rejects.toThrow(/Nama tipe rumah tidak boleh kosong atau duplikat/i);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('looks up the category inside the authenticated tenant only', async () => {
     const prisma = productPrisma({ productCategory: { findFirst: fn(null) } });
     const useCase = new ProductUseCase(prisma as never);
