@@ -182,7 +182,7 @@ export interface CreateProjectPayload {
     typeVariantIndex: number;
     locationKey?: string;
     /** Hanya status yang boleh diatur dari hierarki. */
-    status?: "AVAILABLE" | "SOLD";
+    status?: "AVAILABLE" | "SOLD" | "BLOCKED";
   }[];
 }
 

@@ -52,3 +52,15 @@ describe('uploadTenantAccessMiddleware', () => {
     expect(response.status).toHaveBeenCalledWith(400);
   });
 });
+
+describe('uploadTenantAccessMiddleware super admin', () => {
+  it('lets a super admin read files of any company', () => {
+    const next = jest.fn() as NextFunction;
+    uploadTenantAccessMiddleware(
+      { path: '/tenant-2/company/logo.png', user: { tenantId: 'platform', superAdmin: true } } as unknown as Request,
+      createResponseMock(),
+      next
+    );
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+});

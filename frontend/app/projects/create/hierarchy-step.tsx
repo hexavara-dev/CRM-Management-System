@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowUpDown, ChevronRight, Folder, Layers, LayoutGrid, MoreVertical, Pencil, Plus, Trash2, Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { isManualUnitStatus, UnitStatusSelect } from "@/components/projects/unit-status-select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -332,18 +332,13 @@ export function HierarchyStep({
                           <TableCell className="whitespace-nowrap">{u.code}</TableCell>
                           <TableCell>{u.type}{u.typeVariantName && ` (${u.typeVariantName})`}</TableCell>
                           <TableCell>
-                            {/* Data awal project berjalan: unit tanpa reservasi/deal bisa ditandai terjual dan dibatalkan. */}
-                            {!u.locked && (u.status === "Available" || u.status === "Sold") ? (
-                              <label className="inline-flex cursor-pointer items-center gap-2">
-                                <Checkbox
-                                  checked={u.status === "Sold"}
-                                  aria-label={`Unit ${u.code} sudah terjual`}
-                                  onCheckedChange={(checked) =>
-                                    onUnitsChange(units.map((x) => (x.id === u.id ? { ...x, status: checked === true ? "Sold" : "Available" } : x)))
-                                  }
-                                />
-                                <span>{u.status === "Sold" ? "Sold" : "Available"}</span>
-                              </label>
+                            {/* Unit tanpa reservasi/deal: status bisa diatur (Available, Sold, Blocked). */}
+                            {!u.locked && isManualUnitStatus(u.status) ? (
+                              <UnitStatusSelect
+                                value={u.status}
+                                onChange={(status) => onUnitsChange(units.map((x) => (x.id === u.id ? { ...x, status } : x)))}
+                                label={`Status unit ${u.code}`}
+                              />
                             ) : (
                               <span title={u.locked ? "Status mengikuti reservasi atau deal." : undefined}>{u.status}</span>
                             )}

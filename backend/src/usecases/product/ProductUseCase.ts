@@ -216,8 +216,9 @@ async function saveSpecifications(
   }
 }
 
-/** Status yang boleh diatur manual dari hierarki (tanda "sudah terjual" untuk data awal). */
-const isManualStatus = (status: string) => status === 'AVAILABLE' || status === 'SOLD';
+/** Status yang boleh diatur manual dari hierarki: data awal project berjalan (Sold) dan unit yang ditahan (Blocked). */
+const MANUAL_STATUSES = ['AVAILABLE', 'SOLD', 'BLOCKED'] as const;
+const isManualStatus = (status: string): status is (typeof MANUAL_STATUSES)[number] => (MANUAL_STATUSES as readonly string[]).includes(status);
 
 export class ProductUseCase {
   constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
@@ -1152,7 +1153,7 @@ export class ProductUseCase {
       } else {
         const created = await tx.productUnit.create({
           data: { tenantId, code: unit.code, variantId, typeVariantId, categoryId,
-            status: unit.status === 'SOLD' ? 'SOLD' : 'AVAILABLE' },
+            status: unit.status && isManualStatus(unit.status) ? unit.status : 'AVAILABLE' },
         });
         unitIds.push(created.id);
       }

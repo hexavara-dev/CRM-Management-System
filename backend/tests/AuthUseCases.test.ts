@@ -25,3 +25,50 @@ describe('AuthUseCases account authorization', () => {
     expect(userRepository.update).not.toHaveBeenCalled();
   });
 });
+
+describe('AuthUseCases own password change', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  async function setup() {
+    const bcrypt = (await import('bcryptjs')).default;
+    const userRepository = {
+      findById: jest.fn<() => Promise<unknown>>().mockResolvedValue({ id: 'u-1', password: await bcrypt.hash('lama12345', 4) }),
+      update: jest.fn<() => Promise<unknown>>().mockResolvedValue({}),
+    };
+    return { userRepository, useCases: new AuthUseCases(userRepository as never, {} as never) };
+  }
+
+  it('changes the password when the current password matches', async () => {
+    const { userRepository, useCases } = await setup();
+    await useCases.changeOwnPassword('u-1', 'lama12345', 'baru12345');
+    const [, data] = userRepository.update.mock.calls[0] as unknown as [string, { password: string }];
+    expect(data.password).toMatch(/^\$2/);
+  });
+
+  it('rejects a wrong current password, a short new password and an unchanged password', async () => {
+    const { userRepository, useCases } = await setup();
+    await expect(useCases.changeOwnPassword('u-1', 'salah1234', 'baru12345')).rejects.toThrow(/password lama tidak sesuai/);
+    await expect(useCases.changeOwnPassword('u-1', 'lama12345', 'pendek')).rejects.toThrow(/between 8 and 128/);
+    await expect(useCases.changeOwnPassword('u-1', 'lama12345', 'lama12345')).rejects.toThrow(/harus berbeda/);
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthUseCases login status', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  it('rejects an inactive user only after the password matches', async () => {
+    const bcrypt = (await import('bcryptjs')).default;
+    const user = { id: 'u-1', email: 'a@b.id', tenantId: 't-1', role: 'member', isActive: false, password: await bcrypt.hash('benar1234', 4) };
+    const useCases = new AuthUseCases({ findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue(user) } as never, {} as never);
+    await expect(useCases.login('a@b.id', 'salah1234')).rejects.toThrow('Invalid email or password');
+    await expect(useCases.login('a@b.id', 'benar1234')).rejects.toThrow(/^Akun Anda tidak aktif/);
+    await expect(
+      new AuthUseCases({ findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue({ ...user, isActive: true }) } as never, {} as never).login('a@b.id', 'benar1234')
+    ).resolves.toMatchObject({ user: { id: 'u-1' } });
+  });
+});

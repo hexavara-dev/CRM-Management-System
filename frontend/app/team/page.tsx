@@ -23,6 +23,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useUsers } from "@/hooks/use-users";
+import { roleLabel } from "@/lib/roles";
 import type { User } from "@/types/user";
 import { createUserSchema, CreateUserFormData } from "@/schemas/user.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -62,9 +63,7 @@ export default function TeamPage() {
       {
         accessorKey: "role",
         header: "Role",
-        cell: ({ row }) => (
-          <span className="capitalize">{row.getValue("role")}</span>
-        ),
+        cell: ({ row }) => roleLabel(row.getValue<string>("role")),
       },
       {
         accessorKey: "createdAt",

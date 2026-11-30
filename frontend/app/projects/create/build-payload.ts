@@ -6,6 +6,8 @@ import type { ProjectInfo } from "./preview-step";
 import type { UnitType } from "./unit-type-step";
 
 const ROOT = "root";
+/** Status unit yang boleh diatur dari hierarki (sama dengan UnitStatusSelect). */
+const MANUAL_STATUS: Record<string, "AVAILABLE" | "SOLD" | "BLOCKED"> = { Available: "AVAILABLE", Sold: "SOLD", Blocked: "BLOCKED" };
 
 /** Level pada pohon lokasi -> enum `product_categories.type` di backend. */
 const LEVEL_TYPE: Record<string, CreateProjectPayload["locations"][number]["type"]> = {
@@ -66,8 +68,8 @@ export function buildProjectPayload(input: {
       typeVariantIndex,
       // Unit yang menempel di akar (tanpa node) memakai akar proyek di backend.
       ...(nodes.some((n) => n.id === u.locationId) ? { locationKey: u.locationId } : {}),
-      // Hanya tanda "sudah terjual" manual yang dikirim; status lain berubah lewat reservasi/deal.
-      ...(u.status === "Available" || u.status === "Sold" ? { status: u.status === "Sold" ? ("SOLD" as const) : ("AVAILABLE" as const) } : {}),
+      // Hanya status yang boleh diatur dari hierarki yang dikirim; status lain berubah lewat reservasi/deal.
+      ...(MANUAL_STATUS[u.status] ? { status: MANUAL_STATUS[u.status] } : {}),
     };
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { type ActingCompany, clearActingCompany, getActingCompany, setActingCompany } from "@/lib/act-as";
 import { useRouter, usePathname } from "next/navigation";
 import api from "@/lib/api";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/types/auth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isSuperAdminPath, SUPER_ADMIN } from "@/lib/roles";
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -20,19 +22,47 @@ interface AuthContextType {
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   isLoading: boolean;
+  /** Company yang sedang dibuka super admin; selama itu `user` tampil sebagai Admin Perusahaan company tersebut. */
+  actingCompany: ActingCompany | null;
+  /** Akun super admin, termasuk saat sedang membuka company. */
+  isSuperAdmin: boolean;
+  openCompany: (company: ActingCompany) => void;
+  leaveCompany: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setInternalUser] = useState<AuthUser | null>(null);
+  const [realUser, setInternalUser] = useState<AuthUser | null>(null);
+  const [actingCompany, setActingCompanyState] = useState<ActingCompany | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
   const queryClient = useQueryClient();
+  const realSuperAdmin = realUser?.role === SUPER_ADMIN;
+  const acting = realSuperAdmin ? actingCompany : null;
+  // Saat membuka company, semua pengecekan role "owner" dan cache per tenant mengikuti company itu.
+  const user = useMemo<AuthUser | null>(
+    () => (realUser && acting ? { ...realUser, role: "owner", tenantId: acting.id } : realUser),
+    [realUser, acting],
+  );
+
+  const openCompany = (company: ActingCompany) => {
+    setActingCompany(company);
+    setActingCompanyState(company);
+    queryClient.clear();
+    router.push("/");
+  };
+  const leaveCompany = () => {
+    clearActingCompany();
+    setActingCompanyState(null);
+    queryClient.clear();
+    router.push("/admin/companies");
+  };
 
   useEffect(() => {
     const restoreSession = async () => {
+      setActingCompanyState(getActingCompany());
       // Remove legacy JavaScript-readable auth cookies. HttpOnly cookies cannot
       // be read or removed by this code and remain managed by the backend.
       document.cookie = "accessToken=; Max-Age=0; path=/";
@@ -59,8 +89,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       pathname !== "/register"
     ) {
       router.push("/login");
+      return;
     }
-  }, [user, isLoading, router, pathname]);
+    if (isLoading || !realUser) return;
+    // Halaman CRM untuk super admin hanya saat membuka sebuah company; /admin hanya untuk super admin.
+    if (realSuperAdmin && !acting && !isSuperAdminPath(pathname)) router.replace("/admin/companies");
+    else if (!realSuperAdmin && pathname.startsWith("/admin")) router.replace("/");
+  }, [user, realUser, realSuperAdmin, acting, isLoading, router, pathname]);
 
   const loginMutation = useMutation({
     mutationFn: async (credentials: LoginCredentials) => {
@@ -73,8 +108,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return response.data;
     },
     onSuccess: (data) => {
+      // Sesi baru selalu mulai dari company sendiri.
+      clearActingCompany();
+      setActingCompanyState(null);
       setInternalUser(data.user);
       toast.success("Login successful!");
+
+      if (data.user.role === SUPER_ADMIN) {
+        router.push("/admin/companies");
+        return;
+      }
 
       if (data.user.role === "owner") {
         router.push("/");
@@ -147,6 +190,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.post("/api/auth/logout");
     } finally {
+      clearActingCompany();
+      setActingCompanyState(null);
       queryClient.clear();
       setInternalUser(null);
       router.push("/login");
@@ -166,6 +211,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           loginMutation.isPending ||
           onboardMutation.isPending ||
           registerMutation.isPending,
+        actingCompany: acting,
+        isSuperAdmin: realSuperAdmin,
+        openCompany,
+        leaveCompany,
       }}
     >
       {children}

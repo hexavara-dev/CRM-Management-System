@@ -58,6 +58,7 @@ import {
   Target,
   TextAlignStart,
   User2,
+  UserCog,
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
@@ -66,6 +67,7 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "./auth/auth-provider";
 import { isAdmin } from "@/lib/helper";
+import { SUPER_ADMIN } from "@/lib/roles";
 
 interface SearchFormData {
   query: string;
@@ -185,6 +187,18 @@ function NavParentItem({
     </Collapsible.Root>
   );
 }
+
+/** Super admin hanya mengelola company dan user, tanpa menu CRM. */
+export const SUPER_ADMIN_MENU: MenuSection[] = [
+  {
+    // Grup pertama tanpa label, sama seperti sidebar user lain.
+    visible: true,
+    items: [
+      { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
+      { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
+    ],
+  },
+];
 
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
 export function buildMenuSections(admin: boolean): MenuSection[] {
@@ -308,14 +322,15 @@ export function AppSidebar({
   side = "left",
   collapsible = "offcanvas",
 }: AppSidebarProps) {
-  const { user: authUser, logout } = useAuth();
+  const { user: authUser, logout, actingCompany, leaveCompany } = useAuth();
   const pathname = usePathname();
   const sidebarUser: SidebarUser = user || {
     name: authUser?.name || defaultUser.name,
     email: authUser?.email || defaultUser.email,
   };
 
-  const menuSections = buildMenuSections(isAdmin());
+  const admin = isAdmin();
+  const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin);
 
   const { register, handleSubmit } = useForm<SearchFormData>({
     defaultValues: {
@@ -425,6 +440,21 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter>
+        {actingCompany && (
+          // Super admin sedang membuka company lain: jalan pintas kembali ke Kelola Company.
+          <div className="rounded-lg border border-[#B2DDFF] bg-[#EFF8FF] p-2.5">
+            <p className="text-xs text-[#475467]">Sedang membuka</p>
+            <p className="mb-2 break-words text-sm font-semibold text-[#1f1f1f]">{actingCompany.name || "Company"}</p>
+            <button
+              type="button"
+              onClick={leaveCompany}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-[#1980C0] bg-white px-3 py-1.5 text-sm font-medium text-[#1980C0] hover:bg-[#E5F1FA]"
+            >
+              <LogOut className="size-4" />
+              Keluar dari Company
+            </button>
+          </div>
+        )}
         {footerContent || (
           <SidebarMenu>
             <SidebarMenuItem>

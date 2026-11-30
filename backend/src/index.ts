@@ -16,7 +16,7 @@ import { MAX_DEAL_DOCUMENTS } from './usecases/deal/dealDocuments.js';
 import { CreateDealController } from './presentation/controllers/CreateDealController.js';
 import { AuthController } from './presentation/controllers/AuthController.js';
 import { AuthUseCases } from './usecases/auth/AuthUseCases.js';
-import { authMiddleware, requireRole } from './presentation/middlewares/AuthMiddleware.js';
+import { authMiddleware, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
 import { requestLogMiddleware } from './presentation/middlewares/RequestLogMiddleware.js';
 import { uploadTenantAccessMiddleware } from './presentation/middlewares/UploadAccessMiddleware.js';
 import { StatisticsUseCases } from './usecases/statistics/StatisticsUseCases.js';
@@ -76,6 +76,8 @@ import { CustomerProfileUseCase } from './usecases/customer/CustomerProfileUseCa
 import { CustomerProfileController } from './presentation/controllers/CustomerProfileController.js';
 import { FinancingBankUseCase } from './usecases/deal/FinancingBankUseCase.js';
 import { FinancingBankController } from './presentation/controllers/FinancingBankController.js';
+import { SuperAdminController } from './presentation/controllers/SuperAdminController.js';
+import { SuperAdminUseCase } from './usecases/admin/SuperAdminUseCase.js';
 
 // Prisma returns BigInt for price columns; JSON.stringify cannot serialize it.
 // Prices stay below Number.MAX_SAFE_INTEGER (enforced by request validation).
@@ -222,6 +224,7 @@ app.post('/api/auth/logout', (req, res) => authController.logout(req, res));
 app.post('/api/auth/register', authMiddleware, (req, res) => authController.register(req, res));
 app.post('/api/auth/onboard', (req, res) => authController.onboard(req, res));
 app.get('/api/auth/me', authMiddleware, (req, res) => authController.getMe(req, res));
+app.put('/api/auth/me/password', authMiddleware, (req, res) => authController.changeOwnPassword(req, res));
 app.put('/api/auth/update-account', authMiddleware, (req, res) =>
   authController.updateAccount(req, res)
 );
@@ -401,6 +404,20 @@ app.get('/api/financing-banks', authMiddleware, financingBanks.list);
 app.post('/api/financing-banks', authMiddleware, financingBanks.create);
 app.put('/api/financing-banks/:id', authMiddleware, financingBanks.update);
 app.delete('/api/financing-banks/:id', authMiddleware, financingBanks.remove);
+
+// Super admin: kelola company dan user lintas tenant. Tidak membuka data CRM company.
+const superAdmin = new SuperAdminController(new SuperAdminUseCase(prisma));
+const superAdminOnly = requireSuperAdmin;
+app.get('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.listCompanies);
+app.get('/api/admin/users', authMiddleware, superAdminOnly, superAdmin.listUsers);
+app.post('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.createCompany);
+app.get('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.getCompany);
+app.put('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.updateCompany);
+app.post('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, upload.single('logo'), superAdmin.setCompanyLogo);
+app.delete('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, superAdmin.removeCompanyLogo);
+app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly, superAdmin.createUser);
+app.put('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.updateUser);
+app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.deleteUser);
 
 // Product catalog. Owner menulis, member hanya membaca.
 const productController = new ProductController(
