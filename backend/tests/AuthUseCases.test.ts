@@ -55,3 +55,20 @@ describe('AuthUseCases own password change', () => {
     expect(userRepository.update).not.toHaveBeenCalled();
   });
 });
+
+describe('AuthUseCases login status', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  it('rejects an inactive user only after the password matches', async () => {
+    const bcrypt = (await import('bcryptjs')).default;
+    const user = { id: 'u-1', email: 'a@b.id', tenantId: 't-1', role: 'member', isActive: false, password: await bcrypt.hash('benar1234', 4) };
+    const useCases = new AuthUseCases({ findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue(user) } as never, {} as never);
+    await expect(useCases.login('a@b.id', 'salah1234')).rejects.toThrow('Invalid email or password');
+    await expect(useCases.login('a@b.id', 'benar1234')).rejects.toThrow(/^Akun Anda tidak aktif/);
+    await expect(
+      new AuthUseCases({ findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue({ ...user, isActive: true }) } as never, {} as never).login('a@b.id', 'benar1234')
+    ).resolves.toMatchObject({ user: { id: 'u-1' } });
+  });
+});

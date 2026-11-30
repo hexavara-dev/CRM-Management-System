@@ -59,6 +59,22 @@ describe('authMiddleware database verification', () => {
   });
 });
 
+describe('authMiddleware inactive users', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  it('rejects the session of a deactivated user', async () => {
+    const token = jwt.sign({ userId: 'user-1', tenantId: 'tenant-1', role: 'member' }, process.env.JWT_SECRET!);
+    const prisma = { user: { findFirst: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', role: 'member', isActive: false }) } };
+    const response = responseMock();
+    const next = jest.fn();
+    await createAuthMiddleware(prisma as never)({ headers: { authorization: `Bearer ${token}` } } as Request, response, next);
+    expect(response.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
 describe('authMiddleware super admin company access', () => {
   beforeEach(() => {
     process.env.JWT_SECRET = 'test-only-jwt-secret';

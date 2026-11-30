@@ -140,6 +140,8 @@ export class AuthUseCases {
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) throw new Error('Invalid email or password');
+    // Dicek setelah password benar agar status akun tidak bocor ke orang yang tidak tahu password-nya.
+    if (user.isActive === false) throw new Error('Akun Anda tidak aktif. Hubungi administrator.');
 
     const token = jwt.sign(
       { userId: user.id, tenantId: user.tenantId, role: user.role },
