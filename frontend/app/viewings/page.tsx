@@ -75,6 +75,20 @@ const FALLBACK_STATUS_COLORS = [
   "#0891B2",
 ];
 
+function getVisibleCalendarRange(monthDate: Date) {
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const endOffset = (7 - ((lastDay.getDay() + 6) % 7) - 1 + 7) % 7;
+
+  return {
+    startDate: new Date(year, month, 1 - startOffset, 0, 0, 0, 0),
+    endDate: new Date(year, month + 1, endOffset, 23, 59, 59, 999),
+  };
+}
+
 const EMPTY_FORM: ViewingFormData = {
   customerId: "",
   actorId: "",
@@ -192,24 +206,12 @@ export default function ViewingsPage() {
 
   const filterParams = useMemo(() => {
     const trimmedSearch = debouncedSearch.trim();
+    const calendarRange = getVisibleCalendarRange(currentMonth);
     return {
-      startDate: new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth(),
-        1,
-        0,
-        0,
-        0,
-      ).toISOString(),
-      endDate: new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth() + 1,
-        0,
-        23,
-        59,
-        59,
-        999,
-      ).toISOString(),
+      // Fetch the complete visible grid so adjacent-month days (for example,
+      // 1 Dec on November's final row) render their scheduled visits too.
+      startDate: calendarRange.startDate.toISOString(),
+      endDate: calendarRange.endDate.toISOString(),
       ...(trimmedSearch ? { search: trimmedSearch } : {}),
       ...(salesId !== ALL_FILTER_VALUE ? { assignedUserId: salesId } : {}),
       ...(projectId !== ALL_FILTER_VALUE ? { projectId } : {}),
