@@ -98,7 +98,7 @@ function EditState({ loading = false, message }: { loading?: boolean; message: s
 export default function EditProjectPage() {
   const { id } = useParams<{ id: string }>();
   const query = useProjectEditData(id);
-  if (query.isPending || query.isFetching) return <EditState loading message="Memuat proyek..." />;
-  if (query.isError || !query.data) return <EditState message="Gagal memuat proyek. Muat ulang halaman." />;
+  if (query.isPending || query.isFetching) return <EditState loading message="Memuat product..." />;
+  if (query.isError || !query.data) return <EditState message="Gagal memuat product. Muat ulang halaman." />;
   return <EditWizard key={query.data.id} project={query.data} />;
 }

@@ -106,7 +106,7 @@ function TypeForm({
       >
         <div className="space-y-3">
         <div className="space-y-1.5 text-xs font-medium text-[#344054]">
-          <span>Proyek</span>
+          <span>Product</span>
           {initial ? (
             <Input value={initial.projectName} disabled className="h-9" />
           ) : (
@@ -114,8 +114,8 @@ function TypeForm({
               value={projectId || undefined}
               onChange={(value) => value && setProjectId(value)}
               clearable={false}
-              placeholder="Pilih proyek"
-              searchPlaceholder="Cari proyek..."
+              placeholder="Pilih product"
+              searchPlaceholder="Cari product..."
               options={projects.map((project) => ({
                 value: project.id,
                 label: project.name,
@@ -150,7 +150,6 @@ function TypeForm({
         <Button
           type="submit"
           disabled={pending || !projectId}
-          className="bg-[#0866FF] text-white hover:bg-[#0757D5]"
         >
           {pending
             ? "Menyimpan..."
@@ -180,7 +179,7 @@ export function TypeDialog({
         <DialogHeader>
           <DialogTitle>{initial ? "Edit Tipe" : "Tambah Tipe"}</DialogTitle>
           <DialogDescription>
-            Isi detail tipe unit. Data akan disimpan ke proyek yang dipilih.
+            Isi detail tipe unit. Data akan disimpan ke product yang dipilih.
           </DialogDescription>
         </DialogHeader>
         {open && (

@@ -53,7 +53,7 @@ export function FacilityDialog({
       <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto p-4 sm:max-w-xl sm:p-6">
         <DialogHeader>
           <DialogTitle>{facility ? "Edit Fasilitas" : "Tambah Fasilitas"}</DialogTitle>
-          <DialogDescription>Fasilitas yang dapat dipilih saat membuat atau mengedit project.</DialogDescription>
+          <DialogDescription>Fasilitas yang dapat dipilih saat membuat atau mengedit product.</DialogDescription>
         </DialogHeader>
         <FormProvider {...form}>
           <form
@@ -130,7 +130,7 @@ export function FacilityDialog({
                 render={({ field }) => (
                   <Toggle
                     label="Aktif"
-                    description="Fasilitas nonaktif tidak muncul saat membuat project baru."
+                    description="Fasilitas nonaktif tidak muncul saat membuat product baru."
                     checked={field.value}
                     onChange={field.onChange}
                   />
