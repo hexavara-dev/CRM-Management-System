@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { SuperAdminUseCase } from '../src/usecases/admin/SuperAdminUseCase.js';
-import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../src/presentation/validation/superAdmin.js';
+import { validateCompanyCreate, validateCompanyUpdate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../src/presentation/validation/superAdmin.js';
 import { requireSuperAdmin } from '../src/presentation/middlewares/AuthMiddleware.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
@@ -18,7 +18,11 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     financingBank: { createMany: fn({}) },
   };
   const prisma = {
-    company: { findMany: fn([company]), findFirst: fn('company' in over ? over.company : company) },
+    company: {
+      findMany: fn([company]),
+      findFirst: fn('company' in over ? over.company : company),
+      update: jest.fn(async ({ data }: any) => ({ ...company, ...data })),
+    },
     user: {
       groupBy: fn([{ tenantId: 'c-1', role: 'owner', _count: { _all: 1 } }, { tenantId: 'c-1', role: 'member', _count: { _all: 3 } }]),
       findMany: fn([]),
@@ -30,7 +34,13 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     },
     $transaction: jest.fn(async (action: any) => action(tx)),
   };
-  return { prisma, tx, useCase: new SuperAdminUseCase(prisma as never) };
+  const storage = {
+    upload: fn(undefined),
+    remove: fn(undefined),
+    getPublicUrl: (path: string) => ({ publicUrl: `http://api/uploads/${path}` }),
+    getFilePathFromPublicUrl: (url: string) => url.replace('http://api/uploads/', ''),
+  };
+  return { prisma, tx, storage, useCase: new SuperAdminUseCase(prisma as never, storage as never) };
 }
 
 describe('SuperAdminUseCase', () => {
@@ -95,7 +105,7 @@ describe('SuperAdminUseCase', () => {
 describe('super admin validation', () => {
   it('reads valid input and trims names and emails', () => {
     expect(validateCompanyCreate({ name: ' Ampro ', adminName: 'A', adminEmail: ' a@ampro.id ', adminPassword: 'rahasia123' }))
-      .toEqual({ name: 'Ampro', admin: { name: 'A', email: 'a@ampro.id', password: 'rahasia123' } });
+      .toEqual({ profile: {}, name: 'Ampro', admin: { name: 'A', email: 'a@ampro.id', password: 'rahasia123' } });
     expect(validateCompanyUserCreate({ name: 'S', email: 's@ampro.id', password: 'rahasia123', role: 'member' }).role).toBe('member');
   });
 
@@ -154,5 +164,38 @@ describe('super admin user list', () => {
     expect(() => validateUserListQuery({ companyId: 'x; drop' })).toThrow(/Invalid companyId/);
     expect(() => validateUserListQuery({ limit: '500' })).toThrow(/at most 100/);
     expect(validateUserListQuery({ page: '2', role: '', search: ' a ' })).toMatchObject({ page: 2, limit: 10, role: undefined, search: 'a' });
+  });
+});
+
+describe('super admin company profile', () => {
+  const png = { mimetype: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]) } as Express.Multer.File;
+
+  it('updates name, basic information and status of a managed company', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.updateCompany('c-1', { name: 'Ampro Baru', email: 'info@ampro.id', phone: null, isActive: false });
+    expect(prisma.company.update.mock.calls[0]![0]).toMatchObject({
+      where: { id: 'c-1' },
+      data: { name: 'Ampro Baru', email: 'info@ampro.id', phone: null, isActive: false },
+    });
+    await expect(setup({ company: null }).useCase.updateCompany('platform', { name: 'X' })).rejects.toThrow(/Company not found/);
+  });
+
+  it('stores the logo in the company folder and removes the old one', async () => {
+    const { prisma, storage, useCase } = setup({ company: { ...company, logoUrl: 'http://api/uploads/c-1/company/old.png' } });
+    const result = await useCase.setCompanyLogo('c-1', png);
+    expect(storage.upload.mock.calls[0]![0]).toMatch(/^c-1\/company\/logo-.+\.png$/);
+    expect(result.logoUrl).toMatch(/^http:\/\/api\/uploads\/c-1\/company\/logo-/);
+    expect(storage.remove).toHaveBeenCalledWith(['c-1/company/old.png']);
+    await expect(useCase.setCompanyLogo('c-1', { ...png, mimetype: 'application/pdf' } as never)).rejects.toThrow(/Unsupported file type/);
+    await expect(useCase.setCompanyLogo('c-1', undefined)).rejects.toThrow(/Logo is required/);
+    expect(prisma.company.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates company input', () => {
+    expect(validateCompanyUpdate({ email: '', phone: ' +62 812-3456 ', address: ' Jl. Mawar ' })).toEqual({ email: null, phone: '+62 812-3456', address: 'Jl. Mawar' });
+    expect(() => validateCompanyUpdate({ email: 'bukan-email' })).toThrow(/valid company email/);
+    expect(() => validateCompanyUpdate({ phone: 'abc' })).toThrow(/Invalid phone/);
+    expect(() => validateCompanyUpdate({ logoUrl: 'x' })).toThrow(/Unsupported field/);
+    expect(validateCompanyCreate({ name: 'A', adminName: 'B', adminEmail: 'b@a.id', adminPassword: 'rahasia123', email: 'info@a.id' }).profile).toEqual({ email: 'info@a.id' });
   });
 });

@@ -75,6 +75,28 @@ describe('authMiddleware inactive users', () => {
   });
 });
 
+describe('authMiddleware inactive companies', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  async function run(role: string) {
+    const token = jwt.sign({ userId: 'user-1', tenantId: 'tenant-1', role }, process.env.JWT_SECRET!);
+    const prisma = { user: { findFirst: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', role, isActive: true, tenant: { isActive: false } }) } };
+    const response = responseMock();
+    const next = jest.fn();
+    await createAuthMiddleware(prisma as never)({ headers: { authorization: `Bearer ${token}` } } as Request, response, next);
+    return { response, next };
+  }
+
+  it('rejects users of an inactive company but not the super admin', async () => {
+    const owner = await run('owner');
+    expect(owner.response.status).toHaveBeenCalledWith(401);
+    expect(owner.next).not.toHaveBeenCalled();
+    expect((await run('super_admin')).next).toHaveBeenCalledWith();
+  });
+});
+
 describe('authMiddleware super admin company access', () => {
   beforeEach(() => {
     process.env.JWT_SECRET = 'test-only-jwt-secret';

@@ -4,10 +4,19 @@ import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
 import type { CompanyRole } from "@/lib/roles";
 
-export interface AdminCompany {
+/** Identitas dan informasi dasar company. */
+export interface CompanyProfile {
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+}
+
+export interface AdminCompany extends CompanyProfile {
   id: string;
   name: string;
   plan: string;
+  logoUrl: string | null;
+  isActive: boolean;
   createdAt: string;
   adminCount: number;
   salesCount: number;
@@ -26,12 +35,14 @@ export interface AdminCompanyDetail extends Omit<AdminCompany, "adminCount" | "s
   users: AdminCompanyUser[];
 }
 
-export interface CreateCompanyInput {
+export interface CreateCompanyInput extends Partial<CompanyProfile> {
   name: string;
   adminName: string;
   adminEmail: string;
   adminPassword: string;
 }
+
+export type CompanyUpdateInput = Partial<CompanyProfile> & { name?: string; isActive?: boolean };
 
 export interface CompanyUserInput {
   name: string;
@@ -114,6 +125,52 @@ export function useCreateCompany() {
     },
     onError: (error) => toast.error(errorText(error, "Gagal membuat company")),
   });
+}
+
+/** Perubahan company memengaruhi daftar company, detail company, dan nama company di User Management. */
+function useCompanyMutation<T>(companyId: string, request: (input: T) => Promise<unknown>, success: string, failure: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: request,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEYS.company(companyId) });
+      queryClient.invalidateQueries({ queryKey: KEYS.companies });
+      queryClient.invalidateQueries({ queryKey: KEYS.users });
+      toast.success(success);
+    },
+    onError: (error) => toast.error(errorText(error, failure)),
+  });
+}
+
+export function useUpdateCompany(companyId: string) {
+  return useCompanyMutation(
+    companyId,
+    (input: CompanyUpdateInput) => api.put(`/api/admin/companies/${companyId}`, input),
+    "Company berhasil diperbarui",
+    "Gagal memperbarui company",
+  );
+}
+
+export function useUploadCompanyLogo(companyId: string) {
+  return useCompanyMutation(
+    companyId,
+    (file: File) => {
+      const form = new FormData();
+      form.append("logo", file);
+      return api.post(`/api/admin/companies/${companyId}/logo`, form);
+    },
+    "Logo berhasil diperbarui",
+    "Gagal mengunggah logo",
+  );
+}
+
+export function useRemoveCompanyLogo(companyId: string) {
+  return useCompanyMutation(
+    companyId,
+    () => api.delete(`/api/admin/companies/${companyId}/logo`),
+    "Logo berhasil dihapus",
+    "Gagal menghapus logo",
+  );
 }
 
 /** Perubahan user memengaruhi detail company, jumlah admin/sales di daftar company, dan daftar User Management. */

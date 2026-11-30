@@ -58,11 +58,15 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
   try {
     const user = await prismaClient.user.findFirst({
       where: { id: decodedAccessToken.userId, tenantId: decodedAccessToken.tenantId },
-      select: { id: true, tenantId: true, role: true, isActive: true },
+      select: { id: true, tenantId: true, role: true, isActive: true, tenant: { select: { isActive: true } } },
     });
     if (!user) return res.status(401).json({ error: 'Unauthorized. Invalid access token.' });
     // Menonaktifkan user langsung memutus sesinya, tanpa menunggu token kedaluwarsa.
     if (user.isActive === false) return res.status(401).json({ error: 'Akun Anda tidak aktif. Hubungi administrator.' });
+    // Company Inactive memutus semua user-nya; super admin tidak terpengaruh.
+    if (user.role !== SUPER_ADMIN && user.tenant?.isActive === false) {
+      return res.status(401).json({ error: 'Company Anda tidak aktif. Hubungi administrator.' });
+    }
 
     // Super admin bisa membuka company lain (cookie actAsCompany) dengan hak Admin Perusahaan.
     // Hanya berlaku untuk akun super_admin; role asli tetap tersedia lewat superAdmin.

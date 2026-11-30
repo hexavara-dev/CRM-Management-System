@@ -142,7 +142,7 @@ export function mapHttpError(error: unknown): MappedHttpError {
   if (/tenant context missing|user context missing|unauthenticated/i.test(message)) {
     return { status: 401, message: 'Authentication is required.' };
   }
-  if (/unauthorized|only owners|insufficient permissions|akun anda tidak aktif/i.test(message)) {
+  if (/unauthorized|only owners|insufficient permissions|(akun|company) anda tidak aktif/i.test(message)) {
     return { status: 403, message };
   }
   if (/cannot be reviewed by its requester/i.test(message)) {

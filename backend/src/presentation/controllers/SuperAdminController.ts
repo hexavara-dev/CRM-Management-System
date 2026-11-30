@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { SuperAdminUseCase } from '../../usecases/admin/SuperAdminUseCase.js';
-import { validateCompanyCreate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../validation/superAdmin.js';
+import { validateCompanyCreate, validateCompanyUpdate, validateCompanyUserCreate, validateCompanyUserUpdate, validateUserListQuery } from '../validation/superAdmin.js';
 
 function handle(fn: (req: Request, res: Response) => Promise<void>) {
   return async (req: Request, res: Response) => {
@@ -30,8 +30,20 @@ export class SuperAdminController {
   });
 
   createCompany = handle(async (req, res) => {
-    const { name, admin } = validateCompanyCreate(req.body);
-    res.status(201).json(await this.admin.createCompany(name, admin));
+    const { name, admin, profile } = validateCompanyCreate(req.body);
+    res.status(201).json(await this.admin.createCompany(name, admin, profile));
+  });
+
+  updateCompany = handle(async (req, res) => {
+    res.json(await this.admin.updateCompany(String(req.params.companyId), validateCompanyUpdate(req.body)));
+  });
+
+  setCompanyLogo = handle(async (req, res) => {
+    res.json(await this.admin.setCompanyLogo(String(req.params.companyId), req.file));
+  });
+
+  removeCompanyLogo = handle(async (req, res) => {
+    res.json(await this.admin.removeCompanyLogo(String(req.params.companyId)));
   });
 
   createUser = handle(async (req, res) => {

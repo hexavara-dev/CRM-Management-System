@@ -142,6 +142,10 @@ export class AuthUseCases {
     if (!isPasswordValid) throw new Error('Invalid email or password');
     // Dicek setelah password benar agar status akun tidak bocor ke orang yang tidak tahu password-nya.
     if (user.isActive === false) throw new Error('Akun Anda tidak aktif. Hubungi administrator.');
+    if (this.prisma && user.role !== 'super_admin') {
+      const company = await this.prisma.company.findUnique({ where: { id: user.tenantId }, select: { isActive: true } });
+      if (company && !company.isActive) throw new Error('Company Anda tidak aktif. Hubungi administrator.');
+    }
 
     const token = jwt.sign(
       { userId: user.id, tenantId: user.tenantId, role: user.role },

@@ -412,6 +412,9 @@ app.get('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.listC
 app.get('/api/admin/users', authMiddleware, superAdminOnly, superAdmin.listUsers);
 app.post('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.createCompany);
 app.get('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.getCompany);
+app.put('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.updateCompany);
+app.post('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, upload.single('logo'), superAdmin.setCompanyLogo);
+app.delete('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, superAdmin.removeCompanyLogo);
 app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly, superAdmin.createUser);
 app.put('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.updateUser);
 app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.deleteUser);

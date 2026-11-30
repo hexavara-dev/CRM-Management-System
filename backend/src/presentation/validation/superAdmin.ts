@@ -3,6 +3,8 @@ import {
   COMPANY_ROLES,
   type CompanyRole,
   type CompanyUserInput,
+  type CompanyProfileInput,
+  type CompanyUpdate,
   type CompanyUserUpdate,
   type UserListFilter,
 } from '../../usecases/admin/SuperAdminUseCase.js';
@@ -44,14 +46,49 @@ export function validateUserListQuery(query: Record<string, unknown>): UserListF
   };
 }
 
+const profileRules: Record<string, FieldRule> = {
+  email: { type: 'string', max: 255, nullable: true, allowEmpty: true },
+  phone: { type: 'string', max: 30, nullable: true, allowEmpty: true },
+  address: { type: 'string', max: 255, nullable: true, allowEmpty: true },
+};
+
+/** Informasi dasar company; string kosong berarti dikosongkan. */
+function companyProfile(body: Record<string, unknown>): CompanyProfileInput {
+  const text = (value: unknown) => (value === null || value === undefined ? null : String(value).trim() || null);
+  const profile: CompanyProfileInput = {};
+  if (body.email !== undefined) {
+    const value = text(body.email);
+    if (value && !EMAIL.test(value)) throw new Error('A valid company email is required');
+    profile.email = value;
+  }
+  if (body.phone !== undefined) {
+    const value = text(body.phone);
+    if (value && !/^[0-9+()\-\s]{6,30}$/.test(value)) throw new Error('Invalid phone: hanya angka, spasi, +, -, dan tanda kurung');
+    profile.phone = value;
+  }
+  if (body.address !== undefined) profile.address = text(body.address);
+  return profile;
+}
+
+export function validateCompanyUpdate(input: unknown): CompanyUpdate {
+  const body = validateBody(input, { name, isActive, ...profileRules }, { partial: true });
+  return {
+    ...(body.name !== undefined ? { name: String(body.name).trim() } : {}),
+    ...(body.isActive !== undefined ? { isActive: body.isActive as boolean } : {}),
+    ...companyProfile(body),
+  };
+}
+
 export function validateCompanyCreate(input: unknown) {
   const body = validateBody(input, {
     name: { ...name, required: true },
     adminName: { ...name, required: true },
     adminEmail: { ...email, required: true },
     adminPassword: { ...password, required: true },
+    ...profileRules,
   });
   return {
+    profile: companyProfile(body),
     name: String(body.name).trim(),
     admin: { name: String(body.adminName).trim(), email: cleanEmail(body.adminEmail), password: String(body.adminPassword) },
   };

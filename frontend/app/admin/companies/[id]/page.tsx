@@ -18,7 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { type AdminCompanyUser, useAdminCompany, useDeleteCompanyUser } from "@/hooks/use-super-admin";
 import { roleLabel } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { CreateUserDialog, EditUserDialog } from "../components/company-dialogs";
+import { CreateUserDialog, EditCompanyDialog, EditUserDialog } from "../components/company-dialogs";
+import { CompanyLogo, CompanyStatus } from "../components/company-identity";
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
@@ -29,6 +30,7 @@ export default function AdminCompanyDetailPage() {
   const company = useAdminCompany(companyId);
   const remove = useDeleteCompanyUser(companyId);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingCompany, setEditingCompany] = useState(false);
   const [editing, setEditing] = useState<AdminCompanyUser | null>(null);
   const [deleting, setDeleting] = useState<AdminCompanyUser | null>(null);
   const [query, setQuery] = useState("");
@@ -46,11 +48,22 @@ export default function AdminCompanyDetailPage() {
         <div className="space-y-4 p-4">
           <PageIntro
             icon={Users}
+            media={company.data ? <CompanyLogo name={company.data.name} logoUrl={company.data.logoUrl} size="lg" /> : undefined}
             title={name ?? "Detail Company"}
             description={
-              company.data
-                ? `${adminCount} Admin Perusahaan · ${users.length - adminCount} Sales · dibuat ${formatDate(company.data.createdAt)}`
-                : "Kelola akun Admin Perusahaan dan Sales di company ini."
+              company.data ? (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <CompanyStatus isActive={company.data.isActive} />
+                  <span>
+                    · {adminCount} Admin Perusahaan · {users.length - adminCount} Sales · dibuat {formatDate(company.data.createdAt)}
+                  </span>
+                  {[company.data.email, company.data.phone, company.data.address].filter(Boolean).map((info) => (
+                    <span key={info}>· {info}</span>
+                  ))}
+                </span>
+              ) : (
+                "Kelola akun Admin Perusahaan dan Sales di company ini."
+              )
             }
             actions={
               <>
@@ -60,6 +73,12 @@ export default function AdminCompanyDetailPage() {
                     Kembali
                   </Link>
                 </Button>
+                {company.data && (
+                  <Button type="button" variant="outline" onClick={() => setEditingCompany(true)}>
+                    <Pencil className="size-4" />
+                    Edit Company
+                  </Button>
+                )}
                 {company.data && (
                   <Button
                     type="button"
@@ -171,6 +190,7 @@ export default function AdminCompanyDetailPage() {
         </div>
       </SidebarInset>
 
+      {editingCompany && company.data && <EditCompanyDialog company={company.data} onClose={() => setEditingCompany(false)} />}
       {createOpen && <CreateUserDialog companyId={companyId} open onOpenChange={setCreateOpen} />}
       {editing && <EditUserDialog companyId={companyId} user={editing} onClose={() => setEditing(null)} />}
       <ConfirmModal

@@ -1,6 +1,9 @@
+import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { createTenantDefaults } from '../auth/tenantDefaults.js';
+import { validateProductImage } from '../product/ProductMediaUseCase.js';
 
 /** Role yang bisa diatur super admin di company: Admin Perusahaan (owner) dan Sales (member). */
 export const COMPANY_ROLES = ['owner', 'member'] as const;
@@ -19,7 +22,18 @@ export type UserListFilter = {
   status?: 'active' | 'inactive' | undefined;
 };
 
-const USER_SELECT ={ id: true, name: true, email: true, role: true, isActive: true, createdAt: true } as const;
+/** Identitas dan informasi dasar company. */
+export type CompanyProfileInput = {
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+};
+export type CompanyUpdate = CompanyProfileInput & { name?: string; isActive?: boolean };
+
+const COMPANY_SELECT = {
+  id: true, name: true, plan: true, email: true, phone: true, address: true, logoUrl: true, isActive: true, createdAt: true,
+} as const;
+const USER_SELECT = { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } as const;
 /** Company milik super admin (platform) tidak termasuk company yang dikelola. */
 const MANAGED_COMPANY = { users: { none: { role: SUPER_ADMIN_ROLE } } } satisfies Prisma.CompanyWhereInput;
 
@@ -28,13 +42,16 @@ const MANAGED_COMPANY = { users: { none: { role: SUPER_ADMIN_ROLE } } } satisfie
  * Hanya data akun; data CRM tiap company (lead, deal, project) tidak disentuh.
  */
 export class SuperAdminUseCase {
-  constructor(private prisma: PrismaClient) {}
+  constructor(
+    private prisma: PrismaClient,
+    private storage: typeof localStorage = localStorage
+  ) {}
 
   async listCompanies() {
     const companies = await this.prisma.company.findMany({
       where: MANAGED_COMPANY,
       orderBy: { createdAt: 'desc' },
-      select: { id: true, name: true, plan: true, createdAt: true },
+      select: COMPANY_SELECT,
     });
     const counts = await this.prisma.user.groupBy({
       by: ['tenantId', 'role'],
@@ -78,7 +95,7 @@ export class SuperAdminUseCase {
   async getCompany(companyId: string) {
     const company = await this.prisma.company.findFirst({
       where: { id: companyId, ...MANAGED_COMPANY },
-      select: { id: true, name: true, plan: true, createdAt: true },
+      select: COMPANY_SELECT,
     });
     if (!company) throw new Error('Company not found');
     const users = await this.prisma.user.findMany({
@@ -90,11 +107,11 @@ export class SuperAdminUseCase {
   }
 
   /** Company baru beserta Admin Perusahaan pertama dan data bawaannya. */
-  async createCompany(name: string, admin: Omit<CompanyUserInput, 'role'>) {
+  async createCompany(name: string, admin: Omit<CompanyUserInput, 'role'>, profile: CompanyProfileInput = {}) {
     await this.assertEmailFree(admin.email);
     const password = await bcrypt.hash(admin.password, 10);
     return this.prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({ data: { name, plan: 'free' }, select: { id: true, name: true, plan: true, createdAt: true } });
+      const company = await tx.company.create({ data: { name, plan: 'free', ...profile }, select: COMPANY_SELECT });
       const user = await tx.user.create({
         data: { tenantId: company.id, name: admin.name, email: admin.email, password, role: 'owner' },
         select: USER_SELECT,
@@ -102,6 +119,46 @@ export class SuperAdminUseCase {
       await createTenantDefaults(tx, company.id);
       return { ...company, users: [user] };
     });
+  }
+
+  /** Nama, informasi dasar, dan status. Company Inactive: user-nya tidak bisa login. */
+  async updateCompany(companyId: string, input: CompanyUpdate) {
+    await this.getCompany(companyId);
+    return this.prisma.company.update({ where: { id: companyId }, data: input, select: COMPANY_SELECT });
+  }
+
+  /** Logo disimpan di folder upload company itu; logo lama dihapus setelah logo baru tersimpan. */
+  async setCompanyLogo(companyId: string, file: Express.Multer.File | undefined) {
+    if (!file) throw new Error('Logo is required');
+    const ext = validateProductImage(file);
+    const company = await this.getCompany(companyId);
+    const filePath = `${companyId}/company/logo-${randomUUID()}.${ext}`;
+    await this.storage.upload(filePath, file.buffer);
+    const { publicUrl } = this.storage.getPublicUrl(filePath);
+    try {
+      const updated = await this.prisma.company.update({ where: { id: companyId }, data: { logoUrl: publicUrl }, select: COMPANY_SELECT });
+      await this.removeStoredFile(company.logoUrl);
+      return updated;
+    } catch (error) {
+      await this.storage.remove([filePath]).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async removeCompanyLogo(companyId: string) {
+    const company = await this.getCompany(companyId);
+    const updated = await this.prisma.company.update({ where: { id: companyId }, data: { logoUrl: null }, select: COMPANY_SELECT });
+    await this.removeStoredFile(company.logoUrl);
+    return updated;
+  }
+
+  private async removeStoredFile(url: string | null) {
+    if (!url) return;
+    try {
+      await this.storage.remove([this.storage.getFilePathFromPublicUrl(url)]);
+    } catch {
+      // Berkas lama yang tidak bisa dihapus tidak menggagalkan perubahan logo.
+    }
   }
 
   async createUser(companyId: string, input: CompanyUserInput) {

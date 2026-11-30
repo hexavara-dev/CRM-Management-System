@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAdminCompanies } from "@/hooks/use-super-admin";
 import { cn } from "@/lib/utils";
 import { CreateCompanyDialog } from "./components/company-dialogs";
+import { CompanyLogo, CompanyStatus } from "./components/company-identity";
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
@@ -81,6 +82,7 @@ export default function AdminCompaniesPage() {
                       <TableHead>Nama Company</TableHead>
                       <TableHead className="text-right">Admin Perusahaan</TableHead>
                       <TableHead className="text-right">Sales</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead>Dibuat</TableHead>
                       <TableHead className="text-right">Aksi</TableHead>
                     </TableRow>
@@ -89,13 +91,19 @@ export default function AdminCompaniesPage() {
                     {rows.map((company) => (
                       <TableRow key={company.id}>
                         <TableCell>
-                          <span className="flex items-center gap-2 font-medium text-[#1f1f1f]">
-                            <Building2 className="size-4 shrink-0 text-[#1980C0]" />
-                            {company.name}
+                          <span className="flex items-center gap-3">
+                            <CompanyLogo name={company.name} logoUrl={company.logoUrl} />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-[#1f1f1f]">{company.name}</span>
+                              {company.email && <span className="block text-xs text-muted-foreground">{company.email}</span>}
+                            </span>
                           </span>
                         </TableCell>
                         <TableCell className="text-right">{company.adminCount}</TableCell>
                         <TableCell className="text-right">{company.salesCount}</TableCell>
+                        <TableCell>
+                          <CompanyStatus isActive={company.isActive} />
+                        </TableCell>
                         <TableCell>{formatDate(company.createdAt)}</TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-2">
