@@ -29,11 +29,14 @@ import Link from "next/link";
 import { useState } from "react";
 
 const number = new Intl.NumberFormat("id-ID");
-const date = new Intl.DateTimeFormat("id-ID", {
+const visitDateTimeWib = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
+  year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Jakarta",
 });
 const ApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -206,53 +209,54 @@ function Pipeline({
           {title.startsWith("Leads") ? "Leads" : "Deals"}
         </span>
       </CardHeader>
-      <CardContent className="flex gap-4 pt-1">
+      <CardContent className="pt-1">
         {items.length === 0 ? (
           <p className="text-sm text-slate-400">
             Belum ada tahapan yang dikonfigurasi.
           </p>
         ) : (
           <>
-            <div className="flex w-[44%] shrink-0 flex-col items-center justify-center gap-1.5 pt-1">
+            <div className="space-y-1.5">
               {items.map((item, index) => {
-                // Bentuk funnel mengikuti urutan tahap, bukan jumlah data pada tahap.
-                // Dengan begitu visual pipeline tetap mengalir dari besar ke kecil
-                // walaupun count antar-tahap berubah atau ada tahap bernilai nol.
+                // Each funnel bar and its legend share one row, keeping the dot
+                // precisely aligned with the corresponding pipeline stage.
                 const width =
                   items.length > 1
                     ? 100 - (index / (items.length - 1)) * 58
                     : 100;
-                const percent = total > 0 ? Math.round((item.count / total) * 100) : 0;
+                const percent =
+                  total > 0 ? Math.round((item.count / total) * 100) : 0;
                 return (
                   <div
                     key={item.id}
-                    className="h-5 rounded-[5px]"
-                    title={`${item.name}: ${number.format(item.count)} (${percent}%)`}
-                    style={{
-                      width: `${width}%`,
-                      opacity: item.count === 0 ? 0.35 : 1,
-                      backgroundColor: item.color || fallbackColors[index % fallbackColors.length],
-                    }}
-                  />
+                    className="grid grid-cols-[44%_minmax(0,1fr)] items-center gap-4"
+                  >
+                    <div className="flex h-5 items-center justify-center">
+                      <div
+                        className="h-5 rounded-[5px]"
+                        title={`${item.name}: ${number.format(item.count)} (${percent}%)`}
+                        style={{
+                          width: `${width}%`,
+                          opacity: item.count === 0 ? 0.35 : 1,
+                          backgroundColor:
+                            item.color ||
+                            fallbackColors[index % fallbackColors.length],
+                        }}
+                      />
+                    </div>
+                    <div className="flex min-w-0 items-center justify-between gap-2 text-[11px]">
+                      <span className="flex min-w-0 items-center gap-2 truncate text-slate-600">
+                        <i
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: item.color || "#4385C5" }}
+                        />
+                        {item.name}
+                      </span>
+                      <b className="text-slate-700">{number.format(item.count)}</b>
+                    </div>
+                  </div>
                 );
               })}
-            </div>
-            <div className="min-w-0 flex-1 space-y-2 pt-1">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 text-[11px]"
-                >
-                  <span className="flex min-w-0 items-center gap-2 truncate text-slate-600">
-                    <i
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.color || "#4385C5" }}
-                    />
-                    {item.name}
-                  </span>
-                  <b className="text-slate-700">{number.format(item.count)}</b>
-                </div>
-              ))}
             </div>
           </>
         )}
@@ -389,9 +393,9 @@ export default function DashboardPage() {
                     tone="bg-blue-100 text-blue-600"
                   />
                   <SummaryCard
-                    title="Total Type"
-                    value={statistics.totalTypes}
-                    change={statistics.summaryChanges.types}
+                    title="Total Product"
+                    value={statistics.totalProducts}
+                    change={statistics.summaryChanges.products}
                     icon={Layers3}
                     tone="bg-cyan-100 text-cyan-600"
                   />
@@ -533,21 +537,38 @@ export default function DashboardPage() {
                       statistics.upcomingVisits.map((visit) => (
                         <div
                           key={visit.id}
-                          className="flex items-center gap-3 border-b pb-3 last:border-0 last:pb-0"
+                          className="flex items-start gap-3 border-b pb-3 last:border-0 last:pb-0"
                         >
-                          <span className="rounded-lg bg-blue-50 p-2 text-blue-600">
+                          <span className="mt-0.5 rounded-lg bg-blue-50 p-2 text-blue-600">
                             <CalendarDays className="h-5 w-5" />
                           </span>
-                          <span className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1">
                             <b className="block truncate text-sm text-slate-800">
-                              {date.format(new Date(visit.scheduledAt))}
+                              {visitDateTimeWib.format(
+                                new Date(visit.scheduledAt),
+                              )} WIB
                             </b>
-                            <span className="block truncate text-xs text-slate-500">
+                            <span className="mt-0.5 block truncate text-xs font-medium text-slate-700">
                               {visit.name ||
                                 `${visit.customer?.firstName || "Customer"} ${visit.customer?.lastName || ""}`} {" "}
-                              {visit.location ? `• ${visit.location.name}` : ""}
                             </span>
-                          </span>
+                            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-500">
+                              <Building2 className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {visit.unit?.variant.product.name ||
+                                  visit.location?.name ||
+                                  "Proyek belum dipilih"}
+                              </span>
+                            </span>
+                            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-slate-500">
+                              <Home className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {visit.unit
+                                  ? `${visit.unit.code} (${visit.unit.variant.name})`
+                                  : "Unit belum dipilih"}
+                              </span>
+                            </span>
+                          </div>
                         </div>
                       ))
                     )}

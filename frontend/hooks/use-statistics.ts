@@ -6,11 +6,11 @@ import type { Lead } from "@/types/lead";
 
 export interface Statistics {
   totalProjectActive: number;
-  totalTypes: number;
+  totalProducts: number;
   totalUnits: number;
   summaryChanges: {
     projects: number | null;
-    types: number | null;
+    products: number | null;
     units: number | null;
     ongoingDeals: number | null;
     wonDeals: number | null;
@@ -37,6 +37,13 @@ export interface Statistics {
     name: string | null;
     customer: { firstName: string; lastName: string | null };
     location: { name: string } | null;
+    unit: {
+      code: string;
+      variant: {
+        name: string;
+        product: { name: string };
+      };
+    } | null;
   }[];
   availability: {
     available: number;
