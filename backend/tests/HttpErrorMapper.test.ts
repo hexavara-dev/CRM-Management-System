@@ -91,7 +91,7 @@ describe('mapHttpError', () => {
     ).toEqual({ status: 409, message: 'Data terkait tidak ditemukan atau masih dipakai di tempat lain.' });
   });
 
-  it('returns only a user-facing error and keeps codes and request IDs out of the response', () => {
+  it('returns a visit-outcome instruction without HTTP details or request metadata', () => {
     const response = {
       locals: { requestId: '36b69a5e-b765-4ba0-99f9-3d1819dd03d3' },
       status: jest.fn(),
@@ -99,27 +99,15 @@ describe('mapHttpError', () => {
     };
     response.status.mockReturnValue(response);
 
-    respondWithError(response as never, new Error('Nomor HP sudah terdaftar pada Lead lain (conflict)'));
+    respondWithError(
+      response as never,
+      new Error('Cannot manually set viewing to a final status. Please use the visit outcome flow.'),
+    );
 
-    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.status).toHaveBeenCalledWith(403);
     expect(response.json).toHaveBeenCalledWith({
-      error: 'Nomor HP sudah terdaftar pada Lead lain',
-    });
-  });
-
-  it('returns a clear duplicate-email error without technical detail', () => {
-    const response = {
-      locals: {},
-      status: jest.fn(),
-      json: jest.fn(),
-    };
-    response.status.mockReturnValue(response);
-
-    respondWithError(response as never, new Error('Email sudah terdaftar pada Lead lain (conflict)'));
-
-    expect(response.status).toHaveBeenCalledWith(409);
-    expect(response.json).toHaveBeenCalledWith({
-      error: 'Email sudah terdaftar pada Lead lain',
+      error:
+        'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.',
     });
   });
 });

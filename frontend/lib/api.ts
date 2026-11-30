@@ -10,7 +10,10 @@ const api = axios.create({
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<UninterceptedApiError>) => {
-    const message = apiErrorMessage(error, "Permintaan tidak dapat diproses. Silakan coba lagi.");
+    const message = apiErrorMessage(
+      error,
+      "Permintaan tidak dapat diproses. Silakan coba lagi.",
+    );
     error.message = message;
     if (error.response?.data && typeof error.response.data === "object") {
       error.response.data.error = message;

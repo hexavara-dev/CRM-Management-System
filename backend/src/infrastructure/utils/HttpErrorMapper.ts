@@ -199,14 +199,17 @@ export function respondWithError(res: Response, error: unknown) {
   });
 }
 
-/** Only deliberately user-facing business messages may cross the HTTP boundary. */
+/** Hanya pesan bisnis yang sengaja dirancang untuk pengguna yang keluar dari API. */
 function clientMessage(status: MappedHttpError['status'], message: string): string {
   const cleaned = message.replace(/\s*\(conflict\)\.?$/i, '').trim();
   if (/^Nomor HP sudah terdaftar pada Lead lain\.?$/i.test(cleaned)) return cleaned;
   if (/^Email sudah terdaftar pada Lead lain\.?$/i.test(cleaned)) return cleaned;
   if (/^Kode unit sudah dipakai/i.test(cleaned)) return cleaned;
-  if (/^Kode proyek sudah dipakai/i.test(cleaned)) return cleaned;
-  if (/^Data terkait tidak ditemukan atau masih dipakai/i.test(cleaned)) return cleaned;
+  if (/^Kode proyek sudah dipakai/i.test(cleaned)) return cleaned.replace(/proyek/gi, 'product');
+  if (/^Pilih file terlebih dahulu\.?$/i.test(cleaned)) return cleaned;
+  if (/cannot manually set viewing to a final status/i.test(cleaned)) {
+    return 'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.';
+  }
 
   switch (status) {
     case 400:
@@ -214,7 +217,7 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
     case 401:
       return 'Sesi Anda telah berakhir. Silakan masuk kembali.';
     case 403:
-      return 'Anda tidak memiliki akses untuk melakukan tindakan ini.';
+      return 'Tindakan ini tidak dapat dilakukan dari formulir ini.';
     case 404:
       return 'Data yang diminta tidak ditemukan.';
     case 409:
