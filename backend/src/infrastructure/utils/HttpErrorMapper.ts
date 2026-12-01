@@ -199,6 +199,8 @@ export function respondWithError(res: Response, error: unknown) {
   });
 }
 
+const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah. Silakan coba lagi.';
+
 /** Hanya pesan bisnis yang sengaja dirancang untuk pengguna yang keluar dari API. */
 function clientMessage(status: MappedHttpError['status'], message: string): string {
   const cleaned = message.replace(/\s*\(conflict\)\.?$/i, '').trim();
@@ -207,6 +209,7 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
   if (/^Kode unit sudah dipakai/i.test(cleaned)) return cleaned;
   if (/^Kode proyek sudah dipakai/i.test(cleaned)) return cleaned.replace(/proyek/gi, 'product');
   if (/^Pilih file terlebih dahulu\.?$/i.test(cleaned)) return cleaned;
+  if (/^Invalid email or password\.?$/i.test(cleaned)) return LOGIN_FAILED_MESSAGE;
   if (/cannot manually set viewing to a final status/i.test(cleaned)) {
     return 'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.';
   }

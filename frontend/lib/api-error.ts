@@ -38,6 +38,7 @@ function isSafeUserMessage(message: string): boolean {
     /^Pilih file terlebih dahulu\.?$/i,
     /^Status akhir kunjungan tidak dapat dipilih dari formulir ini\. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal\.?$/i,
     /^Data yang diisi belum valid\. Periksa kembali formulir Anda\.?$/i,
+    /^Email atau kata sandi salah\. Silakan coba lagi\.?$/i,
     /^Sesi Anda telah berakhir\. Silakan masuk kembali\.?$/i,
     /^Data yang diminta tidak ditemukan\.?$/i,
     /^Data tidak dapat diproses karena bertentangan dengan data yang sudah ada\.?$/i,
