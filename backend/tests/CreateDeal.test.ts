@@ -99,6 +99,18 @@ describe('CreateDealUseCase', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['only optional evidence', { id: 'st-1', evidences: [requirement('Foto', { fileTypes: ['IMAGE'], isRequired: false })] }],
+    ['no evidence configured', { id: 'st-1', evidences: [] }],
+  ])('creates the deal without any file when the first stage has %s', async (_name, stage) => {
+    const { tx, storage, useCase } = setup({ stage });
+    const deal = await useCase.create(owner, { ...input, documents: [] }, []);
+    expect(deal).toBeDefined();
+    expect(tx.deal.create).toHaveBeenCalledTimes(1);
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
   it('limits sales to their own leads', async () => {
     const { prisma, tx, useCase } = setup();
     const sales = { tenantId: 't-1', userId: 's-1', role: 'member' };

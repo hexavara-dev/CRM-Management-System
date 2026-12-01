@@ -4,7 +4,6 @@ import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js'
 import { extractFilters } from '../../infrastructure/utils/QueryHelper.js';
 import { parsePagination, parseSearch } from '../../infrastructure/utils/RequestValidation.js';
 import {
-  validateLeadConversion,
   validateLeadCreate,
   validateLeadStageChange,
   validateLeadUpdate,
@@ -85,23 +84,6 @@ export class LeadController {
         limit,
         filters,
         search,
-        role,
-        userId
-      );
-      return res.status(200).json(result);
-    } catch (error: any) {
-      return respondWithError(res, error);
-    }
-  }
-
-  async convert(req: Request, res: Response) {
-    try {
-      const { tenantId, role, userId } = (req as any).user || {};
-      const body = validateLeadConversion(req.body);
-      const result = await this.leadUseCases.convertLeadToDeal(
-        req.params.id as string,
-        body,
-        tenantId,
         role,
         userId
       );

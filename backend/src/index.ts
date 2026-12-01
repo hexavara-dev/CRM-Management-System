@@ -318,9 +318,6 @@ models.forEach((modelName) => {
       prisma
     );
     controller = new LeadController(useCases);
-    app.post(`/api/${routeName}/:id/convert`, authMiddleware, (req, res) =>
-      controller.convert(req, res)
-    );
     app.post(`/api/${routeName}/:id/set-status`, authMiddleware, (req, res) =>
       controller.setStatus(req, res)
     );
