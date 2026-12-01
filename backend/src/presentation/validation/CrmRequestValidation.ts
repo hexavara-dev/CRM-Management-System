@@ -224,16 +224,6 @@ export const validateNoteUpdate = (body: unknown) =>
 export const validateAccountUpdate = (body: unknown) =>
   validateBody(body, accountUpdateRules);
 
-export const validateLeadConversion = (body: unknown) =>
-  validateBody(body, {
-    expectedAmount: { type: 'number', min: 0 },
-    currency: { type: 'string', min: 3, max: 3 },
-    unitId: { ...id(), required: true, allowEmpty: false },
-    paymentMethod: { type: 'string', required: true, values: ['CASH', 'KPR', 'KPR_SHARIA'] },
-    financingBankId: id(true),
-    notes: optionalText(10000, true),
-  });
-
 export const validateRequiredName = (body: unknown, field: 'statusName' | 'stageName') =>
   validateBody(body, { [field]: { type: 'string', required: true, max: 100 } });
 

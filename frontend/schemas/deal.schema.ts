@@ -43,10 +43,3 @@ export const noteFormSchema = z.object({
 });
 
 export type NoteFormData = z.infer<typeof noteFormSchema>;
-
-export const convertLeadSchema = z.object({
-  expectedAmount: z.coerce.number().min(0, "Amount must be 0 or greater"),
-  currency: z.string(),
-});
-
-export type ConvertLeadData = z.infer<typeof convertLeadSchema>;
