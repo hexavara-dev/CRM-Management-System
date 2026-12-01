@@ -16,8 +16,7 @@ import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useActivities } from "@/hooks/use-activities";
-import { useDealUnits } from "@/hooks/use-deals";
-import { useFinancingBanks } from "@/hooks/use-financing-banks";
+import type { DealLeadOption } from "@/hooks/use-create-deal";
 import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
@@ -27,15 +26,13 @@ import { usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useUsers } from "@/hooks/use-users";
 import { Attachment } from "@/lib/data";
 import {
-  ConvertDealFormData,
-  convertDealSchema,
-} from "@/schemas/convert.schema";
-import {
   LeadFormData,
   LeadFormInput,
   leadFormSchema,
 } from "@/schemas/lead.schema";
 import { AttachmentRecord } from "@/types/activity";
+import type { Lead } from "@/types/lead";
+import { AddDealDialog } from "@/app/deals/components/add-deal-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -48,13 +45,26 @@ import { activityTypeLabel } from "./components/tabs/activities-tab";
 import { formatDate } from "@/lib/helper";
 import { LeadArchiveDialog } from "../components/lead-archive-dialog";
 
+/** Bentuk Lead yang dipakai dialog Deal (sama seperti daftar Lead di Tambah Deal). */
+function toDealLeadOption(lead: Lead): DealLeadOption {
+  const name = [lead.customer.firstName, lead.customer.lastName].filter(Boolean).join(" ");
+  return {
+    id: lead.id,
+    name,
+    email: lead.customer.email ?? null,
+    phone: lead.customer.phoneNumber ?? null,
+    project: lead.project ? { id: lead.project.id, name: lead.project.name } : null,
+    labels: lead.labels,
+  };
+}
+
 export default function LeadDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { data: lead, isLoading } = useLeadDetail(params.id);
   const { user } = useAuth();
   const { createLeadActivity } = useActivities();
-  const { updateLead, isUpdating, convertToDeal, isConverting } = useLeads();
+  const { updateLead, isUpdating } = useLeads();
   const { archiveLead, isArchiving } = useArchiveLeadAction();
   const pipelineStages = usePipelineStages("lead");
   const stages = (pipelineStages.data ?? []).filter((stage) => stage.isActive);
@@ -68,9 +78,6 @@ export default function LeadDetailPage() {
   const leadLabels = (leadLabelsQuery.data?.data ?? []).filter(
     (label) => label.isActive || assignedLabelIds.has(label.id),
   );
-  const dealUnitsQuery = useDealUnits(lead?.projectId);
-  const { data: financingBanks = [] } = useFinancingBanks(true);
-
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isConvertDialogOpen, setIsConvertDialogOpen] = useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
@@ -120,18 +127,6 @@ export default function LeadDetailPage() {
     },
   });
 
-  const convertForm = useForm<ConvertDealFormData>({
-    resolver: zodResolver(convertDealSchema),
-    defaultValues: {
-      expectedAmount: 0,
-      unitId: "",
-      paymentMethod: "CASH",
-      financingBankId: "",
-      notes: "",
-    },
-  });
-  const convertPaymentMethod = convertForm.watch("paymentMethod");
-
   const locationOptions = useMemo(
     () =>
       locations.map((location) => ({
@@ -168,44 +163,9 @@ export default function LeadDetailPage() {
     }
   };
 
+  // Konversi memakai dialog Tambah Deal (mode "convert") agar aturan Deal yang sama berlaku.
   const handleOpenConvert = () => {
-    if (lead) {
-      convertForm.reset({
-        expectedAmount: 0,
-        unitId: "",
-        paymentMethod: "CASH",
-        financingBankId: "",
-        notes: "",
-      });
-      setIsConvertDialogOpen(true);
-    }
-  };
-
-  const onSubmitConvert = async (data: ConvertDealFormData) => {
-    if (!lead) return;
-
-    const parsedAmount =
-      typeof data.expectedAmount === "number"
-        ? data.expectedAmount
-        : Number(String(data.expectedAmount ?? "").replace(/\D/g, "")) || 0;
-
-    try {
-      await convertToDeal({
-        id: lead.id,
-        dealData: {
-          expectedAmount: parsedAmount,
-          currency: "IDR",
-          unitId: data.unitId,
-          paymentMethod: data.paymentMethod,
-          financingBankId:
-            data.paymentMethod === "CASH" ? undefined : data.financingBankId,
-          notes: data.notes,
-        },
-      });
-      setIsConvertDialogOpen(false);
-    } catch (error) {
-      console.error("Failed to convert lead:", error);
-    }
+    if (lead) setIsConvertDialogOpen(true);
   };
 
   const onSubmitEdit = async (data: LeadFormData) => {
@@ -493,89 +453,14 @@ export default function LeadDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isConvertDialogOpen} onOpenChange={setIsConvertDialogOpen}>
-        <DialogContent className="min-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Convert to Deal</DialogTitle>
-            <DialogDescription>
-              Convert this lead into an active deal.
-            </DialogDescription>
-          </DialogHeader>
-          <FormProvider {...convertForm}>
-            <form
-              onSubmit={convertForm.handleSubmit(onSubmitConvert)}
-              className="grid grid-cols-2 gap-4 py-4"
-            >
-              <div className="flex items-center gap-5">
-                <FormInput
-                  name="expectedAmount"
-                  label="Amount"
-                  currency
-                  placeholder="15000000"
-                  className="col-span-1"
-                />
-                <p>IDR</p>
-              </div>
-              <FormSelect
-                name="unitId"
-                label="Project / Unit"
-                placeholder={
-                  lead?.projectId ? "Pilih unit" : "Lead belum memiliki project"
-                }
-                options={(dealUnitsQuery.data ?? []).map((unit) => ({
-                  value: unit.id,
-                  label: `${unit.code} - ${unit.variant.name} (${unit.status})`,
-                }))}
-                isLoading={dealUnitsQuery.isLoading}
-                disabled={!lead?.projectId || dealUnitsQuery.isLoading}
-              />
-              <FormSelect
-                name="paymentMethod"
-                label="Jenis Pembayaran"
-                placeholder="Pilih jenis pembayaran"
-                options={[
-                  { value: "CASH", label: "Tunai" },
-                  { value: "KPR", label: "KPR" },
-                  { value: "KPR_SHARIA", label: "KPR Syariah" },
-                ]}
-              />
-              {convertPaymentMethod !== "CASH" && (
-                <FormSelect
-                  name="financingBankId"
-                  label="Bank Pembiayaan"
-                  placeholder="Pilih bank"
-                  options={financingBanks.map((bank) => ({
-                    value: bank.id,
-                    label: bank.name,
-                  }))}
-                  disabled={financingBanks.length === 0}
-                />
-              )}
-              <div className="col-span-2">
-                <FormInput
-                  name="notes"
-                  label="Catatan Deal"
-                  placeholder="Catatan awal Deal (opsional)"
-                />
-              </div>
-              <div className="col-span-2">
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsConvertDialogOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isConverting}>
-                    {isConverting ? "Converting..." : "Convert to Deal"}
-                  </Button>
-                </DialogFooter>
-              </div>
-            </form>
-          </FormProvider>
-        </DialogContent>
-      </Dialog>
+      {isConvertDialogOpen && lead && (
+        <AddDealDialog
+          mode="convert"
+          initialLead={toDealLeadOption(lead)}
+          onClose={() => setIsConvertDialogOpen(false)}
+          onCreated={() => setIsConvertDialogOpen(false)}
+        />
+      )}
     </SidebarProvider>
   );
 }

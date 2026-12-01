@@ -159,11 +159,14 @@ export function AddDealDialog({
   onCreated,
   initialLead,
   pendingLead,
+  mode = "create",
 }: {
   onClose: () => void;
   onCreated: (deal: Deal) => void;
   /** Dipakai oleh Add Lead agar Deal langsung terhubung ke Lead yang baru disimpan. */
   initialLead?: DealLeadOption;
+  /** "convert": dibuka dari detail Lead; judul dan deskripsi menyesuaikan. */
+  mode?: "create" | "convert";
   /** Lead dari Add Lead yang belum disimpan; disimpan bersamaan dengan Deal. */
   pendingLead?: PendingLeadDeal;
 }) {
@@ -271,9 +274,13 @@ export function AddDealDialog({
             <Handshake className="size-7" />
           </span>
           <div>
-            <DialogTitle className="text-lg font-bold">Tambah Deal</DialogTitle>
+            <DialogTitle className="text-lg font-bold">{mode === "convert" ? "Konversi ke Deal" : "Tambah Deal"}</DialogTitle>
             <DialogDescription>
-              {pendingLead ? "Lead dan Deal akan tersimpan bersamaan setelah informasi Deal lengkap." : "Buat data Deal baru dari Lead yang sudah ada dan lengkapi informasi serta dokumen persyaratannya."}
+              {pendingLead
+                ? "Lead dan Deal akan tersimpan bersamaan setelah informasi Deal lengkap."
+                : mode === "convert"
+                  ? "Lead ini akan menjadi Deal. Lengkapi informasi, unit, dan dokumen persyaratannya."
+                  : "Buat data Deal baru dari Lead yang sudah ada dan lengkapi informasi serta dokumen persyaratannya."}
             </DialogDescription>
           </div>
         </DialogHeader>

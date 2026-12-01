@@ -9,6 +9,7 @@ import {
   sectionSpan,
 } from "@/app/crm-configuration/form-template/form-preview";
 import { LEAD_LABEL_ICONS } from "@/app/crm-configuration/leads-label/label-icons";
+import { DealDocumentsTable } from "@/app/deals/components/deal-documents";
 import { LeadLabelMultiSelect } from "@/app/leads/components/lead-label-multi-select";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
   CircleDollarSign,
+  FolderOpen,
   Layers,
   Loader2,
   Mail,
@@ -505,6 +507,51 @@ function DynamicLeadForm({
   const [createDealAfterSave, setCreateDealAfterSave] = useState(false);
   const groups = groupBySection(form.fields).filter((group) => group.fields.length > 0);
 
+  // Evidence mengikuti fase tujuan Lead: fase yang dipilih di form, atau fase default bila kosong.
+  const stagesQuery = usePipelineStages("lead");
+  const stageFieldKey = form.fields.find((field) => field.type === "STAGE")?.key ?? "lead_stage";
+  const chosenStageId = useWatch({ control: methods.control, name: stageFieldKey });
+  const activeStages = (stagesQuery.data ?? []).filter((stage) => stage.isActive);
+  const targetStage =
+    typeof chosenStageId === "string" && chosenStageId
+      ? activeStages.find((stage) => stage.id === chosenStageId)
+      : activeStages.find((stage) => stage.isDefaultStage);
+  const documents = targetStage?.evidences ?? [];
+  // Bagian "Dokumen Persyaratan" tampil di dalam form hanya bila fase tujuan punya evidence
+  // dan Lead tidak diteruskan ke dialog Deal (Deal memakai evidence fase pertama Deal).
+  const needsDocuments = !createDealAfterSave && documents.length > 0;
+  const [files, setFiles] = useState<Record<string, File>>({});
+  const [showMissing, setShowMissing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const saving = submitMutation.isPending || saved;
+  const uploaded = documents.filter((item) => files[item.name]).length;
+  const progress = documents.length ? Math.round((uploaded / documents.length) * 100) : 100;
+
+  const changeFile = (name: string, file: File | undefined) =>
+    setFiles((current) => {
+      const next = { ...current };
+      if (file) next[name] = file;
+      else delete next[name];
+      return next;
+    });
+
+  /** Lead dan berkas dikirim dalam satu permintaan; backend menyimpan keduanya atau membatalkan keduanya. */
+  const save = async (submission: LeadFormSubmission, uploaded: { name: string; file: File }[]) => {
+    try {
+      await submitMutation.mutateAsync({ ...submission, documents: uploaded });
+      setSaved(true);
+      onDone();
+    } catch (error) {
+      const message = errorMessage(error, "Gagal menyimpan Lead.");
+      if (/form has changed/i.test(message)) {
+        toast.info("Form Add Lead baru saja diperbarui. Form dimuat ulang; periksa isian lalu simpan kembali.");
+        onConflict(methods.getValues());
+        return;
+      }
+      toast.error(message);
+    }
+  };
+
   const onSubmit = async (values: Values) => {
     const submission = {
       templateVersionId: form.versionId,
@@ -525,18 +572,23 @@ function DynamicLeadForm({
       });
       return;
     }
-    try {
-      await submitMutation.mutateAsync(submission);
-      onDone();
-    } catch (error) {
-      const message = errorMessage(error, "Gagal menyimpan Lead.");
-      if (/form has changed/i.test(message)) {
-        toast.info("Form Add Lead baru saja diperbarui. Form dimuat ulang; periksa isian lalu simpan kembali.");
-        onConflict(methods.getValues());
-        return;
-      }
-      toast.error(message);
+    if (stagesQuery.isPending) {
+      toast.info("Konfigurasi fase masih dimuat. Coba simpan lagi sebentar.");
+      return;
     }
+    if (!needsDocuments) {
+      await save(submission, []);
+      return;
+    }
+    setShowMissing(true);
+    if (documents.some((item) => item.isRequired && !files[item.name])) {
+      toast.error("Lengkapi dokumen wajib terlebih dahulu.");
+      return;
+    }
+    await save(
+      submission,
+      documents.flatMap(({ name }) => (files[name] ? [{ name, file: files[name] }] : [])),
+    );
   };
 
   return (
@@ -561,8 +613,8 @@ function DynamicLeadForm({
                 <p className="mr-auto text-xs text-[#667085]">Deal dapat dibuat setelah Lead tersimpan melalui halaman Detail Lead.</p>
               )}
               <CancelButton onClick={onDone} />
-              <Button type="submit" className="bg-[#0B63F6] px-5 hover:bg-[#0755D6]" disabled={submitMutation.isPending}>
-                {submitMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              <Button type="submit" className="bg-[#0B63F6] px-5 hover:bg-[#0755D6]" disabled={saving}>
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Save Lead
               </Button>
             </>
@@ -594,6 +646,40 @@ function DynamicLeadForm({
                 </section>
               );
             })}
+            {needsDocuments && (
+              <section className={cn(CARD, sectionSpan(true))}>
+                <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-[#142047]">
+                      <FolderOpen className="size-4 text-[#0B63F6]" />
+                      Dokumen Persyaratan
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#667085]">
+                      Lengkapi dokumen sesuai dengan fase Lead ({targetStage?.name}).
+                    </p>
+                  </div>
+                  <div className="w-full shrink-0 sm:w-72">
+                    <p className="mb-1 text-xs text-[#667085]">
+                      Dokumen {uploaded}/{documents.length} lengkap
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#EAF2FF]">
+                        <div className="h-full bg-[#0B63F6]" style={{ width: `${progress}%` }} />
+                      </div>
+                      <span className="text-xs font-semibold text-[#142047]">{progress}%</span>
+                    </div>
+                  </div>
+                </div>
+                <DealDocumentsTable
+                  documents={documents}
+                  files={files}
+                  showMissing={showMissing}
+                  stageName={targetStage?.name}
+                  entityLabel="Lead"
+                  onChange={changeFile}
+                />
+              </section>
+            )}
           </div>
         </FormFrame>
       </form>

@@ -241,7 +241,7 @@ export function PreviewStep({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3">
             {levelCounts.map((l, i) => (
               <Stat
                 key={l.level}
