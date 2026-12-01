@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { LeadFormSubmissionUseCase } from '../src/usecases/crm/LeadFormSubmissionUseCase.js';
 import { systemField } from '../src/usecases/crm/LeadFormTemplateUseCase.js';
-import { validateLeadFormSubmission } from '../src/presentation/validation/crm/leadFormSubmission.js';
+import { parseLeadFormSubmissionWithDocuments, validateLeadFormSubmission } from '../src/presentation/validation/crm/leadFormSubmission.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
 const fn = (value?: unknown): Mock => jest.fn<(...args: any[]) => any>().mockResolvedValue(value);
@@ -54,6 +54,7 @@ function prisma(over: Record<string, unknown> = {}) {
     leadInterest: { createMany: fn({ count: 1 }) },
     leadActivity: { create: fn({}) },
     leadFormTemplateVersion: { updateMany: fn({ count: 1 }) },
+    attachment: { createMany: fn({ count: 1 }) },
   };
   const labels = (over.labels as typeof LABELS | undefined) ?? LABELS;
   return {
@@ -70,7 +71,7 @@ function prisma(over: Record<string, unknown> = {}) {
     productVariant: { findFirst: fn('type' in over ? over.type : { id: 'v36', productId: 'p-1' }) },
     stage: {
       findFirst: jest.fn(async (args: { where: { id?: string } }) =>
-        args.where.id ? ('stage' in over ? over.stage : { id: args.where.id }) : { id: 'stage-new' }
+        args.where.id ? ('stage' in over ? over.stage : { id: args.where.id }) : 'defaultStage' in over ? over.defaultStage : { id: 'stage-new' }
       ),
     },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
@@ -344,5 +345,85 @@ describe('lead form submission validation', () => {
     expect(() => validateLeadFormSubmission({ values: {} })).toThrow(/templateVersionId/);
     expect(() => validateLeadFormSubmission({ templateVersionId: 'v-1', values: [] })).toThrow(/values must be an object/);
     expect(() => validateLeadFormSubmission({ templateVersionId: 'v-1', values: {}, tenantId: 't-2' })).toThrow(/Unsupported field/);
+  });
+});
+
+describe('Add Lead with stage evidence', () => {
+  const pdf = { mimetype: 'application/pdf', buffer: Buffer.from('%PDF-1.4'), originalname: 'ktp.pdf', size: 8 } as Express.Multer.File;
+  const requirement = (name: string, over = {}) => ({ name, fileTypes: ['PDF'], isRequired: true, paymentMethods: null, ...over });
+  const withStorage = () => ({ upload: fn(), remove: fn(), getPublicUrl: jest.fn((path: string) => ({ publicUrl: `http://x/uploads/${path}` })) });
+  const run = (
+    db: ReturnType<typeof prisma>,
+    storage: ReturnType<typeof withStorage>,
+    evidence: { documents: { name: string; fileIndex: number }[]; files: Express.Multer.File[] },
+    v = values({ lead_stage: undefined }),
+  ) => new LeadFormSubmissionUseCase(db as never, storage as never).submit(actor, { templateVersionId: 'v-1', values: v }, evidence);
+
+  it('blocks a required document on the default first stage before uploading or saving anything', async () => {
+    const db = prisma({ defaultStage: { id: 'stage-new', evidences: [requirement('KTP')] } });
+    const storage = withStorage();
+    await expect(run(db, storage, { documents: [], files: [] })).rejects.toThrow(/missing: KTP/);
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('applies the evidence of the chosen stage, not of the first stage', async () => {
+    const db = prisma({ stage: { id: 'stage-2', evidences: [requirement('Slip Gaji')] }, defaultStage: { id: 'stage-new', evidences: [requirement('KTP')] } });
+    const storage = withStorage();
+    await expect(run(db, storage, { documents: [], files: [] }, values())).rejects.toThrow(/missing: Slip Gaji/);
+  });
+
+  it('saves the lead and its attachments together under the same lead id', async () => {
+    const db = prisma({ defaultStage: { id: 'stage-new', evidences: [requirement('KTP'), requirement('Foto', { fileTypes: ['IMAGE'], isRequired: false })] } });
+    const storage = withStorage();
+    await run(db, storage, { documents: [{ name: 'KTP', fileIndex: 0 }], files: [pdf] });
+    const leadId = db.tx.lead.create.mock.calls[0]![0].data.id as string;
+    expect(storage.upload.mock.calls[0]![0]).toMatch(new RegExp(`^t-1/lead/${leadId}/.+\.pdf$`));
+    expect(db.tx.attachment.createMany.mock.calls[0]![0].data[0]).toMatchObject({
+      tenantId: 't-1', leadId, documentName: 'KTP', documentStageId: 'stage-new', uploadedById: 'u-1',
+    });
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('removes the uploaded files when the lead cannot be saved', async () => {
+    const db = prisma({
+      defaultStage: { id: 'stage-new', evidences: [requirement('KTP')] },
+      duplicateCustomers: [{ id: 'c-existing', phoneNumber: '+62 812-3456-7890' }],
+    });
+    const storage = withStorage();
+    await expect(run(db, storage, { documents: [{ name: 'KTP', fileIndex: 0 }], files: [pdf] })).rejects.toThrow(/Nomor HP sudah terdaftar/i);
+    expect(db.tx.attachment.createMany).not.toHaveBeenCalled();
+    expect(storage.remove.mock.calls[0]![0]).toEqual([storage.upload.mock.calls[0]![0]]);
+  });
+
+  it.each([
+    ['only optional evidence', { id: 'stage-new', evidences: [requirement('Foto', { isRequired: false })] }],
+    ['no evidence configured', { id: 'stage-new', evidences: [] }],
+  ])('saves without any file when the stage has %s', async (_name, defaultStage) => {
+    const db = prisma({ defaultStage });
+    const storage = withStorage();
+    await run(db, storage, { documents: [], files: [] });
+    expect(db.tx.lead.create).toHaveBeenCalledTimes(1);
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(db.tx.attachment.createMany).not.toHaveBeenCalled();
+  });
+
+  it('does not require Lead evidence in the combined Lead + Deal workflow', async () => {
+    const db = prisma({ defaultStage: { id: 'stage-new', evidences: [requirement('KTP')] } });
+    const storage = withStorage();
+    await new LeadFormSubmissionUseCase(db as never, storage as never).submitInTransaction(
+      actor, { templateVersionId: 'v-1', values: values({ lead_stage: undefined }) }, db.tx as never,
+    );
+    expect(db.tx.lead.create).toHaveBeenCalledTimes(1);
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('parses multipart payloads and plain JSON', () => {
+    const body = { templateVersionId: 'v-1', values: { name: 'A' } };
+    expect(parseLeadFormSubmissionWithDocuments(body)).toEqual({ submission: body, documents: [] });
+    const multipart = { payload: JSON.stringify({ ...body, documents: [{ name: 'KTP', fileIndex: 0 }] }) };
+    expect(parseLeadFormSubmissionWithDocuments(multipart)).toEqual({ submission: body, documents: [{ name: 'KTP', fileIndex: 0 }] });
+    expect(() => parseLeadFormSubmissionWithDocuments({ payload: '{' })).toThrow(/Invalid lead form payload/);
+    expect(() => parseLeadFormSubmissionWithDocuments({ ...body, documents: 'x' })).toThrow(/Invalid lead documents/);
   });
 });
