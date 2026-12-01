@@ -35,6 +35,8 @@ export function useLeadsTable(options: UseLeadsTableOptions = {}) {
       sourceId: filters.sourceId || undefined,
       labelId: filters.labelId || undefined,
       isDeleted: false,
+      // Lead yang sudah menjadi Deal hanya tampil di halaman Deals.
+      converted: false,
     },
     getAll: true,
   });

@@ -175,23 +175,6 @@ export function useLeads(options: UseLeadsOptions = {}) {
     onError: (error: unknown) => toast.error(apiErrorMessage(error, "Gagal memindahkan fase Lead.")),
   });
 
-  const convertToDealMutation = useMutation({
-    mutationFn: async ({ id, dealData }: { id: string; dealData: unknown }) => {
-      const response = await api.post(`/api/lead/${id}/convert`, dealData);
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["leads"] });
-      queryClient.invalidateQueries({ queryKey: ["deals"] });
-      toast.success("Lead converted to deal successfully");
-    },
-    onError: (error: unknown) => {
-      toast.error(
-        apiErrorMessage(error, "Gagal mengonversi Lead menjadi Deal."),
-      );
-    },
-  });
-
   return {
     leads: normalizeCollection<Lead>(leadsQuery.data),
     pagination: leadsQuery.data?.meta ?? null,
@@ -204,10 +187,8 @@ export function useLeads(options: UseLeadsOptions = {}) {
     updateLead: updateLeadMutation.mutateAsync,
     setLeadStage: setLeadStageMutation.mutateAsync,
     transitionLeadStage: transitionLeadStageMutation.mutateAsync,
-    convertToDeal: convertToDealMutation.mutateAsync,
     isCreating: createLeadMutation.isPending,
     isUpdating: updateLeadMutation.isPending,
-    isConverting: convertToDealMutation.isPending,
     isTransitioningStage: transitionLeadStageMutation.isPending,
   };
 }

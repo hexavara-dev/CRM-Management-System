@@ -142,7 +142,7 @@ export function LeadsPipelineTab({
   const [overStageId, setOverStageId] = useState<string | null>(null);
   const [pendingMove, setPendingMove] = useState<{ lead: Lead; stage: PipelineStage }>();
 
-  const leadsQuery = useLeads({ page: 1, limit: 100, useServerPagination: true, additionalParams: { projectId: projectId === "all" ? undefined : projectId, labelId: labelId === "all" ? undefined : labelId,assignedUserId: user?.role === "owner" ? undefined : user?.id, isDeleted: false }, getAll: true, fetchAllPages: true });
+  const leadsQuery = useLeads({ page: 1, limit: 100, useServerPagination: true, additionalParams: { projectId: projectId === "all" ? undefined : projectId, labelId: labelId === "all" ? undefined : labelId,assignedUserId: user?.role === "owner" ? undefined : user?.id, isDeleted: false, converted: false }, getAll: true, fetchAllPages: true });
   const stagesQuery = usePipelineStages("lead");
   const stages = useMemo(
     () => (stagesQuery.data ?? []).filter((stage) => stage.isActive),
