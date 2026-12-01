@@ -318,9 +318,6 @@ models.forEach((modelName) => {
       prisma
     );
     controller = new LeadController(useCases);
-    app.post(`/api/${routeName}/:id/convert`, authMiddleware, (req, res) =>
-      controller.convert(req, res)
-    );
     app.post(`/api/${routeName}/:id/set-status`, authMiddleware, (req, res) =>
       controller.setStatus(req, res)
     );
@@ -516,7 +513,7 @@ app.delete('/api/lead-campaigns/:id', authMiddleware, ownerOnly, leadCampaigns.r
 // Form Add Lead dari template default: semua user login dapat membaca dan mengirim.
 const leadForm = new LeadFormSubmissionController(new LeadFormSubmissionUseCase(prisma));
 app.get('/api/lead-form', authMiddleware, leadForm.defaultForm);
-app.post('/api/lead-form/submissions', authMiddleware, leadForm.submit);
+app.post('/api/lead-form/submissions', authMiddleware, dealDocumentUploads, leadForm.submit);
 
 const leadActivityTypes = new LeadActivityTypeController(new LeadActivityTypeUseCase(prisma));
 app.get('/api/lead-activity-types', authMiddleware, leadActivityTypes.list);
