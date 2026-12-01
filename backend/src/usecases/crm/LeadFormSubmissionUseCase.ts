@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   assignFieldKeys,
@@ -8,6 +9,13 @@ import {
   type SystemFieldKey,
 } from './LeadFormTemplateUseCase.js';
 import { assertNoDuplicateLeadEmail, assertNoDuplicateLeadPhone } from '../lead/leadPhoneDuplicate.js';
+import { localStorage } from '../../infrastructure/storage/localStorage.js';
+import { checkDealDocuments, type DealDocumentInput } from '../deal/dealDocuments.js';
+
+const stageSelect = {
+  id: true,
+  evidences: { orderBy: { sortOrder: 'asc' as const }, select: { name: true, fileTypes: true, isRequired: true, paymentMethods: true } },
+};
 
 const section = (label: string, icon: string): FormFieldInput => ({
   label,
@@ -163,7 +171,10 @@ function customValue(field: FormField, value: unknown): unknown {
 
 /** Menyimpan Lead baru dari form Add Lead sesuai template default company. */
 export class LeadFormSubmissionUseCase {
-  constructor(private prisma: PrismaClient) {}
+  constructor(
+    private prisma: PrismaClient,
+    private storage: Pick<typeof localStorage, 'upload' | 'remove' | 'getPublicUrl'> = localStorage
+  ) {}
 
   /**
    * Company yang belum memiliki template sama sekali mendapat template standar sebagai default,
@@ -232,16 +243,33 @@ export class LeadFormSubmissionUseCase {
     };
   }
 
-  async submit(actor: Actor, input: LeadFormSubmission) {
-    return this.submitInternal(actor, input);
+  /**
+   * Add Lead mandiri. `evidence` (berkas + daftar nama dokumen) divalidasi terhadap evidence tahapan
+   * tujuan Lead; berkas dan Lead tersimpan sebagai satu kesatuan, atau tidak sama sekali.
+   */
+  async submit(
+    actor: Actor,
+    input: LeadFormSubmission,
+    evidence: { documents: DealDocumentInput[]; files: Express.Multer.File[] } = { documents: [], files: [] }
+  ) {
+    return this.submitInternal(actor, input, undefined, evidence);
   }
 
-  /** Dipakai workflow gabungan Lead + Deal agar keduanya berada dalam transaksi yang sama. */
+  /**
+   * Dipakai workflow gabungan Lead + Deal agar keduanya berada dalam transaksi yang sama.
+   * Lead di jalur ini langsung dikonversi menjadi Deal, sehingga evidence Lead tidak diminta;
+   * dokumen yang diminta adalah dokumen Deal.
+   */
   async submitInTransaction(actor: Actor, input: LeadFormSubmission, transaction: Prisma.TransactionClient) {
     return this.submitInternal(actor, input, transaction);
   }
 
-  private async submitInternal(actor: Actor, input: LeadFormSubmission, transaction?: Prisma.TransactionClient) {
+  private async submitInternal(
+    actor: Actor,
+    input: LeadFormSubmission,
+    transaction?: Prisma.TransactionClient,
+    evidence?: { documents: DealDocumentInput[]; files: Express.Multer.File[] }
+  ) {
     const form = await this.defaultForm(actor.tenantId);
     if (form.versionId !== input.templateVersionId) {
       throw new Error('The lead form has changed; reload the form and try again (conflict)');
@@ -342,10 +370,10 @@ export class LeadFormSubmissionUseCase {
         : null,
       // Tahapan yang dipilih, atau tahapan default bila kosong (sama seperti form Lead lama).
       stageId
-        ? this.prisma.stage.findFirst({ where: { id: stageId, tenantId, entityType: 'lead', isActive: true }, select: { id: true } })
+        ? this.prisma.stage.findFirst({ where: { id: stageId, tenantId, entityType: 'lead', isActive: true }, select: stageSelect })
         : this.prisma.stage.findFirst({
             where: { tenantId, entityType: 'lead', isDefaultStage: true, isActive: true },
-            select: { id: true },
+            select: stageSelect,
           }),
     ]);
     if (!source) throw new Error(`${f('lead_source').label} not found`);
@@ -359,6 +387,13 @@ export class LeadFormSubmissionUseCase {
     if (typeId && !type) throw new Error(`${f('interest_types').label} must belong to the selected project`);
     if (stageId && !stage) throw new Error(`${f('lead_stage').label} not found`);
 
+    // Evidence tahapan tujuan: hanya Add Lead mandiri yang membawa `evidence`.
+    const leadId = randomUUID();
+    const documents = evidence
+      ? checkDealDocuments(stage?.evidences ?? [], 'CASH', evidence.documents, evidence.files)
+      : [];
+    const stored = documents.map((item) => ({ ...item, path: `${tenantId}/lead/${leadId}/${randomUUID()}.${item.ext}` }));
+
     const persist = async (tx: Prisma.TransactionClient) => {
       await Promise.all([
         assertNoDuplicateLeadPhone(tx, tenantId, phone),
@@ -370,6 +405,7 @@ export class LeadFormSubmissionUseCase {
       });
       const created = await tx.lead.create({
         data: {
+          id: leadId,
           tenantId,
           customerId: customer.id,
           assignedUserId: sales.id,
@@ -407,6 +443,21 @@ export class LeadFormSubmissionUseCase {
           ...(needsNotes ? { notes: { create: { tenantId, content: needsNotes } } } : {}),
         },
       });
+      if (stored.length && stage) {
+        await tx.attachment.createMany({
+          data: stored.map(({ name, file, path }) => ({
+            tenantId,
+            leadId,
+            documentName: name,
+            documentStageId: stage.id,
+            fileName: file.originalname.slice(0, 191),
+            fileUrl: this.storage.getPublicUrl(path).publicUrl,
+            fileType: file.mimetype,
+            fileSize: file.size,
+            uploadedById: actor.userId,
+          })),
+        });
+      }
       // Versi sudah dipakai Lead: perubahan field berikutnya membuat versi baru.
       await tx.leadFormTemplateVersion.updateMany({
         where: { id: form.versionId, tenantId, isLocked: false },
@@ -414,7 +465,15 @@ export class LeadFormSubmissionUseCase {
       });
       return created;
     };
-    const lead = transaction ? await persist(transaction) : await this.prisma.$transaction(persist);
+    let lead: { id: string };
+    try {
+      for (const item of stored) await this.storage.upload(item.path, item.file.buffer);
+      lead = transaction ? await persist(transaction) : await this.prisma.$transaction(persist);
+    } catch (error) {
+      // Lead gagal disimpan: berkas yang sudah terunggah tidak boleh tertinggal.
+      await this.storage.remove(stored.map(({ path }) => path));
+      throw error;
+    }
     return {
       id: lead.id,
       name,

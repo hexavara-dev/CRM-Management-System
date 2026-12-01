@@ -39,8 +39,18 @@ export function useLeadForm(enabled: boolean) {
 export function useSubmitLeadForm() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: LeadFormSubmission) =>
-      (await api.post<DealLeadOption>("/api/lead-form/submissions", payload)).data,
+    mutationFn: async ({ documents = [], ...submission }: LeadFormSubmission & { documents?: { name: string; file: File }[] }) => {
+      // Tanpa evidence tetap JSON biasa; dengan evidence, Lead dan berkas dikirim dalam satu permintaan
+      // sehingga backend menyimpan keduanya sebagai satu kesatuan.
+      if (!documents.length) return (await api.post<DealLeadOption>("/api/lead-form/submissions", submission)).data;
+      const form = new FormData();
+      form.append(
+        "payload",
+        JSON.stringify({ ...submission, documents: documents.map(({ name }, fileIndex) => ({ name, fileIndex })) }),
+      );
+      for (const { file } of documents) form.append("documents", file);
+      return (await api.post<DealLeadOption>("/api/lead-form/submissions", form)).data;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leads"] });
       // Versi template terkunci setelah dipakai Lead.
