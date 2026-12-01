@@ -57,24 +57,6 @@
 // }
 
 // // ============================================
-// // Example 3: With Search & Callbacks
-// // ============================================
-// export function FullFeaturedExample() {
-//   return (
-//     <SidebarProvider>
-//       <AppSidebar
-//         user={{ name: "Jane Doe", email: "jane@example.com" }}
-//         enableSearch
-//         searchPlaceholder="Search..."
-//       />
-//       <SidebarInset>
-//         <main className="p-4">Your content</main>
-//       </SidebarInset>
-//     </SidebarProvider>
-//   );
-// }
-
-// // ============================================
 // // Example 4: Floating Sidebar
 // // ============================================
 // export function FloatingExample() {

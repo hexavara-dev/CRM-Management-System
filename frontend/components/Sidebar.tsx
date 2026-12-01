@@ -17,7 +17,6 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
-  SidebarInput,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -54,7 +53,6 @@ import {
   FileText,
   LogOut,
   MapPinned,
-  Search,
   Target,
   TextAlignStart,
   User2,
@@ -64,14 +62,9 @@ import {
 import Link from "next/link";
 import { Collapsible } from "radix-ui";
 import * as React from "react";
-import { useForm } from "react-hook-form";
 import { useAuth } from "./auth/auth-provider";
 import { isAdmin } from "@/lib/helper";
 import { SUPER_ADMIN } from "@/lib/roles";
-
-interface SearchFormData {
-  query: string;
-}
 
 export type MenuItem = {
   title: string;
@@ -105,10 +98,6 @@ export type AppSidebarProps = {
   logo?: React.ReactNode;
   /** Logo text to display */
   logoText?: string;
-  /** Enable search functionality */
-  enableSearch?: boolean;
-  /** Search placeholder text */
-  searchPlaceholder?: string;
   /** Additional header content */
   headerContent?: React.ReactNode;
   /** Additional footer content */
@@ -314,8 +303,6 @@ export function AppSidebar({
   user,
   logo,
   logoText = "Hexavara",
-  enableSearch = true,
-  searchPlaceholder = "Search CRM...",
   headerContent,
   footerContent,
   variant = "sidebar",
@@ -331,15 +318,6 @@ export function AppSidebar({
 
   const admin = isAdmin();
   const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin);
-
-  const { register, handleSubmit } = useForm<SearchFormData>({
-    defaultValues: {
-      query: "",
-    },
-  });
-
-  //TODO: Implement search functionality
-  const handleSearchSubmit = () => undefined;
 
   const handleLogout = () => {
     logout();
@@ -369,25 +347,6 @@ export function AppSidebar({
         </SidebarMenu>
 
         {headerContent}
-
-        {enableSearch && (
-          <form onSubmit={handleSubmit(handleSearchSubmit)}>
-            <SidebarGroup className="py-0">
-              <SidebarGroupContent className="relative">
-                <label htmlFor="search" className="sr-only">
-                  {searchPlaceholder}
-                </label>
-                <SidebarInput
-                  id="search"
-                  placeholder={searchPlaceholder}
-                  className="pl-8"
-                  {...register("query")}
-                />
-                <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 opacity-50 select-none" />
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </form>
-        )}
       </SidebarHeader>
 
       <SidebarContent>

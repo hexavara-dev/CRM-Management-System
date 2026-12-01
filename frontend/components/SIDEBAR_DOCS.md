@@ -50,8 +50,6 @@ See `app/page.tsx` for a complete example with all available props.
 - `menuSections` - Array of menu sections with items
 - `user` - User information (name, email, avatar)
 - `logoText` - Text to display in logo area
-- `enableSearch` - Enable/disable search
-- `onSearch` - Callback for search
 - `onLogout` - Callback for logout
 - `variant` - Sidebar variant: "sidebar" | "floating" | "inset"
 - `collapsible` - Collapse mode: "offcanvas" | "icon" | "none"
