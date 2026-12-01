@@ -14,7 +14,6 @@ import {
   ExternalLink,
   MapPin,
   Pencil,
-  Search,
   Trash2,
   Video,
   type LucideIcon,
@@ -62,10 +61,11 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const deleteProject = useDeleteProject();
   const { data: project, isLoading } = useProject(params.id);
-  const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  // State tombol dipakai bersama semua tab; Overview selalu menampilkan ringkasan (tanpa tombol).
+  const hideSummary = summaryCollapsed && activeTab !== "overview";
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
@@ -76,10 +76,7 @@ export default function ProjectDetailPage() {
         row.value > 0 &&
         row.attribute.source === "PROJECT",
     )
-    .map((row) => row.attribute)
-    .filter((item) =>
-      item.name.toLowerCase().includes(query.trim().toLowerCase()),
-    );
+    .map((row) => row.attribute);
 
   return (
     <SidebarProvider className="overflow-hidden">
@@ -93,17 +90,47 @@ export default function ProjectDetailPage() {
             }
             extraCrumb={project?.name}
             actions={
-              <div className="relative w-40 sm:w-56">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search facilities"
-                  className="h-9 w-full rounded-lg pl-8"
-                />
-              </div>
+              project && !hideSummary ? (
+                <div className="flex justify-end gap-3">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="lg"
+                    className="gap-2 border-[#F2D27A] bg-[#FFF1C2] px-4 text-sm font-semibold text-[#7A5200] shadow-sm hover:bg-[#FFE79A] hover:text-[#7A5200]"
+                  >
+                    <Link href={`/projects/${project.id}/edit`}>
+                      <Pencil className="size-4" />
+                      Ubah Product
+                    </Link>
+                  </Button>
+                  {/* Tombol disabled tidak menerima hover, jadi alasan (title) dipasang di pembungkusnya. */}
+                  <span
+                    title={
+                      (project.unitSummary?.total ?? 0) > 0
+                        ? "Product dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Product."
+                        : undefined
+                    }
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="gap-2 border-[#A82D2D] bg-[#C93A3A] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#B02E2E] hover:text-white"
+                      disabled={
+                        deleteProject.isPending ||
+                        (project.unitSummary?.total ?? 0) > 0
+                      }
+                      onClick={() => {
+                        setDeleteConfirmation("");
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                      Hapus Product
+                    </Button>
+                  </span>
+                </div>
+              ) : undefined
             }
           />
           <hr className="border-[#EDEDED]" />
@@ -122,47 +149,8 @@ export default function ProjectDetailPage() {
             </div>
           ) : (
             <>
-              {!summaryCollapsed && (
+              {!hideSummary && (
                 <div className="space-y-4">
-                  <div className="flex justify-end gap-3">
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="lg"
-                      className="gap-2 border-[#F2D27A] bg-[#FFF1C2] px-4 text-sm font-semibold text-[#7A5200] shadow-sm hover:bg-[#FFE79A] hover:text-[#7A5200]"
-                    >
-                      <Link href={`/projects/${project.id}/edit`}>
-                        <Pencil className="size-4" />
-                        Ubah Product
-                      </Link>
-                    </Button>
-                    {/* Tombol disabled tidak menerima hover, jadi alasan (title) dipasang di pembungkusnya. */}
-                    <span
-                      title={
-                        (project.unitSummary?.total ?? 0) > 0
-                          ? "Product dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Product."
-                          : undefined
-                      }
-                    >
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="lg"
-                        className="gap-2 border-[#A82D2D] bg-[#C93A3A] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#B02E2E] hover:text-white"
-                        disabled={
-                          deleteProject.isPending ||
-                          (project.unitSummary?.total ?? 0) > 0
-                        }
-                        onClick={() => {
-                          setDeleteConfirmation("");
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Hapus Product
-                      </Button>
-                    </span>
-                  </div>
                   <CoverGallery project={project} />
                   <div className="flex flex-col gap-4 px-1 md:flex-row md:items-end md:justify-between">
                     <div className="space-y-1">
@@ -194,7 +182,7 @@ export default function ProjectDetailPage() {
                 </div>
               )}
 
-              {activeTab === "unit-distribution" && (
+              {activeTab !== "overview" && (
                 <div className="flex justify-center">
                   <Button
                     type="button"
@@ -222,10 +210,7 @@ export default function ProjectDetailPage() {
 
               <Tabs
                 value={activeTab}
-                onValueChange={(value) => {
-                  setActiveTab(value);
-                  setSummaryCollapsed(value === "unit-distribution");
-                }}
+                onValueChange={setActiveTab}
                 className="gap-4"
               >
                 <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b border-[#1980C0] bg-transparent px-1 pt-1">
@@ -274,7 +259,7 @@ export default function ProjectDetailPage() {
                         </h3>
                         {facilities.length === 0 ? (
                           <p className="text-xs text-[#6b6b6b]">
-                            No facilities match your search.
+                            Belum ada fasilitas.
                           </p>
                         ) : (
                           <ul className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-flow-col sm:grid-cols-3 sm:grid-rows-4">

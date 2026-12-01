@@ -2,14 +2,13 @@
 
 import {
   Building2,
-  ChevronLeft,
   ChevronRight,
   House,
   Layers3,
   LoaderCircle,
   MapPin,
 } from "lucide-react";
-import { useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import { AvailabilityState } from "@/components/availability/availability-state";
 import { AvailabilityIntegrityWarning } from "@/components/availability/availability-integrity-warning";
@@ -25,12 +24,10 @@ import {
 import { errorMessage } from "@/hooks/use-projects";
 import { cn } from "@/lib/utils";
 
-const PAGE_SIZE = 8;
 const TYPE_MODE = "TYPE";
 
 type UnitStatus = ClusterUnit["status"];
 type UnitCounts = Record<UnitStatus, number>;
-type PaginationItem = number | `ellipsis-${string}`;
 
 const STATUSES: { value: UnitStatus; label: string; className: string }[] = [
   {
@@ -55,6 +52,12 @@ const STATUSES: { value: UnitStatus; label: string; className: string }[] = [
     className: "bg-[#F3F4F6] text-[#6B7280]",
   },
 ];
+
+const RIGHT_TAB_STATUSES: UnitStatus[] = ["available", "sold", "blocked"];
+
+const STATUS_LABEL = Object.fromEntries(
+  STATUSES.map((status) => [status.value, status.label]),
+) as Record<UnitStatus, string>;
 
 const STATUS_STYLE: Record<UnitStatus, string> = {
   available: "border-[#D9822B] bg-[#FFF1E0] text-[#B5651D]",
@@ -86,23 +89,6 @@ function countsForGroup(group: ClusterAvailability): UnitCounts {
     sold: group.sold,
     blocked: group.blocked,
   };
-}
-
-function paginationItems(current: number, total: number): PaginationItem[] {
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
-
-  const pages = [...new Set([1, total, current - 1, current, current + 1])]
-    .filter((page) => page >= 1 && page <= total)
-    .sort((left, right) => left - right);
-  const items: PaginationItem[] = [];
-
-  pages.forEach((page, index) => {
-    const previous = pages[index - 1];
-    if (previous && page - previous > 1) items.push(`ellipsis-${previous}`);
-    items.push(page);
-  });
-
-  return items;
 }
 
 function StatusCounts({ counts }: { counts: UnitCounts }) {
@@ -183,12 +169,151 @@ function GroupCard({
   );
 }
 
+const DEFAULT_ROW_HEIGHT = 40;
+/** Baris cadangan di atas/bawah area terlihat agar scroll cepat tidak menampakkan ruang kosong. */
+const ROW_OVERSCAN = 10;
+const COLUMN_COUNT = 7;
+
+const UnitRow = memo(function UnitRow({ unit }: { unit: ClusterUnit }) {
+  return (
+    <tr
+      data-unit-row
+      className="h-10 border-t border-[#EDEDED] text-[#1f1f1f]"
+    >
+      <td className="px-3 py-2">{unit.location}</td>
+      <td className="px-3 py-2 text-[#667085]">
+        {formatHierarchyLevel(unit.locationLevel)}
+      </td>
+      <td className="px-3 py-2 font-medium">{unit.code}</td>
+      <td className="px-3 py-2">{unit.type}</td>
+      <td className="px-3 py-2">{unit.variant}</td>
+      <td className="px-3 py-2">
+        <span
+          className={cn(
+            "rounded-full border px-2 py-0.5 text-[10px] font-medium",
+            STATUS_STYLE[unit.status],
+          )}
+        >
+          {STATUS_LABEL[unit.status] ?? unit.status}
+        </span>
+      </td>
+      <td className="px-3 py-2">{unit.customer ?? "—"}</td>
+    </tr>
+  );
+});
+
+function SpacerRow({ height }: { height: number }) {
+  if (height <= 0) return null;
+  return (
+    <tr aria-hidden="true">
+      <td
+        colSpan={COLUMN_COUNT}
+        className="border-0 p-0"
+        style={{ height }}
+      />
+    </tr>
+  );
+}
+
+/**
+ * Hanya merender baris yang sedang terlihat (windowing). Posisi scroll disimpan di sini,
+ * bukan di komponen induk, supaya scroll tidak memicu render ulang panel lain.
+ * Induk memberi `key` per filter agar posisi scroll kembali ke atas saat filter berganti.
+ */
+function UnitTable({ units }: { units: readonly ClusterUnit[] }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(560);
+  const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setScrollTop(viewport.scrollTop));
+    };
+    const observer = new ResizeObserver(() =>
+      setViewportHeight(viewport.clientHeight),
+    );
+
+    setViewportHeight(viewport.clientHeight);
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    observer.observe(viewport);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Tinggi baris diukur dari DOM supaya perhitungan windowing tetap akurat bila gaya berubah.
+  useEffect(() => {
+    const row = bodyRef.current?.querySelector<HTMLElement>("tr[data-unit-row]");
+    const measured = row?.getBoundingClientRect().height ?? 0;
+    if (measured > 0 && Math.abs(measured - rowHeight) > 0.5) {
+      setRowHeight(measured);
+    }
+  }, [units, rowHeight]);
+
+  const total = units.length;
+  const first = Math.max(0, Math.floor(scrollTop / rowHeight) - ROW_OVERSCAN);
+  const last = Math.min(
+    total,
+    Math.ceil((scrollTop + viewportHeight) / rowHeight) + ROW_OVERSCAN,
+  );
+  const visibleUnits = units.slice(first, last);
+
+  return (
+    <ScrollArea
+      horizontal
+      viewportRef={viewportRef}
+      className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]"
+    >
+      <div className="min-w-[980px] pb-2">
+        <table className="w-full text-left text-[11px] [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+          <thead className="sticky top-0 z-10 bg-surface text-[#6b6b6b]">
+            <tr>
+              <th className="px-3 py-2 font-medium">Lokasi</th>
+              <th className="px-3 py-2 font-medium">Level</th>
+              <th className="px-3 py-2 font-medium">No. Unit</th>
+              <th className="px-3 py-2 font-medium">Tipe</th>
+              <th className="px-3 py-2 font-medium">Varian</th>
+              <th className="px-3 py-2 font-medium">Status</th>
+              <th className="px-3 py-2 font-medium">Customer</th>
+            </tr>
+          </thead>
+          <tbody ref={bodyRef}>
+            <SpacerRow height={first * rowHeight} />
+            {visibleUnits.map((unit) => (
+              <UnitRow key={unit.id} unit={unit} />
+            ))}
+            <SpacerRow height={(total - last) * rowHeight} />
+            {total === 0 && (
+              <tr>
+                <td
+                  colSpan={COLUMN_COUNT}
+                  className="h-28 px-3 text-center text-[#667085]"
+                >
+                  Tidak ada unit untuk pilihan ini.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </ScrollArea>
+  );
+}
+
 export function UnitDistribution({ projectId }: { projectId: string }) {
   const [mode, setMode] = useState<string>();
   const [groupId, setGroupId] = useState<string>();
   const [typeName, setTypeName] = useState<string>();
   const [rightFilter, setRightFilter] = useState("all");
-  const [page, setPage] = useState(1);
 
   const projectQuery = useProjectAvailability(projectId);
   const projectData = projectQuery.data;
@@ -237,7 +362,9 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
       : effectiveMode === TYPE_MODE
         ? [
             { value: "all", label: "Semua" },
-            ...STATUSES.map((status) => ({
+            ...STATUSES.filter((status) =>
+              RIGHT_TAB_STATUSES.includes(status.value),
+            ).map((status) => ({
               value: `status:${status.value}`,
               label: status.label,
             })),
@@ -281,12 +408,6 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
     return !selectedType || unit.type === selectedType;
   });
   const selectedCounts = countUnits(filteredUnits);
-  const totalPages = Math.max(1, Math.ceil(filteredUnits.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const visibleUnits = filteredUnits.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
   const selectedName =
     effectiveMode === TYPE_MODE
       ? (activeType ?? "Tipe Unit")
@@ -296,7 +417,6 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
 
   const resetTable = () => {
     setRightFilter("all");
-    setPage(1);
   };
 
   const selectMode = (nextMode: string) => {
@@ -384,7 +504,6 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
                       onClick={() => {
                         setTypeName(name);
                         setRightFilter("all");
-                        setPage(1);
                       }}
                     />
                   );
@@ -443,10 +562,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
         {!nodeLoading && !nodeError && rightTabs.length > 1 && (
           <Tabs
             value={effectiveRightFilter}
-            onValueChange={(value) => {
-              setRightFilter(value);
-              setPage(1);
-            }}
+            onValueChange={setRightFilter}
             className="mb-3 gap-0"
           >
             <TabsList className="group-data-horizontal/tabs:h-auto flex min-h-11 w-full justify-start overflow-x-auto overflow-y-hidden rounded-lg border border-[#D9E0E7] bg-white px-0 py-1">
@@ -474,120 +590,14 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
           />
         ) : (
           <>
-            <ScrollArea
-              horizontal
-              className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]"
-            >
-              <div className="min-w-[980px] pb-2">
-                <table className="w-full text-left text-[11px] [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
-                  <thead className="sticky top-0 z-10 bg-surface text-[#6b6b6b]">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Lokasi</th>
-                      <th className="px-3 py-2 font-medium">Level</th>
-                      <th className="px-3 py-2 font-medium">No. Unit</th>
-                      <th className="px-3 py-2 font-medium">Tipe</th>
-                      <th className="px-3 py-2 font-medium">Varian</th>
-                      <th className="px-3 py-2 font-medium">Status</th>
-                      <th className="px-3 py-2 font-medium">Customer</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleUnits.map((unit) => (
-                      <tr
-                        key={unit.id}
-                        className="border-t border-[#EDEDED] text-[#1f1f1f]"
-                      >
-                        <td className="px-3 py-2">{unit.location}</td>
-                        <td className="px-3 py-2 text-[#667085]">
-                          {formatHierarchyLevel(unit.locationLevel)}
-                        </td>
-                        <td className="px-3 py-2 font-medium">{unit.code}</td>
-                        <td className="px-3 py-2">{unit.type}</td>
-                        <td className="px-3 py-2">{unit.variant}</td>
-                        <td className="px-3 py-2">
-                          <span
-                            className={cn(
-                              "rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                              STATUS_STYLE[unit.status],
-                            )}
-                          >
-                            {STATUSES.find(
-                              (status) => status.value === unit.status,
-                            )?.label ?? unit.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">{unit.customer ?? "—"}</td>
-                      </tr>
-                    ))}
-                    {visibleUnits.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={7}
-                          className="h-28 px-3 text-center text-[#667085]"
-                        >
-                          Tidak ada unit untuk pilihan ini.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </ScrollArea>
+            <UnitTable
+              key={`${effectiveMode}|${queryNodeId}|${activeType}|${effectiveRightFilter}`}
+              units={filteredUnits}
+            />
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b6b6b]">
-              <p>
-                Menampilkan{" "}
-                {filteredUnits.length === 0
-                  ? 0
-                  : (currentPage - 1) * PAGE_SIZE + 1}
-                –{Math.min(currentPage * PAGE_SIZE, filteredUnits.length)} dari{" "}
-                {filteredUnits.length} unit.
-              </p>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="Halaman sebelumnya"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(currentPage - 1)}
-                  className="grid size-7 cursor-pointer place-items-center rounded-md border border-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronLeft className="size-3.5" />
-                </button>
-                {paginationItems(currentPage, totalPages).map((item) =>
-                  typeof item === "number" ? (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-current={item === currentPage ? "page" : undefined}
-                      onClick={() => setPage(item)}
-                      className={cn(
-                        "grid size-7 cursor-pointer place-items-center rounded-md border border-[#E4E4E7]",
-                        item === currentPage &&
-                          "border-[#1980C0] bg-[#1980C0] text-white",
-                      )}
-                    >
-                      {item}
-                    </button>
-                  ) : (
-                    <span
-                      key={item}
-                      className="grid size-7 place-items-center text-[#98A2B3]"
-                    >
-                      …
-                    </span>
-                  ),
-                )}
-                <button
-                  type="button"
-                  aria-label="Halaman berikutnya"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setPage(currentPage + 1)}
-                  className="grid size-7 cursor-pointer place-items-center rounded-md border border-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronRight className="size-3.5" />
-                </button>
-              </div>
-            </div>
+            <p className="mt-3 text-[11px] text-[#6b6b6b]">
+              Menampilkan {filteredUnits.length} unit.
+            </p>
           </>
         )}
       </section>

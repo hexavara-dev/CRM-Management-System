@@ -21,12 +21,13 @@ export function CoverGallery({ project }: { project: ProjectDetail }) {
 
   return (
     <>
-      <div className="grid aspect-[10/3] w-full grid-cols-[1fr_15%] gap-1.5">
+      {/* Tile utama harus 10:3 persis seperti file sampul (2000x600) agar object-cover tidak memotong sisi gambar; kolom thumbnail mengikuti tinggi tile utama. */}
+      <div className="grid w-full grid-cols-[1fr_15%] gap-1.5">
         <button
           type="button"
           disabled={!main}
           onClick={() => showImage(0)}
-          className="relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#F4F4F5] disabled:cursor-default"
+          className="relative flex aspect-[10/3] cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#F4F4F5] disabled:cursor-default"
           aria-label={
             main ? "Buka galeri foto product" : "Belum ada foto product"
           }
