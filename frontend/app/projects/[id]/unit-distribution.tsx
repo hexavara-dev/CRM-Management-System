@@ -215,11 +215,6 @@ function SpacerRow({ height }: { height: number }) {
   );
 }
 
-/**
- * Hanya merender baris yang sedang terlihat (windowing). Posisi scroll disimpan di sini,
- * bukan di komponen induk, supaya scroll tidak memicu render ulang panel lain.
- * Induk memberi `key` per filter agar posisi scroll kembali ke atas saat filter berganti.
- */
 function UnitTable({ units }: { units: readonly ClusterUnit[] }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
@@ -376,14 +371,17 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
               label: name,
             })),
           ];
+
   const effectiveRightFilter = rightTabs.some(
     (item) => item.value === rightFilter,
   )
     ? rightFilter
     : "all";
+  
   const selectedChild = childOptions.find(
     (child) => `node:${child.id}` === effectiveRightFilter,
   );
+
   const scopeUnits = selectedChild
     ? nodeUnits.filter(
         (unit) =>
@@ -391,6 +389,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
           unit.location === selectedChild.name,
       )
     : nodeUnits;
+  
   const filteredUnits = scopeUnits.filter((unit) => {
     if (effectiveMode === TYPE_MODE) {
       const selectedStatus = effectiveRightFilter.startsWith("status:")
@@ -407,6 +406,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
       : null;
     return !selectedType || unit.type === selectedType;
   });
+  
   const selectedCounts = countUnits(filteredUnits);
   const selectedName =
     effectiveMode === TYPE_MODE

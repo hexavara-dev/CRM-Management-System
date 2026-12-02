@@ -7,7 +7,6 @@ import { NoImagePlaceholder } from "@/components/projects/no-image-placeholder";
 import { PhotoGalleryDialog } from "@/components/projects/photo-gallery-dialog";
 
 export function CoverGallery({ project }: { project: ProjectDetail }) {
-  // Hanya gambar level proyek; gambar tipe unit (variantId) / unit (unitId) bukan cover proyek.
   const images = project.media.filter(
     (media) => media.mediaType === "IMAGE" && !media.variantId && !media.unitId,
   );
@@ -21,7 +20,6 @@ export function CoverGallery({ project }: { project: ProjectDetail }) {
 
   return (
     <>
-      {/* Tile utama harus 10:3 persis seperti file sampul (2000x600) agar object-cover tidak memotong sisi gambar; kolom thumbnail mengikuti tinggi tile utama. */}
       <div className="grid w-full grid-cols-[1fr_15%] gap-1.5">
         <button
           type="button"

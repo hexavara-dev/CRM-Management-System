@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5";
 
 type PhotoGroup = { key: string; title?: string; photos: GalleryPhoto[] };
-/** Satu filter: foto proyek, atau satu tipe dengan kelompok foto tipe dan tiap variannya. */
+
 type Section = { key: string; title: string; groups: PhotoGroup[] };
 
 const photosOf = (section: Section) => section.groups.flatMap((group) => group.photos);
@@ -21,7 +21,6 @@ const labeled = (photos: Photo[], label: string): GalleryPhoto[] =>
 
 const PHOTOS_PER_GROUP = 10;
 
-/** Foto proyek dan foto tiap tipe beserta variannya. */
 function mediaSections(project: ProjectDetail): Section[] {
   const images = project.media.filter((media) => media.mediaType === "IMAGE");
   const toPhotos = (items: typeof images): Photo[] => items.map(({ id, fileUrl }) => ({ key: id, url: fileUrl }));

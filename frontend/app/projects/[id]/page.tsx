@@ -63,7 +63,7 @@ export default function ProjectDetailPage() {
   const { data: project, isLoading } = useProject(params.id);
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
-  const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true);
   // State tombol dipakai bersama semua tab; Overview selalu menampilkan ringkasan (tanpa tombol).
   const hideSummary = summaryCollapsed && activeTab !== "overview";
   const [deleteOpen, setDeleteOpen] = useState(false);
