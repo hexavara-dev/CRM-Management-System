@@ -122,6 +122,41 @@ describe('Availability code routes and company ownership', () => {
     expect(group?.units.map((item) => item.code)).toEqual(['B1-AV-051']);
   });
 
+  it('returns project context and every valid unit for the availability detail browser', async () => {
+    const mocks = setup({
+      ...project,
+      description: '<p>Hunian dekat taman kota.</p>',
+      media: [{ fileUrl: '/uploads/cover.jpg' }, { fileUrl: '/uploads/site-plan.jpg' }],
+      attributes: [
+        {
+          value: 1,
+          attribute: { id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' },
+        },
+        {
+          value: 0,
+          attribute: { id: 'facility-gym', name: 'Gym', iconKey: 'gym' },
+        },
+      ],
+    } as never);
+
+    const overview = await mocks.useCase.project('company-a', 'GREEN-HARMONY');
+
+    expect(overview?.project).toEqual(
+      expect.objectContaining({
+        image: '/uploads/cover.jpg',
+        images: ['/uploads/cover.jpg', '/uploads/site-plan.jpg'],
+        description: '<p>Hunian dekat taman kota.</p>',
+        facilities: [{ id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' }],
+      })
+    );
+    expect(overview?.allUnits).toEqual([
+      expect.objectContaining({
+        code: 'B1-AV-051',
+        locationPathIds: ['block', clusterId, 'root'],
+      }),
+    ]);
+  });
+
   it('uses the actual deepest hierarchy instead of requiring a cluster level', async () => {
     const mocks = setup();
     mocks.categoryFindMany.mockResolvedValue([
@@ -157,9 +192,27 @@ describe('Availability code routes and company ownership', () => {
       expect.objectContaining({ code: 'ZONE-A', level: 'ZONE', units: 1, children: 1 }),
     ]);
     expect(overview?.hierarchyGroups).toEqual([
-      expect.objectContaining({ code: 'ZONE-A', level: 'ZONE', units: 1, children: 1 }),
-      expect.objectContaining({ code: 'TOWER-1', level: 'TOWER', units: 1, children: 1 }),
-      expect.objectContaining({ code: 'FLOOR-2', level: 'FLOOR', units: 1, children: 0 }),
+      expect.objectContaining({
+        code: 'ZONE-A',
+        parentId: 'root',
+        level: 'ZONE',
+        units: 1,
+        children: 1,
+      }),
+      expect.objectContaining({
+        code: 'TOWER-1',
+        parentId: 'zone',
+        level: 'TOWER',
+        units: 1,
+        children: 1,
+      }),
+      expect.objectContaining({
+        code: 'FLOOR-2',
+        parentId: 'tower',
+        level: 'FLOOR',
+        units: 1,
+        children: 0,
+      }),
     ]);
     expect(zone).toEqual(
       expect.objectContaining({

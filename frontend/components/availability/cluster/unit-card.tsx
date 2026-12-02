@@ -17,23 +17,23 @@ export function ClusterUnitCard({
   return (
     <Link
       href={unitPath(availabilityId, clusterId, unit.id)}
-      className={`relative overflow-hidden rounded-2xl border border-[#e6eaf0] text-left transition hover:-translate-y-0.5 hover:shadow-sm ${sold ? "unit-sold-pattern" : "bg-white"}`}
+      className={`relative overflow-hidden rounded-xl border border-[#e6eaf0] text-left transition hover:-translate-y-0.5 hover:shadow-sm ${sold ? "unit-sold-pattern" : "bg-white"}`}
     >
-      <div className="relative z-10 p-4">
-        <div className="flex flex-wrap items-start gap-2">
+      <div className="relative z-10 p-3.5">
+        <div className="flex flex-wrap items-start gap-1.5">
           <UnitStatusBadge status={unit.status} />
           <UnitBlockBadge block={unit.location} level={unit.locationLevel} />
         </div>
-        <h3 className="mt-3 break-words text-xl font-bold leading-tight text-[#111827]">
+        <h3 className="mt-2.5 break-words text-[15px] leading-tight font-bold text-[#111827]">
           {unit.code}
         </h3>
-        <p className="mt-1.5 break-words text-sm font-medium leading-snug text-[#475467]">
+        <p className="mt-1 break-words text-xs leading-snug font-medium text-[#475467]">
           {formatUnitType(unit.type)}
         </p>
-        <div className="mt-3 border-t border-[#e9edf1] pt-3">
+        <div className="mt-2.5 border-t border-[#e9edf1] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <p
-              className={`break-words text-base font-semibold ${sold ? "text-[#667085] line-through" : "text-[#111827]"}`}
+              className={`break-words text-sm font-semibold ${sold ? "text-[#667085] line-through" : "text-[#111827]"}`}
             >
               {formatRupiah(unit.price)}
             </p>

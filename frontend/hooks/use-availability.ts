@@ -27,6 +27,7 @@ export interface ProjectAvailabilityResponse {
   hierarchyGroups: ClusterAvailability[];
   clusters: ClusterAvailability[];
   units: ClusterUnit[];
+  allUnits: ClusterUnit[];
   integrity?: AvailabilityIntegrity;
 }
 

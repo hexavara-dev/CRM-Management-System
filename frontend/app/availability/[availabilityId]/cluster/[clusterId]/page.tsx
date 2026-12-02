@@ -284,19 +284,6 @@ export default function ClusterDetailPage() {
             />
           )}
         </main>
-
-        <style jsx global>{`
-                    .unit-sold-pattern {
-                        background-color: #fafafa;
-                        background-image: repeating-linear-gradient(
-                            -45deg,
-                            rgba(17, 24, 39, 0.045) 0,
-                            rgba(17, 24, 39, 0.045) 4px,
-                            transparent 4px,
-                            transparent 9px
-                        );
-                    }
-                `}</style>
       </SidebarInset>
     </SidebarProvider>
   );

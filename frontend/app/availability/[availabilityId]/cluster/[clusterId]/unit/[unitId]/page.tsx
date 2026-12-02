@@ -52,19 +52,9 @@ export default function UnitDetailPage() {
           ) : unit.data ? (
             <>
               <div className="flex items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                  <span className="text-[#3967fb]">
-                    Availability & Reservation
-                  </span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#3967fb]">Availability Overview</span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#3967fb]">{unit.data.cluster}</span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#344054]">
-                    Unit {unit.data.number}
-                  </span>
-                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#101828]">
+                  Detail Unit
+                </h1>
                 <Button
                   asChild
                   variant="outline"
@@ -81,9 +71,6 @@ export default function UnitDetailPage() {
                   </Link>
                 </Button>
               </div>
-              <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#101828]">
-                Detail Unit
-              </h1>
               <section className="mt-4 grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_1fr]">
                 <div className="space-y-4">
                   <UnitGallery unit={unit.data} />
