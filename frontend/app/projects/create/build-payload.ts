@@ -1,6 +1,6 @@
 import type { CreateProjectPayload } from "@/hooks/use-projects";
 import { photoOrder } from "../../../lib/photos";
-import { specPayload } from "../../../lib/unit-specs";
+import { LEGACY_SPECIFICATIONS, specPayload, type UnitSpecification } from "../../../lib/unit-specs";
 import type { LocationNode, UnitItem } from "./hierarchy-step";
 import type { ProjectInfo } from "./preview-step";
 import type { UnitType } from "./unit-type-step";
@@ -29,6 +29,7 @@ export function buildProjectPayload(input: {
   units: UnitItem[];
   facilityAttributeIds?: string[];
   includeEmpty?: boolean;
+  specifications?: UnitSpecification[];
 }): CreateProjectPayload {
   const { info, unitTypes, nodes, units } = input;
 
@@ -45,7 +46,7 @@ export function buildProjectPayload(input: {
       ...(option.code.trim() ? { code: option.code.trim() } : {}),
       basePrice: Math.round(Number(option.basePrice) || 0),
       stock: Math.round(Number(option.stock) || 0),
-      attributes: specPayload(option.specs),
+      attributes: specPayload(option.specs, input.specifications ?? LEGACY_SPECIFICATIONS),
       mediaOrder: photoOrder(option.photos),
     })),
   }));

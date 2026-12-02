@@ -239,7 +239,7 @@ describe('ProductUseCase.create (whole project)', () => {
       product: { findFirst: fn(null), create: fn({ id: 'p-1' }) },
       productVariant: { create: jest.fn<(...args: any[]) => any>().mockResolvedValueOnce({ id: 'v-1' }).mockResolvedValueOnce({ id: 'v-2' }) },
       productTypeVariant: { create: jest.fn<(...args: any[]) => any>().mockResolvedValueOnce({ id: 'tv-1' }).mockResolvedValueOnce({ id: 'tv-2' }) },
-      attribute: { findFirst: fn({ id: 'attr-9', source: 'UNIT_TYPE' }), create: fn() },
+      attribute: { findFirst: fn({ id: 'attr-9', source: 'UNIT_TYPE', dataType: 'NUMBER' }), create: fn() },
       productAttribute: { findMany: fn([]), create: fn({}) },
     };
     const prisma = {
@@ -271,7 +271,7 @@ describe('ProductUseCase.create (whole project)', () => {
       product: { findFirst: fn(null), create: fn({ id: 'p-1' }) },
       productVariant: { create: fn({ id: 'v-1' }) },
       productTypeVariant: { create: fn({ id: 'tv-1' }) },
-      attribute: { findFirst: fn({ id: 'attr-1', source: 'UNIT_TYPE' }), create: fn() },
+      attribute: { findFirst: fn({ id: 'attr-1', source: 'UNIT_TYPE', dataType: 'NUMBER' }), create: fn() },
       productAttribute: { findMany: fn([]), create: fn({}) },
     };
     const prisma = {

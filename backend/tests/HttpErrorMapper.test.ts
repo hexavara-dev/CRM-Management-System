@@ -110,4 +110,26 @@ describe('mapHttpError', () => {
         'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.',
     });
   });
+
+  it('returns a clear message when a used specification cannot be deleted', () => {
+    const response = {
+      locals: {},
+      status: jest.fn(),
+      json: jest.fn(),
+    };
+    response.status.mockReturnValue(response);
+
+    respondWithError(
+      response as never,
+      new Error(
+        'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi. (conflict)'
+      )
+    );
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({
+      error:
+        'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi.',
+    });
+  });
 });

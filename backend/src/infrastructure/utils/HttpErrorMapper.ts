@@ -43,6 +43,8 @@ function uniqueViolationMessage(meta: { modelName?: unknown } | undefined): stri
     case 'ProductCategory':
     case 'Product':
       return 'Kode proyek sudah dipakai (atau kode lokasi cluster/blok yang dibuat dari kode proyek), termasuk oleh proyek yang sudah dihapus. Gunakan kode proyek yang berbeda.';
+    case 'Attribute':
+      return 'Nama spesifikasi sudah digunakan. Gunakan nama yang berbeda.';
     default:
       return GENERIC_UNIQUE;
   }
@@ -142,7 +144,11 @@ export function mapHttpError(error: unknown): MappedHttpError {
   if (/tenant context missing|user context missing|unauthenticated/i.test(message)) {
     return { status: 401, message: 'Authentication is required.' };
   }
-  if (/unauthorized|only owners|insufficient permissions|(akun|company) anda tidak aktif/i.test(message)) {
+  if (
+    /unauthorized|only owners|insufficient permissions|(akun|company) anda tidak aktif/i.test(
+      message
+    )
+  ) {
     return { status: 403, message };
   }
   if (/cannot be reviewed by its requester/i.test(message)) {
@@ -208,6 +214,12 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
   if (/^Email sudah terdaftar pada Lead lain\.?$/i.test(cleaned)) return cleaned;
   if (/^Kode unit sudah dipakai/i.test(cleaned)) return cleaned;
   if (/^Kode proyek sudah dipakai/i.test(cleaned)) return cleaned.replace(/proyek/gi, 'product');
+  if (/^(Conflict:\s*)?Nama spesifikasi sudah digunakan\.?/i.test(cleaned)) {
+    return cleaned.replace(/^Conflict:\s*/i, '');
+  }
+  if (/^Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit\./i.test(cleaned)) {
+    return cleaned;
+  }
   if (/^Pilih file terlebih dahulu\.?$/i.test(cleaned)) return cleaned;
   if (/^Invalid email or password\.?$/i.test(cleaned)) return LOGIN_FAILED_MESSAGE;
   if (/cannot manually set viewing to a final status/i.test(cleaned)) {

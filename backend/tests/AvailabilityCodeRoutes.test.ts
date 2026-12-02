@@ -109,6 +109,15 @@ describe('Availability code routes and company ownership', () => {
     );
   });
 
+  it('loads only active specification definitions for unit detail', async () => {
+    const { useCase, unitFindMany } = setup();
+
+    await useCase.unit('company-a', 'GREEN-HARMONY', 'MATAHARI', 'B1-AV-051');
+
+    const query = JSON.stringify(unitFindMany.mock.calls[0]?.[0]);
+    expect(query).toContain('"attribute":{"tenantId":"company-a","isActive":true}');
+  });
+
   it('shows units attached to the project root without inventing a hierarchy group', async () => {
     const mocks = setup();
     mocks.unitFindMany.mockResolvedValue([{ ...unit, categoryId: 'root' }] as never);

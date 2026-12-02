@@ -24,6 +24,20 @@ assert.deepEqual(payload.variants[0].typeVariants[0].attributes.map((a) => [a.co
   ["bathroom", 1],
   ["carport", 0],
 ]);
+const configuredPayload = buildProjectPayload({
+  info,
+  unitTypes: [{ ...type36, variants: [{ ...type36.variants[0], specs: { ...type36.variants[0].specs, has_garage: "1" } }] }],
+  nodes,
+  units: [],
+  specifications: [
+    { code: "building_area", name: "Luas Bangunan", dataType: "NUMBER" as const, unit: "m²" },
+    { code: "has_garage", name: "Garasi", dataType: "STRING" as const },
+  ],
+});
+assert.deepEqual(configuredPayload.variants[0].typeVariants[0].attributes.map((a) => [a.code, a.value]), [
+  ["building_area", 36.46],
+  ["has_garage", 1],
+]);
 assert.deepEqual(payload.variants[0].mediaOrder, ["m-1", "new:0"]);
 assert.deepEqual(payload.variants[0].typeVariants[0].mediaOrder, ["new:0", "m-2"]);
 assert.equal("attributes" in payload.variants[0], false); // spesifikasi hanya di varian

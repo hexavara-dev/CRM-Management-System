@@ -6,7 +6,7 @@ import { errorMessage } from "@/hooks/use-projects";
 import api from "@/lib/api";
 import { invalidateProductData } from "@/lib/product-cache";
 import { newPhotoFiles, type Photo, photoOrder, typePhotos, typeVariantPhotos } from "@/lib/photos";
-import { specPayload, type SpecValues, specsOfVariant } from "@/lib/unit-specs";
+import { specPayload, type SpecValues, specsOfVariant, type UnitSpecification } from "@/lib/unit-specs";
 
 type ProductList = {
   data: {
@@ -29,7 +29,7 @@ type ProductAttribute = {
   typeVariantId: string | null;
   attributeId: string;
   value: number;
-  attribute: { id: string; code: string; name: string; unit: string | null };
+  attribute: { id: string; code: string; name: string; unit: string | null; dataType: "NUMBER" | "STRING"; isActive: boolean };
 };
 
 type ProductMedia = {
@@ -102,6 +102,7 @@ export type ProjectTypeForm = {
   name: string;
   typeVariants: ProductTypeVariant[];
   photos: Photo[];
+  specifications: UnitSpecification[];
 };
 
 export type ProjectTypesData = {
@@ -208,11 +209,11 @@ export function useProjectTypes() {
 }
 
 /** Hanya field yang diterima API; unitCount adalah data tampilan. */
-function typeVariantPayload({ unitCount: _unitCount, specs, photos, ...option }: ProductTypeVariant) {
+function typeVariantPayload({ unitCount: _unitCount, specs, photos, ...option }: ProductTypeVariant, specifications: UnitSpecification[]) {
   return {
     ...option,
     currentPrice: option.currentPrice ?? option.basePrice,
-    attributes: specPayload(specs),
+    attributes: specPayload(specs, specifications),
     mediaOrder: photoOrder(photos),
   };
 }
@@ -225,7 +226,7 @@ function typeFormData(form: ProjectTypeForm) {
     JSON.stringify({
       name: form.name.trim(),
       mediaOrder: photoOrder(form.photos),
-      typeVariants: form.typeVariants.map(typeVariantPayload),
+      typeVariants: form.typeVariants.map((option) => typeVariantPayload(option, form.specifications)),
     }),
   );
   for (const file of newPhotoFiles(form.photos)) data.append("typeImages", file);

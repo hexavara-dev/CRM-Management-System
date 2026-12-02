@@ -20,7 +20,8 @@ import {
   useCreateProjectType,
   useUpdateProjectType,
 } from "@/hooks/use-project-types";
-import { newVariant, type VariantDraft } from "@/lib/unit-specs";
+import { useAttributeDefinitions } from "@/hooks/use-attribute-definitions";
+import { newVariant, type UnitSpecification, type VariantDraft } from "@/lib/unit-specs";
 import { useState } from "react";
 
 type ProjectOption = { id: string; name: string };
@@ -29,10 +30,12 @@ function TypeForm({
   projects,
   initial,
   onClose,
+  specifications,
 }: {
   projects: ProjectOption[];
   initial: ProjectTypeRow | null;
   onClose: () => void;
+  specifications: UnitSpecification[];
 }) {
   const createType = useCreateProjectType();
   const updateType = useUpdateProjectType();
@@ -50,7 +53,7 @@ function TypeForm({
           specs: option.specs,
           photos: option.photos,
         }))
-      : [newVariant("Default")],
+      : [newVariant("Default", undefined, specifications)],
   );
   const savedVariant = (variant: VariantDraft) => initial?.typeVariants.find((option) => option.id === variant.id);
   const [photos, setPhotos] = useState<Photo[]>(initial?.photos ?? []);
@@ -82,6 +85,7 @@ function TypeForm({
         };
       }),
       photos,
+      specifications,
     };
 
     if (initial) {
@@ -103,6 +107,7 @@ function TypeForm({
         variants={variants}
         onChange={setVariants}
         createdUnits={(variant) => (variant.id ? (savedVariant(variant)?.unitCount ?? 0) : 0)}
+        specifications={specifications}
       >
         <div className="space-y-3">
         <div className="space-y-1.5 text-xs font-medium text-[#344054]">
@@ -173,6 +178,10 @@ export function TypeDialog({
   initial: ProjectTypeRow | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  const attributes = useAttributeDefinitions();
+  const specifications: UnitSpecification[] = (attributes.data ?? [])
+    .filter((attribute) => attribute.source === "UNIT_TYPE" && attribute.isActive)
+    .map(({ code, name, dataType, unit }) => ({ code, name, dataType, unit }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={TYPE_DIALOG_CLASS}>
@@ -182,12 +191,17 @@ export function TypeDialog({
             Isi detail tipe unit. Data akan disimpan ke product yang dipilih.
           </DialogDescription>
         </DialogHeader>
-        {open && (
+        {open && attributes.isLoading ? (
+          <p className="py-8 text-center text-sm text-[#667085]">Memuat spesifikasi unit...</p>
+        ) : open && attributes.isError ? (
+          <p className="py-8 text-center text-sm text-[#D64545]">Gagal memuat spesifikasi unit.</p>
+        ) : open && (
           <TypeForm
-            key={initial?.id ?? "new-type"}
+            key={`${initial?.id ?? "new-type"}-${specifications.map((item) => item.code).join("-")}`}
             projects={projects}
             initial={initial}
             onClose={() => onOpenChange(false)}
+            specifications={specifications}
           />
         )}
       </DialogContent>

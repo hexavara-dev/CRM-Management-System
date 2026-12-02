@@ -24,8 +24,9 @@ const unitInclude = (tenantId: string) =>
         basePrice: true,
         currentPrice: true,
         attributes: {
-          where: { tenantId, attribute: { tenantId } },
-          include: { attribute: { select: { code: true, name: true, unit: true } } },
+          // Spesifikasi yang dinonaktifkan di Konfigurasi Spesifikasi Unit tidak ditampilkan.
+          where: { tenantId, attribute: { tenantId, isActive: true } },
+          include: { attribute: { select: { code: true, name: true, unit: true, dataType: true } } },
         },
       },
     },
@@ -577,7 +578,7 @@ export class AvailabilityUseCase {
     );
     const attributeLabel = (code: string) => {
       const item = attributes.get(code);
-      if (!item) return null;
+      if (!item || item.attribute.dataType === 'STRING') return null;
       const suffix = item.attribute.unit ? ` ${item.attribute.unit}` : '';
       return `${formatSpec(item.value)}${suffix}`;
     };
@@ -587,7 +588,10 @@ export class AvailabilityUseCase {
       : await this.fallbackImages(tenantId, data.product.id, unit.variantId, unit.typeVariantId);
     const specifications = unitAttributes.map(({ attribute, value }) => ({
       key: attribute.code,
-      label: `${attribute.name}: ${formatSpec(value)}${attribute.unit ? ` ${attribute.unit}` : ''}`,
+      // STRING is a presence flag; its decimal value is deliberately never displayed.
+      label: attribute.dataType === 'STRING'
+        ? attribute.name
+        : `${attribute.name}: ${formatSpec(value)}${attribute.unit ? ` ${attribute.unit}` : ''}`,
     }));
 
     return {
