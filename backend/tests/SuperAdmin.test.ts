@@ -14,7 +14,7 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     user: { create: jest.fn(async ({ data }: any) => ({ id: 'u-new', ...data })) },
     status: { createMany: fn({}) },
     leadActivityType: { createMany: fn({}) },
-    attribute: { createMany: fn({}) },
+    projectFacility: { createMany: fn({}) },
     financingBank: { createMany: fn({}) },
   };
   const prisma = {
@@ -58,7 +58,7 @@ describe('SuperAdminUseCase', () => {
     const data = tx.user.create.mock.calls[0]![0].data;
     expect(data).toMatchObject({ tenantId: 'c-1', email: 'a@ampro.id', role: 'owner' });
     expect(data.password).not.toBe('rahasia123');
-    for (const model of [tx.status, tx.leadActivityType, tx.attribute, tx.financingBank]) expect(model.createMany).toHaveBeenCalled();
+    for (const model of [tx.status, tx.leadActivityType, tx.projectFacility, tx.financingBank]) expect(model.createMany).toHaveBeenCalled();
     expect(result.users).toHaveLength(1);
   });
 

@@ -1,5 +1,6 @@
 import {
   Building2,
+  BriefcaseBusiness,
   House,
   MapPin,
   TriangleAlert,
@@ -130,11 +131,20 @@ export function ProjectAvailabilityCard({
           )}
         </div>
 
-        <p className="mt-1.5 flex min-h-4 items-start gap-1.5 text-[11px] text-[#667085]">
+        <p className="mt-1.5 flex min-h-4 flex-wrap items-start gap-x-2 gap-y-1 text-[11px] text-[#667085]">
           <MapPin className="mt-0.5 size-3 shrink-0 text-[#557391]" />
-          <span className="line-clamp-1">
+          <span>
             {project.location || "Lokasi belum diatur"}
           </span>
+          {project.companyName && (
+            <>
+              <span aria-hidden className="h-4 border-l border-[#98A2B3]" />
+              <span className="inline-flex items-center gap-1">
+                <BriefcaseBusiness className="size-3 shrink-0 text-[#557391]" />
+                <span>{project.companyName}</span>
+              </span>
+            </>
+          )}
         </p>
 
         <div className="mt-4 grid grid-cols-4 gap-2 border-y border-[#EEF2F6] py-3">

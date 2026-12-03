@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Building2,
+  BriefcaseBusiness,
   ChevronRight,
   Search,
   SearchX,
@@ -128,8 +129,17 @@ export function AvailabilityTable({
                               />
                             )}
                           </div>
-                          <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
-                            {project.location}
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+                            <span>{project.location || "Lokasi belum diatur"}</span>
+                            {project.companyName && (
+                              <>
+                                <span aria-hidden className="h-3 border-l border-[#98A2B3]" />
+                                <span className="inline-flex items-center gap-1">
+                                  <BriefcaseBusiness className="size-3 shrink-0 text-[#667085]" />
+                                  <span>{project.companyName}</span>
+                                </span>
+                              </>
+                            )}
                           </p>
                         </div>
                       </Link>

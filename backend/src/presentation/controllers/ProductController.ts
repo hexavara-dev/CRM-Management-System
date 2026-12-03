@@ -77,6 +77,7 @@ function projectUploads(req: Request, variantCount: number) {
   const typeVariantFiles = files.typeVariantImages ?? [];
   const unitFiles = files.unitImages ?? [];
   const siteplan = files.siteplan?.[0];
+  const presentation = files.presentation?.[0];
   const indexes = uploadIndexes(req.body?.typeImageIndexes, typeFiles.length, 'type image');
   if (!indexes.every((index) => isIndex(index) && index < variantCount)) throw new Error('Invalid type image indexes');
   const pairs = uploadIndexes(req.body?.typeVariantImageIndexes, typeVariantFiles.length, 'type variant image');
@@ -96,6 +97,7 @@ function projectUploads(req: Request, variantCount: number) {
   return {
     covers,
     siteplan,
+    presentation,
     typeImages: typeFiles.map((file, index): ProjectTypeImage => ({ file, variantIndex: indexes[index] as number })),
     typeVariantImages: typeVariantFiles.map((file, index): ProjectTypeVariantImage => {
       const [variantIndex, typeVariantIndex] = pairs[index] as [number, number];
@@ -179,9 +181,9 @@ export class ProductController {
   createProduct = handle(async (req, res, tenantId) => {
     const body = requestBody(req);
     const payload = validateProduct(body);
-    const { covers, siteplan, typeImages, typeVariantImages, unitImages } = projectUploads(req, payload.variants?.length ?? 0);
+    const { covers, siteplan, presentation, typeImages, typeVariantImages, unitImages } = projectUploads(req, payload.variants?.length ?? 0);
     try {
-      const project = await this.products.create(tenantId, payload, covers, typeImages, siteplan, unitImages, typeVariantImages);
+      const project = await this.products.create(tenantId, payload, covers, typeImages, siteplan, unitImages, typeVariantImages, presentation);
       console.info('[Project insert succeeded]', JSON.stringify({
         requestId: res.locals.requestId,
         projectId: project.id,
@@ -203,8 +205,8 @@ export class ProductController {
   updateProduct = handle(async (req, res, tenantId) => {
     const body = requestBody(req);
     const payload = validateProduct(body, true);
-    const { covers, siteplan, typeImages, typeVariantImages, unitImages } = projectUploads(req, payload.variants?.length ?? 0);
-    res.json(await this.products.update(param(req, 'id'), tenantId, payload, covers, typeImages, siteplan, unitImages, typeVariantImages));
+    const { covers, siteplan, presentation, typeImages, typeVariantImages, unitImages } = projectUploads(req, payload.variants?.length ?? 0);
+    res.json(await this.products.update(param(req, 'id'), tenantId, payload, covers, typeImages, siteplan, unitImages, typeVariantImages, presentation));
   });
   deleteProduct = handle(async (req, res, tenantId) => {
     const fileUrls = await this.products.remove(param(req, 'id'), tenantId);

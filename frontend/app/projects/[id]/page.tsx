@@ -69,14 +69,7 @@ export default function ProjectDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
-  const facilities = (project?.attributes ?? [])
-    .filter(
-      (row) =>
-        row.variantId === null &&
-        row.value > 0 &&
-        row.attribute.source === "PROJECT",
-    )
-    .map((row) => row.attribute);
+  const facilities = project?.facilities ?? [];
 
   return (
     <SidebarProvider className="overflow-hidden">

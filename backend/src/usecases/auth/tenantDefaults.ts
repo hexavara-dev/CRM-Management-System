@@ -26,6 +26,6 @@ export async function createTenantDefaults(tx: Prisma.TransactionClient, tenantI
     })),
   });
   await tx.leadActivityType.createMany({ data: defaultLeadActivityTypes(tenantId) });
-  await tx.attribute.createMany({ data: defaultProjectFacilities(tenantId) });
+  await tx.projectFacility.createMany({ data: defaultProjectFacilities(tenantId) });
   await tx.financingBank.createMany({ data: defaultFinancingBanks(tenantId) });
 }

@@ -19,31 +19,31 @@ const select = {
   isActive: true,
   createdAt: true,
   updatedAt: true,
-  _count: { select: { values: true } },
-} satisfies Prisma.AttributeSelect;
+  _count: { select: { assignments: true } },
+} satisfies Prisma.ProjectFacilitySelect;
 
 /** usageCount = jumlah proyek yang memakai fasilitas. */
-function responseOf({ _count, ...row }: Prisma.AttributeGetPayload<{ select: typeof select }>) {
-  return { ...row, usageCount: _count.values };
+function responseOf({ _count, ...row }: Prisma.ProjectFacilityGetPayload<{ select: typeof select }>) {
+  return { ...row, usageCount: _count.assignments };
 }
 
-/** Konfigurasi fasilitas proyek per company; disimpan sebagai attribute bersumber PROJECT. */
+/** Konfigurasi fasilitas proyek per company. */
 export class ProjectFacilityUseCase {
   constructor(private prisma: PrismaClient) {}
 
   async list(tenantId: string, filters: ProjectFacilityFilters) {
-    const where: Prisma.AttributeWhereInput = { tenantId, source: 'PROJECT' };
+    const where: Prisma.ProjectFacilityWhereInput = { tenantId };
     if (filters.search) where.name = { contains: filters.search };
     if (filters.isActive !== undefined) where.isActive = filters.isActive;
     const [rows, total] = await Promise.all([
-      this.prisma.attribute.findMany({
+      this.prisma.projectFacility.findMany({
         where,
         select,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip: (filters.page - 1) * filters.limit,
         take: filters.limit,
       }),
-      this.prisma.attribute.count({ where }),
+      this.prisma.projectFacility.count({ where }),
     ]);
     return {
       data: rows.map(responseOf),
@@ -52,8 +52,8 @@ export class ProjectFacilityUseCase {
   }
 
   private async assertExists(id: string, tenantId: string) {
-    const row = await this.prisma.attribute.findFirst({
-      where: { id, tenantId, source: 'PROJECT' },
+    const row = await this.prisma.projectFacility.findFirst({
+      where: { id, tenantId },
       select: { id: true },
     });
     if (!row) throw new Error('Project facility not found');
@@ -61,8 +61,8 @@ export class ProjectFacilityUseCase {
 
   /** Nama unik per company; kolasi database tidak membedakan huruf besar/kecil. */
   private async assertUniqueName(tenantId: string, name: string, exceptId?: string) {
-    const existing = await this.prisma.attribute.findFirst({
-      where: { tenantId, source: 'PROJECT', name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    const existing = await this.prisma.projectFacility.findFirst({
+      where: { tenantId, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
     if (existing) throw new Error(`Project facility "${name}" already exists`);
@@ -71,13 +71,11 @@ export class ProjectFacilityUseCase {
   async create(tenantId: string, input: ProjectFacilityInput) {
     const name = input.name as string;
     await this.assertUniqueName(tenantId, name);
-    const row = await this.prisma.attribute.create({
+    const row = await this.prisma.projectFacility.create({
       data: {
         tenantId,
         name,
         code: newFacilityCode(),
-        dataType: 'NUMBER',
-        source: 'PROJECT',
         iconKey: input.iconKey as string,
         description: input.description ?? null,
         isActive: input.isActive ?? true,
@@ -90,19 +88,19 @@ export class ProjectFacilityUseCase {
   async update(id: string, tenantId: string, input: ProjectFacilityInput) {
     await this.assertExists(id, tenantId);
     if (input.name !== undefined) await this.assertUniqueName(tenantId, input.name, id);
-    const data: Prisma.AttributeUpdateInput = {};
+    const data: Prisma.ProjectFacilityUpdateInput = {};
     if (input.name !== undefined) data.name = input.name;
     if (input.iconKey !== undefined) data.iconKey = input.iconKey;
     if (input.description !== undefined) data.description = input.description;
     if (input.isActive !== undefined) data.isActive = input.isActive;
-    return responseOf(await this.prisma.attribute.update({ where: { id }, data, select }));
+    return responseOf(await this.prisma.projectFacility.update({ where: { id }, data, select }));
   }
 
   /** Fasilitas yang masih dipakai proyek tidak dihapus; cukup dinonaktifkan. */
   async remove(id: string, tenantId: string) {
     await this.assertExists(id, tenantId);
-    const used = await this.prisma.productAttribute.count({ where: { attributeId: id, tenantId } });
+    const used = await this.prisma.productFacilityAssignment.count({ where: { facilityId: id, tenantId } });
     if (used > 0) throw new Error(`Conflict: fasilitas masih digunakan oleh ${used} proyek. Nonaktifkan saja.`);
-    await this.prisma.attribute.delete({ where: { id } });
+    await this.prisma.projectFacility.delete({ where: { id } });
   }
 }

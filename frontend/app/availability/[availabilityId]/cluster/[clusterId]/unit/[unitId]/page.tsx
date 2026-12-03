@@ -41,7 +41,15 @@ export default function UnitDetailPage() {
     <SidebarProvider className="overflow-hidden bg-[#f8fafc]">
       <AppSidebar />
       <SidebarInset className="min-w-0 bg-white">
-        <PageHeader title="Unit" breadcrumbs={["Availability & Reservation", "Availability", "Cluster", "Unit"]} />
+        <PageHeader
+          title="Unit"
+          breadcrumbs={[
+            "Availability & Reservation",
+            "Availability",
+            "Cluster",
+            "Unit",
+          ]}
+        />
         <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
           {unit.isLoading ? (
             <AvailabilityState loading message="Memuat detail unit..." />

@@ -31,7 +31,6 @@ function toWizardInitial(project: ProjectEditData): WizardInitial {
   }));
   return {
     info: {
-      code: project.code,
       name: project.name,
       status: project.isActive ? "Active" : "Inactive",
       description: project.description ?? "",
@@ -63,12 +62,13 @@ function toWizardInitial(project: ProjectEditData): WizardInitial {
       status: unit.status.charAt(0) + unit.status.slice(1).toLowerCase(),
       locked: unit.hasTransactions,
     })),
-    facilityAttributeIds: project.attributes
-      .filter((item) => item.variantId === null && item.attribute.source === "PROJECT" && item.value > 0)
-      .map((item) => item.attribute.id),
+    facilityAttributeIds: project.facilities.map((facility) => facility.id),
     media: project.media
       .filter((item) => item.mediaType === "IMAGE" && !item.variantId && !item.unitId)
       .map((item) => ({ id: item.id, fileUrl: item.fileUrl, isPrimary: item.isPrimary })),
+    presentation: project.presentationUrl
+      ? { url: project.presentationUrl, name: project.presentationName ?? "Presentasi", mimeType: project.presentationType }
+      : null,
   };
 }
 

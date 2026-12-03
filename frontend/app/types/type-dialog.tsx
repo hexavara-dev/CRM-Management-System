@@ -180,7 +180,7 @@ export function TypeDialog({
 }) {
   const attributes = useAttributeDefinitions();
   const specifications: UnitSpecification[] = (attributes.data ?? [])
-    .filter((attribute) => attribute.source === "UNIT_TYPE" && attribute.isActive)
+    .filter((attribute) => attribute.isActive)
     .map(({ code, name, dataType, unit }) => ({ code, name, dataType, unit }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

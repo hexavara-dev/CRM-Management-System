@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { prisma } from '../src/infrastructure/database/prisma.js';
 import { ProductUseCase } from '../src/usecases/product/ProductUseCase.js';
+import { projectCodeFromName } from '../src/usecases/product/projectCode.js';
 import { seedAttributeCatalog } from './seed/attributeCatalog.js';
 import { buildRealisticProjectScenarios } from './seed/realisticProjects.js';
 
@@ -98,7 +99,7 @@ async function main() {
 
   console.log(`Prepared ${scenarios.length} realistic projects, ${totalLocations} locations, ${totalUnits} units.`);
   for (const item of scenarios) {
-    console.log(`- ${item.payload.code}: ${item.summary.locations} locations, ${item.summary.units} units`);
+    console.log(`- ${projectCodeFromName(item.payload.name as string)}: ${item.summary.locations} locations, ${item.summary.units} units`);
   }
   if (!process.argv.includes('--apply')) {
     console.log('Dry run only. Add --apply to write these projects to the local database.');
@@ -107,18 +108,18 @@ async function main() {
 
   const tenantId = await resolveTenantId();
   if (process.argv.includes('--replace')) {
-    await replaceExistingProjects(tenantId, scenarios.map((item) => item.payload.code as string));
+    await replaceExistingProjects(tenantId, scenarios.map((item) => projectCodeFromName(item.payload.name as string)));
   }
   await seedAttributeCatalog(prisma, tenantId);
-  const facilityRows = await prisma.attribute.findMany({
-    where: { tenantId, source: 'PROJECT' },
+  const facilityRows = await prisma.projectFacility.findMany({
+    where: { tenantId },
     select: { id: true, code: true },
   });
   const facilityIdByCode = new Map(facilityRows.map((item) => [item.code, item.id]));
   const products = new ProductUseCase(prisma);
 
   for (const item of scenarios) {
-    const code = item.payload.code as string;
+    const code = projectCodeFromName(item.payload.name as string);
     const existing = await prisma.product.findFirst({ where: { tenantId, code }, select: { id: true } });
     if (existing && !process.argv.includes('--replace')) {
       console.log(`Skipped ${code}: already exists.`);

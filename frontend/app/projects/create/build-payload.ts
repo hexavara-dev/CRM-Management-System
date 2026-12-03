@@ -76,7 +76,6 @@ export function buildProjectPayload(input: {
 
   return {
     name: info.name.trim(),
-    code: info.code.trim(),
     ...(input.includeEmpty || info.description.trim() ? { description: info.description.trim() } : {}),
     ...Object.fromEntries(
       LOCATION_FIELDS.filter((k) => input.includeEmpty || info[k].trim()).map((k) => [k, info[k].trim()]),

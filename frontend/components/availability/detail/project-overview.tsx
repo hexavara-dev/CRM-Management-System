@@ -124,6 +124,11 @@ function ProjectImageGallery({
 function AvailabilityDonut({
   project,
 }: { project: ProjectAvailabilityDetail }) {
+  const hasMultipleImages = new Set(
+    [project.image, ...project.images].filter((image): image is string =>
+      Boolean(image),
+    ),
+  ).size > 1;
   const reserved = project.reserved + project.processing;
   const availableEnd = project.totalUnits
     ? (project.available / project.totalUnits) * 100
@@ -145,13 +150,25 @@ function AvailabilityDonut({
   ];
 
   return (
-    <section className="rounded-xl border border-[#E1EAF3] bg-white p-4">
+    <section
+      className={`rounded-xl border border-[#E1EAF3] bg-white p-4 ${
+        hasMultipleImages ? "flex h-full flex-col" : ""
+      }`}
+    >
       <h2 className="text-sm font-bold text-[#182B49]">Ringkasan Unit</h2>
-      <div className="mt-4 flex items-center gap-4">
+      <div
+        className={
+          hasMultipleImages
+            ? "mt-4 flex flex-1 flex-col justify-center gap-4"
+            : "mt-4 flex items-center gap-4"
+        }
+      >
         <div
           role="img"
           aria-label={`Diagram ketersediaan dari ${project.totalUnits} unit`}
-          className="relative grid size-28 shrink-0 place-items-center rounded-full"
+          className={`relative grid shrink-0 place-items-center rounded-full ${
+            hasMultipleImages ? "size-36 self-center" : "size-28"
+          }`}
           style={{ background }}
         >
           <div className="flex size-[72%] flex-col items-center justify-center rounded-full bg-white text-center">
@@ -163,15 +180,21 @@ function AvailabilityDonut({
             </span>
           </div>
         </div>
-        <ul className="min-w-0 flex-1 space-y-2">
+        <ul
+          className={
+            hasMultipleImages
+              ? "mx-auto w-full max-w-56 space-y-2"
+              : "min-w-0 flex-1 space-y-2"
+          }
+        >
           {rows.map((row) => (
             <li
               key={row.label}
-              className="grid grid-cols-[auto_1fr_auto] items-center gap-2 text-[11px]"
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-[11px]"
             >
               <span className={`size-2 rounded-full ${row.color}`} />
               <span className="text-[#475467]">{row.label}</span>
-              <span className="font-semibold tabular-nums text-[#182B49]">
+              <span className="whitespace-nowrap font-semibold tabular-nums text-[#182B49]">
                 {row.value.toLocaleString("id-ID")} (
                 {formatPercent(row.value, project.totalUnits)})
               </span>
@@ -220,7 +243,7 @@ export function ProjectAvailabilityOverview({
                       className="size-3.5"
                     />
                   </span>
-                  <span className="truncate">{facility.name}</span>
+                  <span className="line-clamp-2 min-w-0 break-words">{facility.name}</span>
                 </li>
               ))}
             </ul>

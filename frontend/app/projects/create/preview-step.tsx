@@ -17,11 +17,10 @@ import type { UnitType } from "./unit-type-step";
 import { Stat } from "@/components/projects/stat";
 import { SectionCard } from "@/components/projects/section-card";
 import { FacilityIcon } from "@/components/projects/facility-icon";
-import { useProjectFacilities } from "@/hooks/use-projects";
+import { useProjectFacilityList } from "@/hooks/use-project-facilities";
 import { RichTextContent } from "./rich-text";
 
 export type ProjectInfo = {
-  code: string;
   name: string;
   status: string;
   description: string;
@@ -36,7 +35,6 @@ export type ProjectInfo = {
 };
 
 export const EMPTY_INFO: ProjectInfo = {
-  code: "",
   name: "",
   status: "",
   description: "",
@@ -81,7 +79,7 @@ export function PreviewStep({
   facilityAttributeIds,
 }: Props) {
   const facilities =
-    useProjectFacilities().data?.filter((item) =>
+    useProjectFacilityList({ page: 1, limit: 100 }).data?.data.filter((item) =>
       facilityAttributeIds.includes(item.id),
     ) ?? [];
   const [expanded, setExpanded] = useState(false);
@@ -217,7 +215,7 @@ export function PreviewStep({
 
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 md:flex-row md:items-start">
           <div className="min-w-0">
-            <div className="text-xs text-[#6b6b6b]">{info.code || "-"}</div>
+            <div className="text-xs text-[#6b6b6b]">Kode proyek dibuat otomatis saat disimpan.</div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-xl font-semibold text-[#1f1f1f]">
                 {info.name || "-"}

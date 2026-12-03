@@ -1,5 +1,4 @@
 import { randomUUID } from 'crypto';
-import type { Prisma } from '@prisma/client';
 
 /** Kunci ikon fasilitas. Harus sama dengan FACILITY_ICONS di frontend. */
 export const FACILITY_ICONS = [
@@ -56,8 +55,8 @@ export const DEFAULT_PROJECT_FACILITIES: { code: string; name: string; iconKey: 
 ];
 
 /** Data createMany fasilitas awal untuk satu company. */
-export function defaultProjectFacilities(tenantId: string): Prisma.AttributeCreateManyInput[] {
-  return DEFAULT_PROJECT_FACILITIES.map((item) => ({ ...item, tenantId, dataType: 'NUMBER', source: 'PROJECT' }));
+export function defaultProjectFacilities(tenantId: string) {
+  return DEFAULT_PROJECT_FACILITIES.map((item) => ({ ...item, tenantId }));
 }
 
 /** Kode internal fasilitas baru; unik dan tidak berubah saat nama diganti. */

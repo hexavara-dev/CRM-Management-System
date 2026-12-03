@@ -1,3 +1,5 @@
+import type { ProjectPresentation } from "@/lib/presentation";
+
 export type ClusterAvailability = {
   id: string;
   code: string;
@@ -19,9 +21,13 @@ export type ProjectAvailabilityDetail = {
   code: string;
   name: string;
   location: string;
+  companyName: string;
   image: string | null;
   images: string[];
+  siteplanImage: string | null;
   description: string | null;
+  /** Berkas presentasi project; null bila belum diunggah. */
+  presentation: ProjectPresentation | null;
   facilities: { id: string; name: string; iconKey: string | null }[];
   totalUnits: number;
   available: number;

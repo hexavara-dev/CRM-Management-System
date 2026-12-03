@@ -69,7 +69,6 @@ export default function SpecificationsPage() {
   const rows = useMemo(() => {
     const search = query.trim().toLocaleLowerCase("id-ID");
     return (attributes.data ?? [])
-      .filter((attribute) => attribute.source === "UNIT_TYPE")
       .filter(
         (attribute) =>
           !search || attribute.name.toLocaleLowerCase("id-ID").includes(search),
