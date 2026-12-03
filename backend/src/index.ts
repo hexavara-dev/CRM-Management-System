@@ -103,8 +103,8 @@ app.use(
     index: false,
     setHeaders: (res, filePath) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      // Only raster images may render inline; everything else (e.g. stray .html) is forced to download.
-      if (!/\.(jpe?g|png|webp)$/i.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
+      // Only raster images and PDFs (presentasi project) may render inline; everything else (e.g. stray .html) is forced to download.
+      if (!/\.(jpe?g|png|webp|pdf)$/i.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
     },
   })
 );
@@ -123,6 +123,8 @@ const upload = multer({
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'application/vnd.ms-excel',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
     if (!allowed.includes(file.mimetype)) {
       callback(new Error('Unsupported file type'));
@@ -435,7 +437,7 @@ app.delete('/api/categories/:id', authMiddleware, ownerOnly, pc.deleteCategory);
 app.get('/api/products', authMiddleware, pc.listProducts);
 app.get('/api/products/:id', authMiddleware, pc.getProduct);
 app.get('/api/products/:id/edit-data', authMiddleware, pc.getProductEdit);
-const projectUploads = upload.fields([{ name: 'covers', maxCount: 10 }, { name: 'typeImages', maxCount: 500 }, { name: 'typeVariantImages', maxCount: 500 }, { name: 'unitImages', maxCount: 500 }, { name: 'siteplan', maxCount: 1 }]);
+const projectUploads = upload.fields([{ name: 'covers', maxCount: 10 }, { name: 'typeImages', maxCount: 500 }, { name: 'typeVariantImages', maxCount: 500 }, { name: 'unitImages', maxCount: 500 }, { name: 'siteplan', maxCount: 1 }, { name: 'presentation', maxCount: 1 }]);
 app.post('/api/products', authMiddleware, ownerOnly, projectUploads, pc.createProduct);
 app.put('/api/products/:id', authMiddleware, ownerOnly, projectUploads, pc.updateProduct);
 app.delete('/api/products/:id', authMiddleware, ownerOnly, pc.deleteProduct);

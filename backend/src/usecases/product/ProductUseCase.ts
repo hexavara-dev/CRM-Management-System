@@ -5,6 +5,8 @@ import { validateProductImage } from './ProductMediaUseCase.js';
 import { assertCategory, categoryWithDescendants } from './catalogRules.js';
 import { saveOwnerImages, type StoredImage } from './typeImages.js';
 import { retryUniqueCode, uniqueCode } from './uniqueCode.js';
+import { projectCodeFromName } from './projectCode.js';
+import { validatePresentationFile, type ValidatedPresentation } from './presentationFile.js';
 import {
   assertUnits,
   assertLocationNames,
@@ -17,7 +19,7 @@ import {
   type UnitInput,
 } from './catalogStructure.js';
 
-/** Value of a master attribute for a product (facility) or one of its type variants (specification). */
+/** Value of a master specification for one of its type variants. */
 export type AttributeInput = {
   typeVariantId?: string | null;
   attributeId?: string;
@@ -70,7 +72,6 @@ export type ProductInput = {
   /** Omit to create a PROJECT category named after the product and use it as the root. */
   categoryId?: string;
   name?: string;
-  code?: string;
   description?: string | null;
   province?: string | null;
   city?: string | null;
@@ -87,7 +88,11 @@ export type ProductInput = {
   removeMediaIds?: string[];
   primaryMediaId?: string;
   siteplanImg?: string | null;
+  /** Hapus berkas presentasi yang tersimpan (diabaikan bila berkas baru diunggah). */
+  removePresentation?: boolean;
 };
+
+type StoredPresentation = ValidatedPresentation & { path: string; url: string };
 
 export type UnitSummary = {
   total: number;
@@ -112,6 +117,7 @@ export type TypeImageUploads = {
   variants: { typeVariantIndex: number; file: Express.Multer.File }[];
 };
 const NO_IMAGES: TypeImageUploads = { type: [], variants: [] };
+const LEGACY_FACILITY_CODE_PREFIX = 'facility_';
 
 /** A type that is still used elsewhere cannot be deleted; explains what is using it. */
 async function assertTypeRemovable(tx: Prisma.TransactionClient, tenantId: string, variantId: string) {
@@ -125,23 +131,6 @@ async function assertTypeRemovable(tx: Prisma.TransactionClient, tenantId: strin
     await tx.leadInterest.count({ where: { tenantId, variantId } })) {
     throw new Error('Conflict: a type used by leads must remain');
   }
-}
-
-/** Kode proyek unik per company, termasuk terhadap kode lokasi yang memakai ruang nama yang sama. */
-async function assertProjectCode(
-  tx: Prisma.TransactionClient,
-  tenantId: string,
-  code: string,
-  self?: { productId: string; categoryId: string }
-) {
-  const taken =
-    (await tx.product.findFirst({
-      where: { tenantId, code, ...(self ? { id: { not: self.productId } } : {}) }, select: { id: true },
-    })) ??
-    (await tx.productCategory.findFirst({
-      where: { tenantId, code, ...(self ? { id: { not: self.categoryId } } : {}) }, select: { id: true },
-    }));
-  if (taken) throw new Error(`Conflict: kode proyek "${code}" sudah dipakai. Gunakan kode lain.`);
 }
 
 /** Sama dengan MAX_PROJECT_COVERS di frontend. */
@@ -170,15 +159,17 @@ function assertUniqueVariantNames(variants: VariantInput[]) {
   }
 }
 
-/** Finds (or creates) UNIT_TYPE attribute masters by code, cached for one transaction. */
+/** Finds (or creates) specification masters by code, cached for one transaction. */
 function specificationMasters(tx: Prisma.TransactionClient, tenantId: string) {
   const ids = new Map<string, string>();
   return async (attribute: NewAttributeInput) => {
     const code = attribute.code as string;
     const known = ids.get(code);
     if (known) return known;
-    const existing = await tx.attribute.findFirst({ where: { tenantId, code }, select: { id: true, source: true } });
-    if (existing && existing.source !== 'UNIT_TYPE') throw new Error('Invalid attribute source for this level');
+    const existing = await tx.attribute.findFirst({
+      where: { tenantId, code, NOT: { code: { startsWith: LEGACY_FACILITY_CODE_PREFIX } } },
+      select: { id: true },
+    });
     const id =
       existing?.id ??
       (
@@ -411,8 +402,14 @@ export class ProductUseCase {
           },
         },
         attributes: {
+          where: { typeVariantId: { not: null } },
           orderBy: [{ variantId: 'asc' }, { typeVariantId: 'asc' }, { attribute: { name: 'asc' } }],
           include: { attribute: true },
+        },
+        facilityAssignments: {
+          where: { tenantId },
+          orderBy: { facility: { name: 'asc' } },
+          include: { facility: true },
         },
         // Foto unit bisa ribuan; dimuat per halaman lewat ProductUnitUseCase.photos.
         media: { where: { unitId: null }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }] },
@@ -443,6 +440,7 @@ export class ProductUseCase {
     return {
       ...product,
       attributes: (product.attributes ?? []).map(withNumber),
+      facilities: (product.facilityAssignments ?? []).map(({ facility }) => facility),
       variants,
       totalSlots: variants.reduce((total, variant) => total + variant.typeVariants.reduce((sum, option) => sum + option.stock, 0), 0),
       unitSummary: summaries.get(product.id),
@@ -491,12 +489,12 @@ export class ProductUseCase {
    * location tree and the units in the same transaction, so a project is saved as a whole.
    * Without `categoryId`, a PROJECT category with the same name and code becomes the tree root.
    */
-  async create(tenantId: string, input: ProductInput, covers: Express.Multer.File[] = [], typeImages: ProjectTypeImage[] = [], siteplan?: Express.Multer.File, unitImages: ProjectUnitImage[] = [], typeVariantImages: ProjectTypeVariantImage[] = []) {
-    if (!input.name || !input.code) throw new Error('name and code are required');
+  async create(tenantId: string, input: ProductInput, covers: Express.Multer.File[] = [], typeImages: ProjectTypeImage[] = [], siteplan?: Express.Multer.File, unitImages: ProjectUnitImage[] = [], typeVariantImages: ProjectTypeVariantImage[] = [], presentation?: Express.Multer.File) {
+    if (!input.name) throw new Error('name is required');
     const facilityIds = input.facilityAttributeIds ?? [];
     if (facilityIds.length) {
-      const count = await this.prisma.attribute.count({
-        where: { tenantId, id: { in: facilityIds }, source: 'PROJECT', isActive: true },
+      const count = await this.prisma.projectFacility.count({
+        where: { tenantId, id: { in: facilityIds }, isActive: true },
       });
       if (count !== facilityIds.length) throw new Error('Invalid facility attribute IDs');
     }
@@ -522,11 +520,13 @@ export class ProductUseCase {
     const extensions = covers.map(validateProductImage);
     [...typeImages, ...typeVariantImages].forEach((image) => validateProductImage(image.file));
     const siteplanExtension = siteplan ? validateProductImage(siteplan) : undefined;
-    const productId = covers.length || typeImages.length || typeVariantImages.length || siteplan || unitImages.length ? randomUUID() : undefined;
+    const presentationInfo = presentation ? validatePresentationFile(presentation) : undefined;
+    const productId = covers.length || typeImages.length || typeVariantImages.length || siteplan || presentation || unitImages.length ? randomUUID() : undefined;
     const storedCovers: { file: Express.Multer.File; path: string; url: string }[] = [];
     const storedTypeImages: (ProjectTypeImage & StoredImage)[] = [];
     const storedTypeVariantImages: (ProjectTypeVariantImage & StoredImage)[] = [];
     let storedSiteplan: { file: Express.Multer.File; path: string; url: string } | undefined;
+    let storedPresentation: StoredPresentation | undefined;
     const storedUnitImages: { file: Express.Multer.File; unitIndex: number; path: string; url: string }[] = [];
 
     let created: { id: string };
@@ -544,6 +544,11 @@ export class ProductUseCase {
         storedSiteplan = { file: siteplan, path, url: this.storage.getPublicUrl(path).publicUrl };
         await this.storage.upload(path, siteplan.buffer);
       }
+      if (presentation && presentationInfo) {
+        const path = `${tenantId}/product/${productId as string}/presentation-${randomUUID()}.${presentationInfo.extension}`;
+        storedPresentation = { ...presentationInfo, path, url: this.storage.getPublicUrl(path).publicUrl };
+        await this.storage.upload(path, presentation.buffer);
+      }
       for (const image of unitImages) {
         const extension = validateProductImage(image.file);
         const path = `${tenantId}/product/${productId as string}/unit-${image.unitIndex}-${randomUUID()}.${extension}`;
@@ -553,8 +558,12 @@ export class ProductUseCase {
 
       created = await retryUniqueCode(() => this.prisma.$transaction(
       async (tx) => {
-        const code = (input.code as string).trim();
-        await assertProjectCode(tx, tenantId, code);
+        const code = await uniqueCode(projectCodeFromName(input.name as string), 100, async (candidate) =>
+          Boolean(
+            (await tx.product.findFirst({ where: { tenantId, code: candidate }, select: { id: true } })) ??
+            (await tx.productCategory.findFirst({ where: { tenantId, code: candidate }, select: { id: true } }))
+          )
+        );
         const rootId =
           input.categoryId ??
           (
@@ -584,14 +593,17 @@ export class ProductUseCase {
             address: input.address ?? null,
             postalCode: input.postalCode ?? null,
             mapsUrl: input.mapsUrl ?? null,
+            presentationUrl: storedPresentation?.url ?? null,
+            presentationName: storedPresentation?.name ?? null,
+            presentationType: storedPresentation?.mimeType ?? null,
             isActive: input.isActive ?? true,
           },
         });
 
         if (facilityIds.length) {
-          await tx.productAttribute.createMany({
-            data: facilityIds.map((attributeId) => ({
-              tenantId, productId: product.id, variantId: null, attributeId, value: 1,
+          await tx.productFacilityAssignment.createMany({
+            data: facilityIds.map((facilityId) => ({
+              tenantId, productId: product.id, facilityId,
             })),
           });
         }
@@ -717,13 +729,13 @@ export class ProductUseCase {
       { timeout: 30000 }
     ));
     } catch (error) {
-      await this.storage.remove([...storedCovers, ...storedTypeImages, ...storedTypeVariantImages, ...(storedSiteplan ? [storedSiteplan] : []), ...storedUnitImages].map((image) => image.path));
+      await this.storage.remove([...storedCovers, ...storedTypeImages, ...storedTypeVariantImages, ...(storedSiteplan ? [storedSiteplan] : []), ...(storedPresentation ? [storedPresentation] : []), ...storedUnitImages].map((image) => image.path));
       throw error;
     }
     return this.get(created.id, tenantId);
   }
 
-  async update(id: string, tenantId: string, input: ProductInput, covers: Express.Multer.File[] = [], typeImages: ProjectTypeImage[] = [], siteplan?: Express.Multer.File, unitImages: ProjectUnitImage[] = [], typeVariantImages: ProjectTypeVariantImage[] = []) {
+  async update(id: string, tenantId: string, input: ProductInput, covers: Express.Multer.File[] = [], typeImages: ProjectTypeImage[] = [], siteplan?: Express.Multer.File, unitImages: ProjectUnitImage[] = [], typeVariantImages: ProjectTypeVariantImage[] = [], presentation?: Express.Multer.File) {
     const project = await this.get(id, tenantId);
     if (input.categoryId !== undefined && input.categoryId !== project.categoryId) {
       throw new Error('Conflict: a project root category cannot be changed through a regular update');
@@ -794,12 +806,11 @@ export class ProductUseCase {
     const facilityIds = input.facilityAttributeIds;
     if (facilityIds?.length) {
       // Fasilitas nonaktif hanya boleh dipertahankan bila sudah terpasang di proyek ini.
-      const count = await this.prisma.attribute.count({
+      const count = await this.prisma.projectFacility.count({
         where: {
           tenantId,
           id: { in: facilityIds },
-          source: 'PROJECT',
-          OR: [{ isActive: true }, { values: { some: { tenantId, productId: id } } }],
+          OR: [{ isActive: true }, { assignments: { some: { tenantId, productId: id } } }],
         },
       });
       if (count !== facilityIds.length) throw new Error('Invalid facility attribute IDs');
@@ -808,22 +819,30 @@ export class ProductUseCase {
     const data: Prisma.ProductUncheckedUpdateInput = {};
     if (input.categoryId !== undefined) data.categoryId = input.categoryId;
     if (input.name !== undefined) data.name = input.name;
-    if (input.code !== undefined) data.code = input.code;
     if (input.description !== undefined) data.description = input.description;
     for (const field of ['province', 'city', 'subdistrict', 'village', 'address', 'postalCode'] as const) {
       if (input[field] !== undefined) data[field] = input[field];
     }
     if (input.mapsUrl !== undefined) data.mapsUrl = input.mapsUrl;
     if (input.isActive !== undefined) data.isActive = input.isActive;
+    // Berkas baru menggantikan yang lama; removePresentation hanya mengosongkan tanpa pengganti.
+    const clearsPresentation = !presentation && input.removePresentation === true;
+    if (clearsPresentation) {
+      data.presentationUrl = null;
+      data.presentationName = null;
+      data.presentationType = null;
+    }
     // Proyek lama yang terlanjur lebih tetap dapat disimpan selama tidak menambah foto.
     if (covers.length) assertCoverCount(projectImages.length - removedMedia.length + covers.length);
     const extensions = covers.map(validateProductImage);
     [...typeImages, ...typeVariantImages].forEach((image) => validateProductImage(image.file));
     const siteplanExtension = siteplan ? validateProductImage(siteplan) : undefined;
+    const presentationInfo = presentation ? validatePresentationFile(presentation) : undefined;
     const storedCovers: { file: Express.Multer.File; path: string; url: string }[] = [];
     const storedTypeImages: (ProjectTypeImage & StoredImage)[] = [];
     const storedTypeVariantImages: (ProjectTypeVariantImage & StoredImage)[] = [];
     let storedSiteplan: { file: Express.Multer.File; path: string; url: string } | undefined;
+    let storedPresentation: StoredPresentation | undefined;
     const storedUnitImages: { file: Express.Multer.File; unitIndex: number; path: string; url: string }[] = [];
     let removedTypeUrls: string[] = [];
     try {
@@ -839,6 +858,14 @@ export class ProductUseCase {
         storedSiteplan = { file: siteplan, path, url: this.storage.getPublicUrl(path).publicUrl };
         await this.storage.upload(path, siteplan.buffer);
       }
+      if (presentation && presentationInfo) {
+        const path = `${tenantId}/product/${id}/presentation-${randomUUID()}.${presentationInfo.extension}`;
+        storedPresentation = { ...presentationInfo, path, url: this.storage.getPublicUrl(path).publicUrl };
+        await this.storage.upload(path, presentation.buffer);
+        data.presentationUrl = storedPresentation.url;
+        data.presentationName = storedPresentation.name;
+        data.presentationType = storedPresentation.mimeType;
+      }
       for (const image of unitImages) {
         const extension = validateProductImage(image.file);
         const path = `${tenantId}/product/${id}/unit-${image.unitIndex}-${randomUUID()}.${extension}`;
@@ -846,36 +873,31 @@ export class ProductUseCase {
         await this.storage.upload(path, image.file.buffer);
       }
       await retryUniqueCode(() => this.prisma.$transaction(async (tx) => {
-      if (input.code !== undefined) {
-        data.code = input.code.trim();
-        await assertProjectCode(tx, tenantId, data.code, { productId: id, categoryId: project.categoryId });
-      }
       await tx.product.update({ where: { id }, data });
       if (storedSiteplan) {
         await tx.productCategory.update({ where: { id: project.categoryId }, data: { siteplanImg: storedSiteplan.url } });
       }
-      if (input.name !== undefined || input.code !== undefined || input.isActive !== undefined) {
+      if (input.name !== undefined || input.isActive !== undefined) {
         await tx.productCategory.update({
           where: { id: project.categoryId },
           data: {
             ...(input.name !== undefined ? { name: input.name } : {}),
-            ...(input.code !== undefined ? { code: data.code as string } : {}),
             ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
           },
         });
       }
       if (facilityIds !== undefined) {
-        await tx.productAttribute.deleteMany({
-          where: { tenantId, productId: id, variantId: null, attribute: { source: 'PROJECT' } },
+        await tx.productFacilityAssignment.deleteMany({
+          where: { tenantId, productId: id },
         });
-        if (facilityIds.length) await tx.productAttribute.createMany({
-          data: facilityIds.map((attributeId) => ({ tenantId, productId: id, variantId: null, attributeId, value: 1 })),
+        if (facilityIds.length) await tx.productFacilityAssignment.createMany({
+          data: facilityIds.map((facilityId) => ({ tenantId, productId: id, facilityId })),
         });
       }
       removedTypeUrls = [];
       let unitIds: string[] = [];
       if (structureProvided) {
-        const synced = await this.syncStructure(tx, id, tenantId, project.categoryId, structureInput);
+        const synced = await this.syncStructure(tx, id, tenantId, project.categoryId, project.code, structureInput);
         unitIds = synced.unitIds;
         removedTypeUrls.push(...synced.removedUrls);
         for (const [variantIndex, variant] of (structureInput.variants ?? []).entries()) {
@@ -929,9 +951,10 @@ export class ProductUseCase {
       }
       }, { timeout: 30000 }));
     } catch (error) {
-      await this.storage.remove([...storedCovers, ...storedTypeImages, ...storedTypeVariantImages, ...(storedSiteplan ? [storedSiteplan] : []), ...storedUnitImages].map((image) => image.path));
+      await this.storage.remove([...storedCovers, ...storedTypeImages, ...storedTypeVariantImages, ...(storedSiteplan ? [storedSiteplan] : []), ...(storedPresentation ? [storedPresentation] : []), ...storedUnitImages].map((image) => image.path));
       throw error;
     }
+    if ((storedPresentation || clearsPresentation) && project.presentationUrl) await this.removeStoredUrls([project.presentationUrl]);
     await this.removeStoredUrls([...removedMedia.map((media) => media.fileUrl), ...removedTypeUrls]);
     if (storedSiteplan && project.category.siteplanImg) {
       try {
@@ -949,6 +972,7 @@ export class ProductUseCase {
     productId: string,
     tenantId: string,
     rootId: string,
+    projectCode: string,
     input: ProductInput
   ) {
     const variants = input.variants as VariantInput[];
@@ -1127,7 +1151,7 @@ export class ProductUseCase {
           })
         : await tx.productCategory.create({
             data: { tenantId, parentId, name: location.name, type: location.type,
-              code: await uniqueCode(location.code ?? `${(input.code ?? '').slice(0, 75)}-${randomUUID().slice(0, 8)}-${index}`, 100, async (candidate) =>
+              code: await uniqueCode(location.code ?? `${projectCode.slice(0, 75)}-${randomUUID().slice(0, 8)}-${index}`, 100, async (candidate) =>
                 Boolean(await tx.productCategory.findFirst({ where: { tenantId, code: candidate }, select: { id: true } }))
               ) },
           });
@@ -1195,6 +1219,7 @@ export class ProductUseCase {
       throw new Error('Conflict: a project used by leads must remain. Deactivate it instead.');
     }
     const fileUrls = product.media.filter((m) => m.mediaType !== 'VIDEO_LINK').map((m) => m.fileUrl);
+    if (product.presentationUrl) fileUrls.push(product.presentationUrl);
     await this.prisma.$transaction(async (tx) => {
       await tx.product.delete({ where: { id } });
       fileUrls.push(...await this.removeLocationTree(tx, tenantId, product.categoryId));
@@ -1370,27 +1395,23 @@ export class ProductUseCase {
     await this.removeStoredUrls(urls);
   }
 
-  // ---------- attributes (values; the definitions live in AttributeUseCase) ----------
+  // ---------- specifications (values; definitions live in AttributeUseCase) ----------
 
   async addAttribute(productId: string, tenantId: string, input: AttributeInput) {
     await this.get(productId, tenantId);
-    const typeVariant = input.typeVariantId
-      ? await this.prisma.productTypeVariant.findFirst({
-          where: { id: input.typeVariantId, tenantId, productVariant: { productId, tenantId } },
-          select: { id: true, productVariantId: true },
-        })
-      : null;
-    if (input.typeVariantId && !typeVariant) throw new Error('Type variant not found');
+    if (!input.typeVariantId) throw new Error('Type variant is required for a specification');
+    const typeVariant = await this.prisma.productTypeVariant.findFirst({
+      where: { id: input.typeVariantId, tenantId, productVariant: { productId, tenantId } },
+      select: { id: true, productVariantId: true },
+    });
+    if (!typeVariant) throw new Error('Type variant not found');
     const master = await this.prisma.attribute.findFirst({
-      where: { id: input.attributeId as string, tenantId },
-      select: { id: true, source: true, isActive: true },
+      where: { id: input.attributeId as string, tenantId, NOT: { code: { startsWith: LEGACY_FACILITY_CODE_PREFIX } } },
+      select: { id: true, isActive: true },
     });
     if (!master) throw new Error('Attribute not found');
-    if (master.source !== (typeVariant ? 'UNIT_TYPE' : 'PROJECT')) {
-      throw new Error('Invalid attribute source for this level');
-    }
-    if (master.source === 'PROJECT' && !master.isActive) throw new Error('Invalid facility: it is inactive');
-    const typeVariantId = typeVariant?.id ?? null;
+    if (!master.isActive) throw new Error('Invalid specification: it is inactive');
+    const typeVariantId = typeVariant.id;
     const existing = await this.prisma.productAttribute.findFirst({
       where: { tenantId, productId, typeVariantId, attributeId: master.id, ...(typeVariantId ? {} : { variantId: null }) },
       select: { id: true },
@@ -1400,7 +1421,7 @@ export class ProductUseCase {
       data: {
         tenantId,
         productId,
-        variantId: typeVariant?.productVariantId ?? null,
+        variantId: typeVariant.productVariantId,
         typeVariantId,
         attributeId: master.id,
         value: specValue(input.value),
@@ -1417,7 +1438,7 @@ export class ProductUseCase {
     input: AttributeInput
   ) {
     const current = await this.prisma.productAttribute.findFirst({
-      where: { id: productAttributeId, productId, tenantId },
+      where: { id: productAttributeId, productId, tenantId, typeVariantId: { not: null } },
     });
     if (!current) throw new Error('Attribute not found');
     if (input.typeVariantId !== undefined && input.typeVariantId !== current.typeVariantId) {
@@ -1432,7 +1453,7 @@ export class ProductUseCase {
 
   async removeAttribute(productId: string, productAttributeId: string, tenantId: string) {
     const current = await this.prisma.productAttribute.findFirst({
-      where: { id: productAttributeId, productId, tenantId },
+      where: { id: productAttributeId, productId, tenantId, typeVariantId: { not: null } },
       select: { id: true },
     });
     if (!current) throw new Error('Attribute not found');

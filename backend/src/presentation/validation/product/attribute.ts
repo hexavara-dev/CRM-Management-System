@@ -16,7 +16,6 @@ const masterAttributeDefinitionRules: Record<string, FieldRule> = {
   // Accepted only for backward compatibility; AttributeUseCase derives the stored code from name.
   code: { type: 'string', max: 100 },
   dataType: { type: 'string', required: true, values: DATA_TYPES },
-  source: { type: 'string', values: ['UNIT_TYPE', 'PROJECT'] },
   iconKey: { type: 'string', nullable: true, max: 50 },
   unit: { type: 'string', nullable: true, allowEmpty: true, max: 30 },
   isActive: { type: 'boolean' },

@@ -18,8 +18,10 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { compressImage } from "@/lib/compress-image";
 import { newPhotoFiles } from "@/lib/photos";
 import { cn } from "@/lib/utils";
+import type { ProjectPresentation } from "@/lib/presentation";
 import { CoverGuide, CoverUpload } from "./cover-upload";
 import { LocationPicker } from "./location-picker";
+import { PresentationUpload } from "./presentation-upload";
 import { RegionFields } from "./region-fields";
 import {
   HierarchyStep,
@@ -43,6 +45,7 @@ export type WizardInitial = {
   units: UnitItem[];
   facilityAttributeIds: string[];
   media: { id: string; fileUrl: string; isPrimary: boolean }[];
+  presentation?: ProjectPresentation | null;
 };
 
 export function ProjectWizard({
@@ -62,6 +65,8 @@ export function ProjectWizard({
   const [newCoverUrls, setNewCoverUrls] = useState<string[]>([]);
   const [coverFiles, setCoverFiles] = useState<File[]>([]);
   const [siteplanFile, setSiteplanFile] = useState<File>();
+  const [presentationFile, setPresentationFile] = useState<File>();
+  const [savedPresentation, setSavedPresentation] = useState(initial?.presentation ?? null);
   const [siteplanPreviewUrl, setSiteplanPreviewUrl] = useState(initial?.info.siteplanImg ?? "");
   const [units, setUnits] = useState<UnitItem[]>(initial?.units ?? []);
   const [facilityAttributeIds, setFacilityAttributeIds] = useState<string[]>(
@@ -73,7 +78,7 @@ export function ProjectWizard({
   const updateProject = useUpdateProject();
   const attributes = useAttributeDefinitions();
   const specifications: UnitSpecification[] = (attributes.data ?? [])
-    .filter((attribute) => attribute.source === "UNIT_TYPE" && attribute.isActive)
+    .filter((attribute) => attribute.isActive)
     .map(({ code, name, dataType, unit }) => ({ code, name, dataType, unit }));
   const coverUrls = [
     ...existingMedia.map((media) => media.fileUrl),
@@ -97,6 +102,9 @@ export function ProjectWizard({
     });
   };
 
+  // Berkas tersimpan yang dihapus user dan tidak diganti berkas baru.
+  const removePresentation = !!initial?.presentation && !savedPresentation && !presentationFile;
+
   const readInfo = (): ProjectInfo | null => {
     if (!formRef.current) return null;
     if (!formRef.current.reportValidity()) return null;
@@ -107,7 +115,7 @@ export function ProjectWizard({
       return null;
     }
     const nextInfo = {
-      code: get("code"), name: get("name"), status: get("status"), description: get("description"),
+      name: get("name"), status: get("status"), description: get("description"),
       province: get("province"), city: get("city"), subdistrict: get("subdistrict"), village: get("village"),
       address: get("address"), postalCode: get("postalCode"), mapsUrl: get("mapsUrl"), siteplanImg: siteplanPreviewUrl,
     } satisfies ProjectInfo;
@@ -167,6 +175,7 @@ export function ProjectWizard({
           payload: {
             ...payload,
             removeMediaIds: removedMediaIds,
+            ...(removePresentation ? { removePresentation: true } : {}),
             ...(existingMedia.find((media) => media.isPrimary)
               ? {
                   primaryMediaId: existingMedia.find((media) => media.isPrimary)
@@ -177,11 +186,12 @@ export function ProjectWizard({
           covers: coverFiles,
           ...typePhotoUploads(),
           siteplan: siteplanFile,
+          presentation: presentationFile,
         },
       );
     } else {
       createProject.mutate(
-        { payload, covers: coverFiles, ...typePhotoUploads(), siteplan: siteplanFile },
+        { payload, covers: coverFiles, ...typePhotoUploads(), siteplan: siteplanFile, presentation: presentationFile },
         { onSuccess: (project) => router.push(`/projects/${project.id}`) },
       );
     }
@@ -201,7 +211,8 @@ export function ProjectWizard({
       {
         id: projectId,
         payload: {
-          name: payload.name, code: payload.code, description: payload.description, province: payload.province, city: payload.city, subdistrict: payload.subdistrict, village: payload.village, address: payload.address, postalCode: payload.postalCode, mapsUrl: payload.mapsUrl, isActive: payload.isActive, facilityAttributeIds: payload.facilityAttributeIds, removeMediaIds: removedMediaIds,
+          name: payload.name, description: payload.description, province: payload.province, city: payload.city, subdistrict: payload.subdistrict, village: payload.village, address: payload.address, postalCode: payload.postalCode, mapsUrl: payload.mapsUrl, isActive: payload.isActive, facilityAttributeIds: payload.facilityAttributeIds, removeMediaIds: removedMediaIds,
+          ...(removePresentation ? { removePresentation: true } : {}),
           ...(primaryMediaId ? { primaryMediaId } : {}),
           ...(typesChanged ? { variants: payload.variants } : {}),
           ...(structureChanged ? { locations: payload.locations, units: payload.units } : {}),
@@ -209,6 +220,7 @@ export function ProjectWizard({
         covers: coverFiles,
         ...(typesChanged ? typePhotoUploads() : { typeImages: [], typeVariantImages: [] }),
         siteplan: siteplanFile,
+        presentation: presentationFile,
       },
     );
     return true;
@@ -308,15 +320,6 @@ export function ProjectWizard({
               </h3>
               <div className="grid items-start gap-x-6 gap-y-4 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                <Field label="Kode Product" required>
-                  <Input
-                    name="code"
-                    placeholder="Masukkan kode product"
-                    defaultValue={initial?.info.code}
-                    required
-                    className={INPUT}
-                  />
-                </Field>
                 <Field label="Nama Product" required>
                   <Input
                     name="name"
@@ -331,6 +334,17 @@ export function ProjectWizard({
                     name="description"
                     initialValue={initial?.info.description}
                     className="min-h-48"
+                  />
+                </Field>
+                <Field label="Presentasi Product (Opsional)">
+                  <PresentationUpload
+                    file={presentationFile}
+                    existingName={savedPresentation?.name}
+                    onSelect={setPresentationFile}
+                    onClear={() => {
+                      setPresentationFile(undefined);
+                      setSavedPresentation(null);
+                    }}
                   />
                 </Field>
                 <Field label="Status Product" required>

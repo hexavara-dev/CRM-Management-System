@@ -62,7 +62,8 @@ function typeVariantsOf(value: unknown): TypeVariantInput[] {
 const productRules: Record<string, FieldRule> = {
   categoryId: { type: 'string', max: 36 },
   name: { type: 'string', required: true, max: 200 },
-  code: { type: 'string', required: true, max: 100 },
+  // Legacy API clients may still send this; ProductUseCase deliberately ignores it.
+  code: { type: 'string', max: 100 },
   description: { type: 'string', nullable: true, allowEmpty: true, max: 5000 },
   province: { type: 'string', nullable: true, allowEmpty: true, max: 100 },
   city: { type: 'string', nullable: true, allowEmpty: true, max: 100 },
@@ -77,6 +78,7 @@ const productRules: Record<string, FieldRule> = {
   units: { type: 'array' },
   facilityAttributeIds: { type: 'array' },
   removeMediaIds: { type: 'array' },
+  removePresentation: { type: 'boolean' },
   primaryMediaId: { type: 'string', max: 36 },
 };
 

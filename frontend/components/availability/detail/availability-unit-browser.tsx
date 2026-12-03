@@ -1,9 +1,10 @@
 "use client";
 
-import { Grid2X2, List, Search, X } from "lucide-react";
+import { Grid2X2, List, MapIcon, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ClusterUnitList } from "@/components/availability/cluster/unit-list";
+import { AvailabilityUnitBoard } from "@/components/availability/detail/availability-unit-board";
 import type {
   ClusterUnit,
   ClusterView,
@@ -24,12 +25,16 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
 
+// Card dan tabel memakai ClusterUnitList; map menampilkan denah site plan.
+type UnitBrowserView = ClusterView | "map";
+
 type AvailabilityUnitBrowserProps = {
   availabilityId: string;
   rootCode: string;
   groups: ClusterAvailability[];
   hierarchyGroups: ClusterAvailability[];
   units: ClusterUnit[];
+  siteplanImage: string | null;
 };
 
 function uniqueSorted(values: string[]) {
@@ -44,6 +49,7 @@ export function AvailabilityUnitBrowser({
   groups,
   hierarchyGroups,
   units,
+  siteplanImage,
 }: AvailabilityUnitBrowserProps) {
   const [byType, setByType] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState("all");
@@ -52,7 +58,7 @@ export function AvailabilityUnitBrowser({
   const [selectedVariant, setSelectedVariant] = useState("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [view, setView] = useState<ClusterView>("grid");
+  const [view, setView] = useState<UnitBrowserView>("grid");
   const [page, setPage] = useState(1);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -226,34 +232,33 @@ export function AvailabilityUnitBrowser({
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={byType ? selectedVariant : selectedChildId}
-            onValueChange={(value) => {
-              if (byType) setSelectedVariant(value);
-              else setSelectedChildId(value);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="h-9 w-full rounded-lg border-[#D9E0E7] text-xs sm:w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {byType ? "Semua Variasi" : `Semua ${childLabel}`}
-              </SelectItem>
-              {(byType ? variants : childGroups).map((item) => {
-                const value = typeof item === "string" ? item : item.id;
-                const label = typeof item === "string" ? item : item.name;
-                return (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            <Select
+              value={byType ? selectedVariant : selectedChildId}
+              onValueChange={(value) => {
+                if (byType) setSelectedVariant(value);
+                else setSelectedChildId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="h-9 w-full rounded-lg border-[#D9E0E7] text-xs sm:w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  {byType ? "Semua Variasi" : `Semua ${childLabel}`}
+                </SelectItem>
+                {(byType ? variants : childGroups).map((item) => {
+                  const value = typeof item === "string" ? item : item.id;
+                  const label = typeof item === "string" ? item : item.name;
+                  return (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
             {searchOpen ? (
               <div className="relative w-full sm:w-64">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#667085]" />
@@ -290,6 +295,9 @@ export function AvailabilityUnitBrowser({
                 <Search className="size-4" />
               </button>
             )}
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
             <div className="flex overflow-hidden rounded-lg border border-[#D9E0E7]">
               <button
                 type="button"
@@ -319,17 +327,40 @@ export function AvailabilityUnitBrowser({
               >
                 <List className="size-4" />
               </button>
+              <button
+                type="button"
+                aria-label="Tampilan map"
+                aria-pressed={view === "map"}
+                onClick={() => setView("map")}
+                className={cn(
+                  "grid size-9 place-items-center border-l border-[#D9E0E7]",
+                  view === "map"
+                    ? "bg-[#E8F4FF] text-[#1980C0]"
+                    : "bg-white text-[#667085] hover:bg-[#F5FAFE]",
+                )}
+              >
+                <MapIcon className="size-4" />
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      <ClusterUnitList
-        units={pagedUnits}
-        view={view}
-        availabilityId={availabilityId}
-        clusterId={rootCode}
-      />
+      {view === "map" && pagedUnits.length > 0 ? (
+        <AvailabilityUnitBoard
+          units={pagedUnits}
+          availabilityId={availabilityId}
+          clusterId={rootCode}
+          siteplanImage={siteplanImage}
+        />
+      ) : (
+        <ClusterUnitList
+          units={pagedUnits}
+          view={view === "map" ? "grid" : view}
+          availabilityId={availabilityId}
+          clusterId={rootCode}
+        />
+      )}
 
       {filteredUnits.length > 0 && (
         <SimplePagination

@@ -287,19 +287,19 @@ export async function seedReservationData(
       },
     });
 
-    const existingFacilities = await prisma.productAttribute.count({
-      where: { tenantId, productId: product.id, variantId: null, attribute: { source: 'PROJECT' } },
+    const existingFacilities = await prisma.productFacilityAssignment.count({
+      where: { tenantId, productId: product.id },
     });
     if (existingFacilities === 0) {
-      const facilities = await prisma.attribute.findMany({
-        where: { tenantId, source: 'PROJECT', code: { in: [...demoFacilityCodes[projectIndex]] } },
+      const facilities = await prisma.projectFacility.findMany({
+        where: { tenantId, code: { in: [...demoFacilityCodes[projectIndex]] } },
         select: { id: true },
       });
       if (facilities.length !== demoFacilityCodes[projectIndex].length) {
-        throw new Error(`Missing seeded facility attributes for ${projectDefinition.code}`);
+        throw new Error(`Missing seeded facilities for ${projectDefinition.code}`);
       }
-      await prisma.productAttribute.createMany({
-        data: facilities.map((attribute) => ({ tenantId, productId: product.id, variantId: null, attributeId: attribute.id, value: 1 })),
+      await prisma.productFacilityAssignment.createMany({
+        data: facilities.map((facility) => ({ tenantId, productId: product.id, facilityId: facility.id })),
       });
     }
 

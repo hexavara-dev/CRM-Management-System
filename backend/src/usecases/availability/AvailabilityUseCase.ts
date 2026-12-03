@@ -115,13 +115,11 @@ function summarize(units: readonly Pick<AvailabilityUnit, 'status' | 'reservatio
 }
 
 function locationOf(product: {
-  address: string | null;
   village: string | null;
   subdistrict: string | null;
   city: string | null;
-  province: string | null;
 }) {
-  return [product.address, product.village, product.subdistrict, product.city, product.province]
+  return [product.village, product.subdistrict, product.city]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(', ');
 }
@@ -192,11 +190,10 @@ export class AvailabilityUseCase {
         code: true,
         categoryId: true,
         name: true,
-        address: true,
         village: true,
         subdistrict: true,
         city: true,
-        province: true,
+        tenant: { select: { name: true } },
         variants: {
           select: {
             id: true,
@@ -287,6 +284,7 @@ export class AvailabilityUseCase {
         code: product.code,
         name: product.name,
         location: locationOf(product),
+        companyName: product.tenant?.name ?? '',
         image: product.media[0]?.fileUrl ?? null,
         minPrice: prices.length ? Math.min(...prices) : null,
         maxPrice: prices.length ? Math.max(...prices) : null,
@@ -311,11 +309,14 @@ export class AvailabilityUseCase {
       categoryId: true,
       name: true,
       description: true,
-      address: true,
+      presentationUrl: true,
+      presentationName: true,
+      presentationType: true,
       village: true,
       subdistrict: true,
       city: true,
-      province: true,
+      tenant: { select: { name: true } },
+      category: { select: { siteplanImg: true } },
       isActive: true,
       variants: {
         select: { typeVariants: { select: { stock: true } } },
@@ -325,17 +326,10 @@ export class AvailabilityUseCase {
         orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
         select: { fileUrl: true },
       },
-      attributes: {
-        where: {
-          tenantId,
-          variantId: null,
-          typeVariantId: null,
-          attribute: { tenantId, source: 'PROJECT' },
-        },
-        select: {
-          value: true,
-          attribute: { select: { id: true, name: true, iconKey: true } },
-        },
+      facilityAssignments: {
+        where: { tenantId },
+        orderBy: { facility: { name: 'asc' } },
+        select: { facility: { select: { id: true, name: true, iconKey: true } } },
       },
     } satisfies Prisma.ProductSelect;
     const product =
@@ -421,12 +415,19 @@ export class AvailabilityUseCase {
         code: data.product.code,
         name: data.product.name,
         location,
+        companyName: data.product.tenant?.name ?? '',
         image: data.product.media[0]?.fileUrl ?? null,
         images: data.product.media.map((media) => media.fileUrl),
+        siteplanImage: data.product.category?.siteplanImg ?? null,
         description: data.product.description ?? null,
-        facilities: (data.product.attributes ?? [])
-          .filter((item) => Number(item.value) > 0)
-          .map((item) => item.attribute),
+        presentation: data.product.presentationUrl
+          ? {
+              url: data.product.presentationUrl,
+              name: data.product.presentationName ?? 'Presentasi',
+              mimeType: data.product.presentationType ?? null,
+            }
+          : null,
+        facilities: (data.product.facilityAssignments ?? []).map((item) => item.facility),
         totalUnits: summary.total,
         available: summary.available,
         processing: summary.processing,
@@ -472,7 +473,13 @@ export class AvailabilityUseCase {
     return units.map((unit) => {
       const location = categories.get(unit.categoryId);
       const block = nearestCategory(unit.categoryId, 'BLOCK', categories);
+      const cluster = nearestCategory(unit.categoryId, 'CLUSTER', categories);
       const status = unitStatusKey(unit);
+      const specification = (code: string) => {
+        const item = unit.typeVariant?.attributes?.find(({ attribute }) => attribute.code === code);
+        if (!item || item.attribute.dataType === 'STRING') return '—';
+        return `${formatSpec(item.value)}${item.attribute.unit ? ` ${item.attribute.unit}` : ''}`;
+      };
       return {
         id: unit.id,
         code: unit.code,
@@ -485,6 +492,9 @@ export class AvailabilityUseCase {
         locationPathIds: ancestorsOf(unit.categoryId, categories).map((category) => category.id),
         // Dipertahankan untuk kompatibilitas tampilan lama; hierarchy baru memakai location.
         block: block?.name ?? location?.name ?? '—',
+        cluster: cluster?.name ?? '—',
+        buildingArea: specification('building_area'),
+        landArea: specification('surface_area'),
         image: unit.media[0]?.fileUrl ?? null,
         status,
         customer:
@@ -550,6 +560,7 @@ export class AvailabilityUseCase {
         code: data.product.code,
         name: data.product.name,
         location: locationOf(data.product),
+        companyName: data.product.tenant?.name ?? '',
       },
       node: {
         id: node.id,

@@ -8,7 +8,7 @@ type Mock = jest.Mock<(...args: any[]) => any>;
 const fn = (value?: unknown): Mock => jest.fn<(...args: any[]) => any>().mockResolvedValue(value);
 const spec = (code: string, value: number) => ({ name: code, code, dataType: 'NUMBER' as const, value });
 
-function variantFixture(source = 'UNIT_TYPE') {
+function variantFixture() {
   const option = (id: string, name: string) => ({
     id, name, code: null, basePrice: BigInt(1), currentPrice: BigInt(1), minPrice: null, stock: 5, isActive: true,
   });
@@ -19,7 +19,7 @@ function variantFixture(source = 'UNIT_TYPE') {
       update: jest.fn(async ({ where }: any) => ({ id: where.id })),
     },
     productUnit: { count: fn(0) },
-    attribute: { findFirst: fn({ id: 'a-bed', source, dataType: 'NUMBER' }), create: fn() },
+    attribute: { findFirst: fn({ id: 'a-bed', dataType: 'NUMBER' }), create: fn() },
     productAttribute: {
       findMany: jest.fn(async ({ where }: any) =>
         where.typeVariantId === 'tv-1' ? [{ id: 'pa-1', attributeId: 'a-bed', value: 2 }] : []),
@@ -56,18 +56,13 @@ describe('type variant specifications', () => {
     expect(tx.productAttribute.update).not.toHaveBeenCalled();
   });
 
-  it('rejects duplicate codes before writing and facility attributes as specifications', async () => {
+  it('rejects duplicate specification codes before writing', async () => {
     const duplicate = variantFixture();
     const error = await duplicate.useCase
       .updateVariant('p-1', 'v-1', 't-1', { typeVariants: typeVariants([spec('bedroom', 1), spec('bedroom', 2)]) })
       .catch((caught: unknown) => caught);
     expect(mapHttpError(error).status).toBe(400);
     expect(duplicate.prisma.$transaction).not.toHaveBeenCalled();
-
-    const facility = variantFixture('PROJECT');
-    await expect(
-      facility.useCase.updateVariant('p-1', 'v-1', 't-1', { typeVariants: typeVariants([spec('facility_pool', 1)]) })
-    ).rejects.toThrow(/Invalid attribute source/);
   });
 
   it('does not touch specifications when only locations and units are saved', async () => {
@@ -104,7 +99,7 @@ describe('type variant specifications', () => {
     const prisma = {
       product: { findFirst: fn({ id: 'p-1', variants: [], media: [] }) },
       productTypeVariant: { findFirst: fn({ id: 'tv-1', productVariantId: 'v-1' }) },
-      attribute: { findFirst: fn({ id: 'a-bed', source: 'UNIT_TYPE' }) },
+      attribute: { findFirst: fn({ id: 'a-bed', isActive: true }) },
       productAttribute: { findFirst: fn({ id: 'pa-1', typeVariantId: 'tv-1', value: 2 }), create: fn(), update: fn() },
     };
     const useCase = new ProductUseCase(prisma as never);

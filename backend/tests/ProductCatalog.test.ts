@@ -88,13 +88,13 @@ describe('ProductUseCase', () => {
     });
   });
 
-  it('rejects a project code that already exists', async () => {
+  it('generates a unique lowercase project code from the product name', async () => {
     const tx = {
       product: {
         findFirst: jest
           .fn<(...args: any[]) => any>()
           .mockImplementation(async ({ where }) =>
-            where.code === 'GREEN' ? { id: 'existing' } : null
+            where.code === 'perumahan-green' ? { id: 'existing' } : null
           ),
         create: fn({ id: 'p-1' }),
       },
@@ -103,10 +103,27 @@ describe('ProductUseCase', () => {
       productTypeVariant: { create: fn({ id: 'tv-1' }) },
     };
     const prisma = productPrisma({ tx, product: { findFirst: fn({ id: 'p-1', media: [] }) } });
-    await expect(new ProductUseCase(prisma as never).create('t-1', baseProduct)).rejects.toThrow(
-      /Conflict: kode proyek "GREEN" sudah dipakai/
+    await new ProductUseCase(prisma as never).create('t-1', baseProduct);
+    expect(tx.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ code: 'perumahan-green-1' }) })
     );
-    expect(tx.product.create).not.toHaveBeenCalled();
+  });
+
+  it('ignores a client-supplied project code', async () => {
+    const tx = {
+      product: { findFirst: fn(null), create: fn({ id: 'p-1' }) },
+      productCategory: { findFirst: fn(null) },
+      productVariant: { create: fn({ id: 'v-1' }) },
+      productTypeVariant: { create: fn({ id: 'tv-1' }) },
+    };
+    const prisma = productPrisma({ tx, product: { findFirst: fn({ id: 'p-1', media: [] }) } });
+    const payload = validateProduct({ ...baseProduct, code: 'manual-code' });
+
+    await new ProductUseCase(prisma as never).create('t-1', payload);
+
+    expect(tx.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ code: 'perumahan-green' }) })
+    );
   });
 
   it('keeps at least one variant', async () => {
@@ -182,7 +199,6 @@ describe('AttributeUseCase master specifications', () => {
     expect(result).toMatchObject({
       name: 'Luas Bangunan',
       code: 'luas_bangunan',
-      source: 'UNIT_TYPE',
     });
   });
 
@@ -196,7 +212,7 @@ describe('AttributeUseCase master specifications', () => {
   it('updates the active status of a specification', async () => {
     const db = {
       attribute: {
-        findFirst: fn({ id: 'a-1', source: 'UNIT_TYPE', dataType: 'NUMBER' }),
+        findFirst: fn({ id: 'a-1', dataType: 'NUMBER' }),
         update: fn({ id: 'a-1', isActive: false }),
       },
     };
@@ -214,7 +230,6 @@ describe('AttributeUseCase master specifications', () => {
           {
             id: 'a-1',
             name: 'Kamar Tidur',
-            source: 'UNIT_TYPE',
             _count: { values: 3 },
           },
         ]),
@@ -225,13 +240,12 @@ describe('AttributeUseCase master specifications', () => {
         {
           id: 'a-1',
           name: 'Kamar Tidur',
-          source: 'UNIT_TYPE',
           usageCount: 3,
         },
       ],
     });
     expect(db.attribute.findMany).toHaveBeenCalledWith({
-      where: { tenantId: 't-1' },
+      where: { tenantId: 't-1', code: { not: { startsWith: 'facility_' } } },
       include: { _count: { select: { values: true } } },
       orderBy: { name: 'asc' },
     });
@@ -240,7 +254,7 @@ describe('AttributeUseCase master specifications', () => {
   it('does not delete a specification that is still used by a unit type', async () => {
     const db = {
       attribute: {
-        findFirst: fn({ id: 'a-1', source: 'UNIT_TYPE' }),
+        findFirst: fn({ id: 'a-1' }),
         delete: fn(),
       },
       productAttribute: { count: fn(2) },
@@ -254,7 +268,7 @@ describe('AttributeUseCase master specifications', () => {
   it('deletes an unused specification', async () => {
     const db = {
       attribute: {
-        findFirst: fn({ id: 'a-1', source: 'UNIT_TYPE' }),
+        findFirst: fn({ id: 'a-1' }),
         delete: fn(),
       },
       productAttribute: { count: fn(0) },
