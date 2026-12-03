@@ -1,6 +1,7 @@
 export type ClusterAvailability = {
   id: string;
   code: string;
+  parentId: string | null;
   name: string;
   level: string;
   units: number;
@@ -19,6 +20,9 @@ export type ProjectAvailabilityDetail = {
   name: string;
   location: string;
   image: string | null;
+  images: string[];
+  description: string | null;
+  facilities: { id: string; name: string; iconKey: string | null }[];
   totalUnits: number;
   available: number;
   processing: number;

@@ -200,7 +200,10 @@ export class AvailabilityUseCase {
         variants: {
           select: {
             id: true,
-            typeVariants: { select: { stock: true } },
+            typeVariants: {
+              where: { tenantId, isActive: true },
+              select: { stock: true, currentPrice: true },
+            },
           },
         },
         media: {
@@ -273,6 +276,9 @@ export class AvailabilityUseCase {
     const summary = emptySummary();
     const projectRows = products.map((product) => {
       const projectSummary = counts.get(product.id) ?? emptySummary();
+      const prices = product.variants
+        .flatMap((variant) => variant.typeVariants.map((typeVariant) => Number(typeVariant.currentPrice)))
+        .filter(Number.isFinite);
       for (const key of Object.keys(summary) as (keyof Summary)[]) {
         summary[key] += projectSummary[key];
       }
@@ -282,6 +288,9 @@ export class AvailabilityUseCase {
         name: product.name,
         location: locationOf(product),
         image: product.media[0]?.fileUrl ?? null,
+        minPrice: prices.length ? Math.min(...prices) : null,
+        maxPrice: prices.length ? Math.max(...prices) : null,
+        typeCount: product.variants.length,
         ...projectSummary,
         total: projectSummary.total,
         integrity: availabilityIntegrity(
@@ -301,6 +310,7 @@ export class AvailabilityUseCase {
       code: true,
       categoryId: true,
       name: true,
+      description: true,
       address: true,
       village: true,
       subdistrict: true,
@@ -313,8 +323,19 @@ export class AvailabilityUseCase {
       media: {
         where: { tenantId, mediaType: 'IMAGE' as const, variantId: null, unitId: null },
         orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
-        take: 1,
         select: { fileUrl: true },
+      },
+      attributes: {
+        where: {
+          tenantId,
+          variantId: null,
+          typeVariantId: null,
+          attribute: { tenantId, source: 'PROJECT' },
+        },
+        select: {
+          value: true,
+          attribute: { select: { id: true, name: true, iconKey: true } },
+        },
       },
     } satisfies Prisma.ProductSelect;
     const product =
@@ -369,6 +390,7 @@ export class AvailabilityUseCase {
       return {
         id: group.id,
         code: group.code,
+        parentId: group.parentId,
         name: group.name,
         level: group.type,
         units: unitSummary.total,
@@ -400,6 +422,11 @@ export class AvailabilityUseCase {
         name: data.product.name,
         location,
         image: data.product.media[0]?.fileUrl ?? null,
+        images: data.product.media.map((media) => media.fileUrl),
+        description: data.product.description ?? null,
+        facilities: (data.product.attributes ?? [])
+          .filter((item) => Number(item.value) > 0)
+          .map((item) => item.attribute),
         totalUnits: summary.total,
         available: summary.available,
         processing: summary.processing,
@@ -417,6 +444,8 @@ export class AvailabilityUseCase {
       // Alias sementara agar consumer lama tetap kompatibel selama route hierarchy dimigrasikan.
       clusters: groupRows,
       units: directUnits,
+      // Daftar lengkap dipakai oleh filter lokasi maupun tipe di detail Availability.
+      allUnits: this.mapUnits(data.units, data.categories),
       integrity: data.integrity,
     };
   }
@@ -480,6 +509,7 @@ export class AvailabilityUseCase {
       return {
         id: child.id,
         code: child.code,
+        parentId: child.parentId,
         name: child.name,
         level: child.type,
         units: childSummary.total,

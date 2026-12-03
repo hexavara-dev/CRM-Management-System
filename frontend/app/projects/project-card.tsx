@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { NoImagePlaceholder } from "@/components/projects/no-image-placeholder";
+import { catalogCardSurface } from "@/components/catalog-card-style";
 import { cn } from "@/lib/utils";
 import type { ProjectListItem } from "@/hooks/use-projects";
 import {
@@ -12,10 +13,16 @@ import {
 } from "./projects-data";
 
 /** Angka metrik berwarna dengan label abu di bawahnya. */
-function Metric({ label, value, className }: { label: string; value: number; className: string }) {
+function Metric({
+  label,
+  value,
+  className,
+}: { label: string; value: number; className: string }) {
   return (
     <div className={cn("rounded-xl px-2 py-2 text-center", className)}>
-      <p className="text-base font-bold leading-tight">{value.toLocaleString("id-ID")}</p>
+      <p className="text-base font-bold leading-tight">
+        {value.toLocaleString("id-ID")}
+      </p>
       <p className="mt-0.5 text-xs leading-tight text-[#6b6b6b]">{label}</p>
     </div>
   );
@@ -31,7 +38,10 @@ export function ProjectCard({ project }: { project: ProjectListItem }) {
   return (
     <Link
       href={`/projects/${project.id}`}
-      className="row-span-4 grid grid-rows-subgrid gap-y-0 overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white transition hover:-translate-y-0.5 hover:shadow-md"
+      className={cn(
+        "row-span-4 grid grid-rows-subgrid gap-y-0",
+        catalogCardSurface,
+      )}
     >
       <div className="relative flex h-44 items-center justify-center overflow-hidden bg-[#F4F4F5]">
         {project.coverUrl ? (
@@ -86,10 +96,26 @@ export function ProjectCard({ project }: { project: ProjectListItem }) {
           </div>
         </div>
         <div className="grid grid-cols-4 gap-2">
-          <Metric label="Units" value={units} className="bg-[#EEF6FD] text-[#1e3a8a]" />
-          <Metric label="Sold" value={sold} className="bg-[#EFFAF2] text-[#166534]" />
-          <Metric label="Reserved" value={reserved} className="bg-[#ECFAFA] text-[#155e75]" />
-          <Metric label="Available" value={available} className="bg-[#FFF4EB] text-[#9a3412]" />
+          <Metric
+            label="Units"
+            value={units}
+            className="bg-[#EEF6FD] text-[#1e3a8a]"
+          />
+          <Metric
+            label="Sold"
+            value={sold}
+            className="bg-[#EFFAF2] text-[#166534]"
+          />
+          <Metric
+            label="Reserved"
+            value={reserved}
+            className="bg-[#ECFAFA] text-[#155e75]"
+          />
+          <Metric
+            label="Available"
+            value={available}
+            className="bg-[#FFF4EB] text-[#9a3412]"
+          />
         </div>
       </div>
     </Link>

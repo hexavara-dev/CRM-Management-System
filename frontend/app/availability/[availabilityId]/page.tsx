@@ -1,132 +1,128 @@
 "use client";
 
+import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { AppSidebar } from "@/components/Sidebar";
-import { PageHeader } from "@/components/PageHeader";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityIntegrityWarning } from "@/components/availability/availability-integrity-warning";
 import { AvailabilityState } from "@/components/availability/availability-state";
-import { ClusterToolbar } from "@/components/availability/cluster/cluster-toolbar";
-import type {
-  BlockFilter,
-  ClusterView,
-} from "@/components/availability/cluster/types";
-import { ClusterUnitList } from "@/components/availability/cluster/unit-list";
-import { ClusterAvailabilityOverview } from "@/components/availability/detail/cluster-overview";
-import { ProjectAvailabilityHeader } from "@/components/availability/detail/project-header";
-import { ProjectAvailabilitySummary } from "@/components/availability/detail/project-summary";
+import { AvailabilityUnitBrowser } from "@/components/availability/detail/availability-unit-browser";
+import { ProjectAvailabilityOverview } from "@/components/availability/detail/project-overview";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/PageHeader";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useProjectAvailability } from "@/hooks/use-availability";
 import { errorMessage } from "@/hooks/use-projects";
 
 export default function AvailabilityDetailPage() {
   const params = useParams<{ availabilityId: string }>();
-  const [block, setBlock] = useState<BlockFilter>("all");
-  const [search, setSearch] = useState("");
-  const [view, setView] = useState<ClusterView>("grid");
+  const [summaryExpanded, setSummaryExpanded] = useState(true);
   const availability = useProjectAvailability(params.availabilityId);
-  const units = availability.data?.units ?? [];
-  const blocks = useMemo(
-    () => [...new Set(units.map((unit) => unit.block))],
-    [units],
-  );
-  const filteredUnits = useMemo(
-    () =>
-      units.filter((unit) => {
-        const matchesBlock = block === "all" || unit.block === block;
-        const matchesSearch = unit.code
-          .toLocaleLowerCase("id-ID")
-          .includes(search.trim().toLocaleLowerCase("id-ID"));
-
-        return matchesBlock && matchesSearch;
-      }),
-    [block, search, units],
-  );
+  const project = availability.data?.project;
 
   return (
-    <SidebarProvider className="overflow-hidden bg-[#f8fafc]">
+    <SidebarProvider className="overflow-hidden bg-[#F8FAFC]">
       <AppSidebar />
+      <SidebarInset className="min-w-0 bg-[#F8FAFC]">
+        <PageHeader
+          title={project?.name ?? "Project Availability"}
+          breadcrumbs={[
+            "Availability & Reservation",
+            "Project Availability",
+            project?.name ?? "Detail Project",
+          ]}
+        />
 
-      <SidebarInset className="min-w-0 bg-white">
-        <PageHeader title="Availability" breadcrumbs={["Availability & Reservation", "Availability"]} />
-
-        <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
+        <main className="space-y-4 p-4 md:p-6">
           {availability.isLoading ? (
-            <AvailabilityState loading message="Memuat detail project..." />
+            <AvailabilityState loading message="Memuat detail proyek..." />
           ) : availability.isError ? (
             <AvailabilityState
               message={errorMessage(
                 availability.error,
-                "Gagal memuat detail project.",
+                "Gagal memuat detail proyek.",
               )}
             />
-          ) : availability.data ? (
+          ) : availability.data && project ? (
             <>
-              <section className="rounded-2xl border border-[#edf0f3] bg-white p-5 shadow-sm">
-                <ProjectAvailabilityHeader
-                  project={availability.data.project}
-                />
-                <ProjectAvailabilitySummary
-                  project={availability.data.project}
-                />
-              </section>
+              <section className="rounded-xl border border-[#DCE8F3] bg-white p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)] sm:p-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h1 className="text-xl font-bold tracking-[-0.02em] text-[#172B4D]">
+                    {project.name}
+                  </h1>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      project.available > 0
+                        ? "bg-[#E6F7EA] text-[#14823A]"
+                        : "bg-[#F2F4F7] text-[#667085]"
+                    }`}
+                  >
+                    <span className="mr-1 inline-block size-1.5 rounded-full bg-current align-[1px]" />
+                    {project.available > 0 ? "Tersedia" : "Tidak tersedia"}
+                  </span>
+                </div>
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#475467]">
+                  <MapPin className="size-3.5 shrink-0 text-[#557391]" />
+                  {project.location || "Lokasi belum diatur"}
+                </p>
 
-              <div className="mt-4">
-                <AvailabilityIntegrityWarning
-                  integrity={availability.data.integrity}
-                />
-              </div>
-
-              <div className="my-5" />
-
-              {availability.data.groups.length > 0 && (
-                <ClusterAvailabilityOverview
-                  clusters={availability.data.groups}
-                  availabilityId={availability.data.project.code}
-                  level={availability.data.hierarchyLevel}
-                  image={availability.data.project.image}
-                />
-              )}
-
-              {availability.data.groups.length === 0 &&
-                availability.data.units.length === 0 && (
-                  <AvailabilityEmptyState
-                    title="Belum ada hierarchy atau unit"
-                    description={`Proyek ${availability.data.project.name} belum memiliki lokasi turunan maupun unit. Lengkapi hierarchy dan tambahkan unit melalui halaman pengaturan proyek.`}
-                  />
+                {summaryExpanded && (
+                  <div className="mt-4">
+                    <ProjectAvailabilityOverview project={project} />
+                  </div>
                 )}
 
-              {availability.data.units.length > 0 && availability.data.root && (
-                <div className="mt-5">
-                  <h2 className="text-[15px] font-bold text-[#101828]">
-                    Unit pada {availability.data.root.name}
-                  </h2>
-                  <div className="mt-3">
-                    <ClusterToolbar
-                      block={block}
-                      blocks={blocks}
-                      search={search}
-                      view={view}
-                      onBlockChange={setBlock}
-                      onSearchChange={setSearch}
-                      onViewChange={setView}
-                    />
-                  </div>
-                  <ClusterUnitList
-                    units={filteredUnits}
-                    view={view}
-                    availabilityId={availability.data.project.code}
-                    clusterId={availability.data.root.code}
-                  />
+                <div className="mt-3 flex justify-center border-t border-[#EDF2F7] pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSummaryExpanded((value) => !value)}
+                    className="h-7 gap-1 text-xs text-[#1980C0] hover:bg-[#EEF7FF] hover:text-[#1980C0]"
+                    aria-label={
+                      summaryExpanded
+                        ? "Sembunyikan ringkasan proyek"
+                        : "Tampilkan ringkasan proyek"
+                    }
+                  >
+                    {summaryExpanded ? (
+                      <ChevronUp className="size-4" />
+                    ) : (
+                      <ChevronDown className="size-4" />
+                    )}
+                    {summaryExpanded
+                      ? "Sembunyikan ringkasan"
+                      : "Tampilkan ringkasan"}
+                  </Button>
                 </div>
+              </section>
+
+              <AvailabilityIntegrityWarning
+                integrity={availability.data.integrity}
+              />
+
+              {availability.data.allUnits.length > 0 &&
+              availability.data.root ? (
+                <AvailabilityUnitBrowser
+                  availabilityId={project.code}
+                  rootCode={availability.data.root.code}
+                  groups={availability.data.groups}
+                  hierarchyGroups={availability.data.hierarchyGroups}
+                  units={availability.data.allUnits}
+                />
+              ) : (
+                <AvailabilityEmptyState
+                  title="Belum ada unit"
+                  description={`Proyek ${project.name} belum memiliki unit yang dapat ditampilkan. Tambahkan unit melalui pengaturan proyek.`}
+                />
               )}
             </>
           ) : (
             <AvailabilityEmptyState
               title="Proyek tidak ditemukan"
-              description="Proyek yang Anda buka tidak tersedia atau Anda tidak memiliki akses ke proyek tersebut. Kembali ke daftar Availability untuk memilih proyek lain."
+              description="Proyek yang Anda buka tidak tersedia atau Anda tidak memiliki akses. Kembali ke daftar Availability untuk memilih proyek lain."
             />
           )}
         </main>

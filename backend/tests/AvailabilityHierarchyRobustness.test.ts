@@ -91,7 +91,15 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
     const useCase = new AvailabilityUseCase({
       product: {
         findMany: jest.fn().mockResolvedValue([
-          { ...project, variants: [{ id: 'variant-1', typeVariants: [{ stock: 3 }] }] },
+          {
+            ...project,
+            variants: [
+              {
+                id: 'variant-1',
+                typeVariants: [{ stock: 3, currentPrice: 480_000_000n }],
+              },
+            ],
+          },
         ] as never),
       },
       productCategory: { findMany: jest.fn().mockResolvedValue([root] as never) },
@@ -109,6 +117,9 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
         total: 2,
         available: 2,
         sold: 0,
+        minPrice: 480_000_000,
+        maxPrice: 480_000_000,
+        typeCount: 1,
         integrity: {
           status: 'degraded',
           ignoredUnitCount: 1,
