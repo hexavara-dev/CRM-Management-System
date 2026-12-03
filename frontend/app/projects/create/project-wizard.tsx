@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Box, ImagePlus, MapPin, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateProject, useUpdateProject } from "@/hooks/use-projects";
+import { useAttributeDefinitions } from "@/hooks/use-attribute-definitions";
+import type { UnitSpecification } from "@/lib/unit-specs";
 import { buildProjectPayload } from "./build-payload";
 import { PageHeading } from "@/components/PageHeading";
 import { AppSidebar } from "@/components/Sidebar";
@@ -69,6 +71,10 @@ export function ProjectWizard({
   const router = useRouter();
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
+  const attributes = useAttributeDefinitions();
+  const specifications: UnitSpecification[] = (attributes.data ?? [])
+    .filter((attribute) => attribute.source === "UNIT_TYPE" && attribute.isActive)
+    .map(({ code, name, dataType, unit }) => ({ code, name, dataType, unit }));
   const coverUrls = [
     ...existingMedia.map((media) => media.fileUrl),
     ...newCoverUrls,
@@ -129,6 +135,7 @@ export function ProjectWizard({
         nodes: locations,
         units,
         facilityAttributeIds,
+        specifications,
         includeEmpty: !!projectId,
       });
     } catch (error) {
@@ -241,6 +248,7 @@ export function ProjectWizard({
               items={unitTypes}
               units={units}
               onChange={setUnitTypes}
+              specifications={specifications}
               onRename={(oldName, newName) =>
                 setUnits((current) =>
                   current.map((unit) =>

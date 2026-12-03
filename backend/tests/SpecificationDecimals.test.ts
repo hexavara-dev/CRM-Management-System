@@ -24,7 +24,7 @@ describe('specification decimals', () => {
       productCategory: { create: fn({ id: 'c' }), findFirst: fn(null) },
       productVariant: { create: fn({ id: 'v' }) },
       productTypeVariant: { create: fn({ id: 'tv' }) },
-      attribute: { findFirst: fn({ id: 'a', source: 'UNIT_TYPE' }) },
+      attribute: { findFirst: fn({ id: 'a', source: 'UNIT_TYPE', dataType: 'NUMBER' }) },
       productAttribute: { findMany: fn([]), create: fn({}) },
     };
     const prisma = {

@@ -3,7 +3,10 @@
 import { PageHeader } from "@/components/PageHeader";
 import { AppSidebar } from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/auth-provider";
-import { TypeGallery, typeGalleryPhotos } from "@/components/projects/type-gallery";
+import {
+  TypeGallery,
+  typeGalleryPhotos,
+} from "@/components/projects/type-gallery";
 import { NoImagePlaceholder } from "@/components/projects/no-image-placeholder";
 import { Button } from "@/components/ui/button";
 import {
@@ -108,7 +111,9 @@ export default function TypesPage() {
   const { data, isLoading, isError, error } = useProjectTypes();
   const [projectFilter, setProjectFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive"
+  >("all");
   const [dialogKey, setDialogKey] = useState(0);
   const [previewRow, setPreviewRow] = useState<ProjectTypeRow | null>(null);
   const [query, setQuery] = useState("");
@@ -186,7 +191,8 @@ export default function TypesPage() {
         right: { style: "thin" as const, color: { argb: "FF000000" } },
       };
       for (const { column, start, end } of merges) {
-        if (end > start) sheet.mergeCells(start + 2, column + 1, end + 2, column + 1);
+        if (end > start)
+          sheet.mergeCells(start + 2, column + 1, end + 2, column + 1);
       }
       // ExcelJS dapat mengubah style cell saat merge. Terapkan ulang ke seluruh
       // grid setelah merge agar border terlihat pada cell biasa maupun merged cell.
@@ -238,11 +244,20 @@ export default function TypesPage() {
       const pdfBody: CellInput[][] = rows.map((row, rowIndex) =>
         row.flatMap((content, column): CellInput[] => {
           const merge = merges.find(
-            (item) => item.column === column && item.start <= rowIndex && rowIndex <= item.end,
+            (item) =>
+              item.column === column &&
+              item.start <= rowIndex &&
+              rowIndex <= item.end,
           );
           if (!merge) return [content];
           if (merge.start !== rowIndex) return [];
-          return [{ content, rowSpan: merge.end - merge.start + 1, styles: { valign: "middle" as const } }];
+          return [
+            {
+              content,
+              rowSpan: merge.end - merge.start + 1,
+              styles: { valign: "middle" as const },
+            },
+          ];
         }),
       );
       autoTable(document, {
@@ -281,7 +296,10 @@ export default function TypesPage() {
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title="Types" breadcrumbs={["Product Management", "Types"]} />
+        <PageHeader
+          title="Types"
+          breadcrumbs={["Product Management", "Types"]}
+        />
         <main className="space-y-4 p-4">
           <div className="flex justify-end">
             <div className="flex items-center gap-2">
@@ -399,7 +417,10 @@ export default function TypesPage() {
                   }
                   placeholder="Semua Type"
                   searchPlaceholder="Cari tipe..."
-                  options={typeOptions.map((type) => ({ value: type, label: type }))}
+                  options={typeOptions.map((type) => ({
+                    value: type,
+                    label: type,
+                  }))}
                   triggerClassName="h-10 bg-white text-sm font-normal text-foreground"
                 />
               </div>
@@ -423,7 +444,9 @@ export default function TypesPage() {
                   value={statusFilter === "all" ? undefined : statusFilter}
                   onChange={(value) =>
                     updateFilters(() =>
-                      setStatusFilter((value as "active" | "inactive" | undefined) ?? "all"),
+                      setStatusFilter(
+                        (value as "active" | "inactive" | undefined) ?? "all",
+                      ),
                     )
                   }
                   placeholder="Semua Status"
@@ -499,7 +522,10 @@ export default function TypesPage() {
                                 <p className="truncate font-semibold text-[#101828]">
                                   {row.projectName}
                                 </p>
-                                <p className="max-w-56 truncate text-xs text-[#667085]" title={row.location || row.projectCode}>
+                                <p
+                                  className="max-w-56 truncate text-xs text-[#667085]"
+                                  title={row.location || row.projectCode}
+                                >
                                   {row.location || row.projectCode}
                                 </p>
                               </div>
@@ -548,8 +574,13 @@ export default function TypesPage() {
                                   className="flex items-center gap-1.5"
                                 >
                                   {(() => {
-                                    const SpecIcon = [House, BedDouble, Bath, Car][specIndex] ?? Layers3;
-                                    return <SpecIcon className="size-3.5 shrink-0 text-[#475467]" />;
+                                    const SpecIcon =
+                                      [House, BedDouble, Bath, Car][
+                                        specIndex
+                                      ] ?? Layers3;
+                                    return (
+                                      <SpecIcon className="size-3.5 shrink-0 text-[#475467]" />
+                                    );
                                   })()}
                                   {spec}
                                 </p>
@@ -616,26 +647,31 @@ export default function TypesPage() {
                 </Button>
                 {pageItems(currentPage, totalPages).map((number, gapIndex) =>
                   number === "gap" ? (
-                    <span key={`gap-${gapIndex}`} className="px-1 text-xs text-muted-foreground" aria-hidden="true">
+                    <span
+                      key={`gap-${gapIndex}`}
+                      className="px-1 text-xs text-muted-foreground"
+                      aria-hidden="true"
+                    >
                       …
                     </span>
                   ) : (
-                  <Button
-                    key={number}
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    aria-current={number === currentPage ? "page" : undefined}
-                    onClick={() => setPage(number)}
-                    className={
-                      number === currentPage
-                        ? "border-[#0866FF] bg-[#0866FF] text-white hover:bg-[#0757D5] hover:text-white"
-                        : ""
-                    }
-                  >
-                    {number}
-                  </Button>
-                ))}
+                    <Button
+                      key={number}
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-current={number === currentPage ? "page" : undefined}
+                      onClick={() => setPage(number)}
+                      className={
+                        number === currentPage
+                          ? "border-[#0866FF] bg-[#0866FF] text-white hover:bg-[#0757D5] hover:text-white"
+                          : ""
+                      }
+                    >
+                      {number}
+                    </Button>
+                  ),
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -651,7 +687,9 @@ export default function TypesPage() {
           </section>
         </main>
       </SidebarInset>
-      {previewRow && <TypeGallery type={previewRow} onClose={() => setPreviewRow(null)} />}
+      {previewRow && (
+        <TypeGallery type={previewRow} onClose={() => setPreviewRow(null)} />
+      )}
       <TypeDialog
         key={dialogKey}
         open={dialogOpen}

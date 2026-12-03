@@ -19,7 +19,7 @@ function variantFixture(source = 'UNIT_TYPE') {
       update: jest.fn(async ({ where }: any) => ({ id: where.id })),
     },
     productUnit: { count: fn(0) },
-    attribute: { findFirst: fn({ id: 'a-bed', source }), create: fn() },
+    attribute: { findFirst: fn({ id: 'a-bed', source, dataType: 'NUMBER' }), create: fn() },
     productAttribute: {
       findMany: jest.fn(async ({ where }: any) =>
         where.typeVariantId === 'tv-1' ? [{ id: 'pa-1', attributeId: 'a-bed', value: 2 }] : []),
@@ -117,11 +117,20 @@ describe('type variant specifications', () => {
   });
 
   it('reads the unit detail from the unit variant', async () => {
-    const attribute = { code: 'bedroom', name: 'Kamar Tidur', unit: null };
+    const attributes = [
+      { code: 'bedroom', name: 'Kamar Tidur', unit: null, dataType: 'NUMBER' },
+      { code: 'has_garage', name: 'Memiliki Garasi', unit: null, dataType: 'STRING' },
+    ];
     const unitFindMany = fn([{
       id: 'u-1', code: 'A-01', name: null, categoryId: 'c-1', status: 'AVAILABLE',
       variant: { id: 'v-1', name: 'Type 36' }, typeVariantId: 'tv-2',
-      typeVariant: { id: 'tv-2', name: 'Premium', basePrice: BigInt(1), currentPrice: BigInt(1), attributes: [{ attribute, value: 3 }] },
+      typeVariant: {
+        id: 'tv-2', name: 'Premium', basePrice: BigInt(1), currentPrice: BigInt(1),
+        attributes: [
+          { attribute: attributes[0], value: 3 },
+          { attribute: attributes[1], value: 0 },
+        ],
+      },
       media: [], reservations: [],
     }]);
     const prisma = {
@@ -140,10 +149,13 @@ describe('type variant specifications', () => {
       productMedia: { findMany: fn([]) },
     };
     const detail = await new AvailabilityUseCase(prisma as never).unit('t-1', 'PRJ', 'C1', 'A-01');
-    expect(detail?.specifications).toEqual([{ key: 'bedroom', label: 'Kamar Tidur: 3' }]);
+    expect(detail?.specifications).toEqual([
+      { key: 'bedroom', label: 'Kamar Tidur: 3' },
+      { key: 'has_garage', label: 'Memiliki Garasi' },
+    ]);
     const include = unitFindMany.mock.calls[0][0].include;
     expect(include.variant.select.attributes).toBeUndefined();
-    expect(include.typeVariant.select.attributes.where).toEqual({ tenantId: 't-1', attribute: { tenantId: 't-1' } });
+    expect(include.typeVariant.select.attributes.where).toEqual({ tenantId: 't-1', attribute: { tenantId: 't-1', isActive: true } });
   });
 });
 

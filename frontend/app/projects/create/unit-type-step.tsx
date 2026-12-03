@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { duplicateVariantName, TYPE_DIALOG_CLASS, TYPE_FORM_CLASS, VariantEditor } from "@/components/projects/variant-editor";
-import { newVariant, SPEC_FIELDS, type VariantDraft } from "@/lib/unit-specs";
+import { newVariant, type UnitSpecification, type VariantDraft } from "@/lib/unit-specs";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { FIELD_LABEL, INPUT } from "./form-styles";
@@ -27,15 +27,15 @@ export type UnitType = {
 export type UnitTypeVariant = VariantDraft;
 
 const PAGE_SIZE = 6;
-const emptyType = (): UnitType => ({ name: "", photos: [], variants: [newVariant("Default")] });
+const emptyType = (specifications: UnitSpecification[]): UnitType => ({ name: "", photos: [], variants: [newVariant("Default", undefined, specifications)] });
 
 const idr = (v: string) => `Rp ${Number(v).toLocaleString("id-ID")}`;
 
-export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename }: { items: UnitType[]; units: UnitItem[]; onChange: (items: UnitType[]) => void; onRename?: (oldName: string, newName: string) => void; onVariantRename?: (key: string, name: string) => void }) {
+export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename, specifications }: { items: UnitType[]; units: UnitItem[]; onChange: (items: UnitType[]) => void; onRename?: (oldName: string, newName: string) => void; onVariantRename?: (key: string, name: string) => void; specifications: UnitSpecification[] }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
-  const [draft, setDraft] = useState<UnitType>(() => emptyType());
+  const [draft, setDraft] = useState<UnitType>(() => emptyType(specifications));
 
   const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -43,7 +43,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
   const visible = items.slice(start, start + PAGE_SIZE);
 
   const open = (index: number) => {
-    setDraft(index >= 0 ? items[index] : emptyType());
+    setDraft(index >= 0 ? items[index] : emptyType(specifications));
     setEditing(index);
   };
 
@@ -163,7 +163,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
                         <Table className="text-xs">
                           <TableHeader>
                             <TableRow>
-                              {["Varian", ...SPEC_FIELDS.map((field) => field.name), "Stock (kuota)", "Harga dasar", "Unit dibuat", "Sisa slot"].map((h) => (
+                              {["Varian", ...specifications.map((field) => field.name), "Stock (kuota)", "Harga dasar", "Unit dibuat", "Sisa slot"].map((h) => (
                                 <TableHead key={h} className="h-8 whitespace-nowrap text-xs font-medium text-[#1f1f1f]">{h}</TableHead>
                               ))}
                             </TableRow>
@@ -175,10 +175,9 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
                               return (
                                 <TableRow key={option.key}>
                                   <TableCell className="whitespace-nowrap">{option.name}</TableCell>
-                                  {SPEC_FIELDS.map((field) => (
+                                  {specifications.map((field) => (
                                     <TableCell key={field.code} className="whitespace-nowrap">
-                                      {option.specs[field.code] || 0}
-                                      {"unit" in field ? ` ${field.unit}` : ""}
+                                      {field.dataType === "STRING" ? (option.specs[field.code] === "1" ? "Tersedia" : "-") : `${option.specs[field.code] || 0}${field.unit ? ` ${field.unit}` : ""}`}
                                     </TableCell>
                                   ))}
                                   <TableCell>{quota}</TableCell>
@@ -235,6 +234,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
               variants={draft.variants}
               onChange={(change) => setDraft((current) => ({ ...current, variants: change(current.variants) }))}
               createdUnits={(variant) => units.filter((unit) => unit.typeVariantKey === variant.key).length}
+              specifications={specifications}
             >
             <label className="block">
               <span className={FIELD_LABEL}>Type Name</span>

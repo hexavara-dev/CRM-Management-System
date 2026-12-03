@@ -7,7 +7,7 @@ import { PhotoPicker } from "@/components/projects/photo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RupiahInput } from "@/components/ui/rupiah-input";
-import { newVariant, SPEC_FIELDS, specSummary, type VariantDraft } from "@/lib/unit-specs";
+import { LEGACY_SPECIFICATIONS, newVariant, specSummary, type UnitSpecification, type VariantDraft } from "@/lib/unit-specs";
 import { cn } from "@/lib/utils";
 
 /** Batas stok per varian, sama dengan validasi backend. */
@@ -20,23 +20,25 @@ export const TYPE_DIALOG_CLASS =
 export const TYPE_FORM_CLASS = "flex min-h-0 flex-1 flex-col gap-4";
 
 const isComplete = (variant: VariantDraft) =>
-  !!variant.name.trim() && variant.stock !== "" && variant.basePrice !== "" &&
-  SPEC_FIELDS.every(({ code }) => variant.specs[code] !== "");
+  !!variant.name.trim() && variant.stock !== "" && variant.basePrice !== "";
 
 /** Dua panel: info tipe dan daftar varian di kiri, form varian terpilih di kanan. */
 export function VariantEditor({
   variants,
   onChange,
   createdUnits,
+  specifications,
   children,
 }: {
   variants: VariantDraft[];
   onChange: (update: (variants: VariantDraft[]) => VariantDraft[]) => void;
   /** Jumlah unit yang sudah dibuat; varian yang punya unit tidak dapat dihapus. */
   createdUnits: (variant: VariantDraft) => number;
+  specifications?: UnitSpecification[];
   /** Info tipe (nama, gambar) di atas daftar varian. */
   children: ReactNode;
 }) {
+  const fields = specifications ?? LEGACY_SPECIFICATIONS;
   const [selectedKey, setSelectedKey] = useState(variants[0]?.key);
   const active = variants.find((item) => item.key === selectedKey) ?? variants[0];
 
@@ -56,7 +58,7 @@ export function VariantEditor({
   const update = (key: string, patch: Partial<VariantDraft>) =>
     onChange((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
   const add = () => {
-    const variant = newVariant("", active);
+    const variant = newVariant("", active, fields);
     onChange((current) => [...current, variant]);
     setSelectedKey(variant.key);
   };
@@ -112,7 +114,7 @@ export function VariantEditor({
                       <span className="shrink-0 text-xs text-[#667085]">{variant.stock || 0} unit</span>
                     </span>
                     <span className={cn("block text-[11px] leading-4", isComplete(variant) ? "text-[#667085]" : "text-[#B54708]")}>
-                      {isComplete(variant) ? specSummary(variant.specs) : "Belum lengkap"}
+                      {isComplete(variant) ? specSummary(variant.specs, fields) : "Belum lengkap"}
                     </span>
                   </button>
                   <Button
@@ -189,25 +191,33 @@ export function VariantEditor({
               <div>
                 <p className="mb-3 border-t border-[#EDEDED] pt-4 text-sm font-semibold text-[#1f1f1f]">Spesifikasi unit</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
-                  {SPEC_FIELDS.map((field) => (
+                  {fields.map((field) => (
                     <label key={field.code}>
                       <span className={FIELD_LABEL}>
                         {field.name}
-                        {"unit" in field ? ` (${field.unit})` : ""}
+                        {field.unit ? ` (${field.unit})` : ""}
                       </span>
-                      <Input
-                        type="number"
-                        required
-                        min={0}
-                        step={"unit" in field ? 0.01 : 1}
-                        value={variant.specs[field.code]}
-                        placeholder="0"
-                        className={INPUT}
-                        onFocus={(event) => event.currentTarget.select()}
-                        onChange={(event) =>
-                          update(variant.key, { specs: { ...variant.specs, [field.code]: event.target.value } })
-                        }
-                      />
+                      {field.dataType === "STRING" ? (
+                        <label className="flex h-9 items-center gap-2 rounded-md border border-input px-3 text-sm font-normal">
+                          <input
+                            type="checkbox"
+                            checked={variant.specs[field.code] === "1"}
+                            onChange={(event) => update(variant.key, { specs: { ...variant.specs, [field.code]: event.target.checked ? "1" : "" } })}
+                          />
+                          Tersedia
+                        </label>
+                      ) : (
+                        <Input
+                          type="number"
+                          min={0}
+                          step={field.unit ? 0.01 : 1}
+                          value={variant.specs[field.code] ?? ""}
+                          placeholder="0"
+                          className={INPUT}
+                          onFocus={(event) => event.currentTarget.select()}
+                          onChange={(event) => update(variant.key, { specs: { ...variant.specs, [field.code]: event.target.value } })}
+                        />
+                      )}
                     </label>
                   ))}
                 </div>

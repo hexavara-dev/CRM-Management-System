@@ -1396,7 +1396,7 @@ export class ProductUseCase {
       select: { id: true },
     });
     if (existing) throw new Error('A value for this attribute already exists at this level');
-    return withNumber(await this.prisma.productAttribute.create({
+    return this.prisma.productAttribute.create({
       data: {
         tenantId,
         productId,
@@ -1406,7 +1406,7 @@ export class ProductUseCase {
         value: specValue(input.value),
       },
       include: { attribute: true },
-    }));
+    });
   }
 
   /** Only the value can change; a value cannot move to another variant. */
@@ -1423,11 +1423,11 @@ export class ProductUseCase {
     if (input.typeVariantId !== undefined && input.typeVariantId !== current.typeVariantId) {
       throw new Error('Invalid typeVariantId: an attribute value cannot move to another variant');
     }
-    return withNumber(await this.prisma.productAttribute.update({
+    return this.prisma.productAttribute.update({
       where: { id: productAttributeId },
       data: { value: input.value === undefined ? current.value : specValue(input.value) },
       include: { attribute: true },
-    }));
+    });
   }
 
   async removeAttribute(productId: string, productAttributeId: string, tenantId: string) {
