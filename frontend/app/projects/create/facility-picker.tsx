@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-provider";
 import { FacilityIcon } from "@/components/projects/facility-icon";
-import { useProjectFacilities } from "@/hooks/use-projects";
+import { useProjectFacilityList } from "@/hooks/use-project-facilities";
 
 export function FacilityPicker({
   selected,
@@ -16,10 +16,10 @@ export function FacilityPicker({
   onChange: (ids: string[]) => void;
 }) {
   const { user } = useAuth();
-  const query = useProjectFacilities();
+  const query = useProjectFacilityList({ page: 1, limit: 100 });
   if (query.isLoading) return <p className="text-sm text-muted-foreground">Memuat fasilitas...</p>;
   if (query.isError) return <p role="alert" className="text-sm text-destructive">Gagal memuat pilihan fasilitas.</p>;
-  const options = query.data?.filter((item) => item.isActive || selected.includes(item.id) || saved.includes(item.id)) ?? [];
+  const options = query.data?.data.filter((item) => item.isActive || selected.includes(item.id) || saved.includes(item.id)) ?? [];
   if (!options.length) {
     return (
       <p className="text-sm text-muted-foreground">

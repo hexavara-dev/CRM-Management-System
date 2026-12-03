@@ -1,0 +1,14 @@
+import 'dotenv/config';
+import { prisma } from '../../src/infrastructure/database/prisma.js';
+const owner = await prisma.user.findFirst({ where: { email: 'owner@example.com' }, select: { tenantId: true } });
+const tenantId = owner!.tenantId;
+const stages = await prisma.stage.findMany({ where: { tenantId, entityType: 'lead' }, orderBy: { position: 'asc' }, select: { id: true, name: true, position: true, isActive: true, evidences: { select: { name: true, isRequired: true } } } });
+for (const s of stages) console.log(s.position, s.name, 'active=' + s.isActive, s.evidences.map(e => e.name + (e.isRequired ? '*' : '')).join(','));
+const pos = (id?: string | null) => stages.find(s => s.id === id)?.position;
+const leads = await prisma.lead.findMany({ where: { tenantId, isDeleted: false, archivedAt: null }, select: { id: true, stageId: true, evidenceGrandfatheredStageIds: true, customer: { select: { firstName: true, lastName: true } }, _count: { select: { attachments: true } } } });
+const rows = leads.map(l => { const ids = (l.evidenceGrandfatheredStageIds as string[] | null) ?? []; const ceil = Math.max(-1, ...ids.map(pos).filter((p): p is number => p !== undefined)); return { name: `${l.customer?.firstName} ${l.customer?.lastName ?? ''}`.trim(), cur: pos(l.stageId), ceil, ids: ids.map(pos) }; });
+console.log('total', rows.length, 'perStage', JSON.stringify(stages.map(s => rows.filter(r => r.cur === s.position).length)));
+console.log('candidates (ceil > cur):'); for (const r of rows.filter(r => r.ceil > r.cur!).slice(0, 15)) console.log(JSON.stringify(r));
+console.log('sample at stage0 ceil0:'); for (const r of rows.filter(r => r.cur === 0 && r.ceil <= 0).slice(0, 5)) console.log(JSON.stringify(r));
+const dup = rows.filter((r, i) => rows.findIndex(x => x.name === r.name) !== i).map(r => r.name); console.log('dupNames', dup.length);
+await prisma.$disconnect();

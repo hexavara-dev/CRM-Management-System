@@ -136,14 +136,9 @@ describe('Availability code routes and company ownership', () => {
       ...project,
       description: '<p>Hunian dekat taman kota.</p>',
       media: [{ fileUrl: '/uploads/cover.jpg' }, { fileUrl: '/uploads/site-plan.jpg' }],
-      attributes: [
+      facilityAssignments: [
         {
-          value: 1,
-          attribute: { id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' },
-        },
-        {
-          value: 0,
-          attribute: { id: 'facility-gym', name: 'Gym', iconKey: 'gym' },
+          facility: { id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' },
         },
       ],
     } as never);

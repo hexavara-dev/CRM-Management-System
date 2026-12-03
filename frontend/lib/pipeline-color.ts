@@ -12,9 +12,11 @@ const relativeLuminance = (color: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-/** Hitam atau putih, mana yang kontrasnya (WCAG) lebih tinggi terhadap warna latar. */
+/**
+ * Preview pipeline menggunakan teks putih pada warna stage yang terasa gelap/menengah
+ * (mis. biru dan merah), lalu hitam pada warna terang seperti hijau atau abu-abu.
+ */
 export function pipelineTextColor(color: string) {
   const luminance = relativeLuminance(color);
-  // Kontras terhadap putih = 1.05 / (L + 0.05); terhadap hitam = (L + 0.05) / 0.05.
-  return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "#111827" : "#F9FAFB";
+  return luminance < 0.45 ? "#F9FAFB" : "#111827";
 }

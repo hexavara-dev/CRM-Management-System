@@ -9,7 +9,6 @@ export type AttributeDefinition = {
   name: string;
   code: string;
   dataType: "NUMBER" | "STRING";
-  source: "UNIT_TYPE" | "PROJECT";
   iconKey: string | null;
   unit: string | null;
   isActive: boolean;

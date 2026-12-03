@@ -10,7 +10,7 @@ import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityState } from "@/components/availability/availability-state";
-import { clusterPath } from "@/components/availability/routes";
+import { availabilityPath, clusterPath } from "@/components/availability/routes";
 import { KprSimulationDialog } from "@/components/availability/unit/kpr-simulation-dialog";
 import { UnitNotesCard } from "@/components/availability/unit/notes-card";
 import { PricingCard } from "@/components/availability/unit/pricing-card";
@@ -41,7 +41,15 @@ export default function UnitDetailPage() {
     <SidebarProvider className="overflow-hidden bg-[#f8fafc]">
       <AppSidebar />
       <SidebarInset className="min-w-0 bg-white">
-        <PageHeader title="Unit" breadcrumbs={["Availability & Reservation", "Availability", "Cluster", "Unit"]} />
+        <PageHeader
+          title="Unit"
+          breadcrumbs={[
+            { label: "Availability & Reservation", href: "/availability" },
+            { label: "Availability", href: availabilityPath(params.availabilityId) },
+            { label: "Cluster", href: clusterPath(params.availabilityId, params.clusterId) },
+            "Unit",
+          ]}
+        />
         <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
           {unit.isLoading ? (
             <AvailabilityState loading message="Memuat detail unit..." />

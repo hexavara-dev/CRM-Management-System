@@ -32,7 +32,13 @@ export interface ProjectAvailabilityResponse {
 }
 
 export interface ClusterAvailabilityResponse {
-  project: { id: string; code: string; name: string; location: string };
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    location: string;
+    companyName: string;
+  };
   cluster: { id: string; code: string; name: string; level: string };
   summary: Omit<AvailabilitySummary, "blocked">;
   blocks: string[];

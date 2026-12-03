@@ -1,11 +1,15 @@
-import type { AttributeDataType, AttributeSource, Prisma, PrismaClient } from '@prisma/client';
+import type { AttributeDataType, Prisma, PrismaClient } from '@prisma/client';
+
+// The expand migration retains old facility rows temporarily for rollback. Facility
+// codes have always used this reserved prefix, so they cannot be read as specs.
+const LEGACY_FACILITY_CODE_PREFIX = 'facility_';
+const specificationCodeWhere = { not: { startsWith: LEGACY_FACILITY_CODE_PREFIX } };
 
 export type AttributeDefinitionInput = {
   name?: string;
   /** Backward-compatible API input; server generates the stored code from name. */
   code?: string;
   dataType?: AttributeDataType;
-  source?: AttributeSource;
   iconKey?: string | null;
   unit?: string | null;
   isActive?: boolean;
@@ -32,7 +36,6 @@ export class AttributeUseCase {
     const existing = await this.prisma.attribute.findFirst({
       where: {
         tenantId,
-        source: 'UNIT_TYPE',
         OR: [
           { name, ...exclude },
           { code, ...exclude },
@@ -47,7 +50,7 @@ export class AttributeUseCase {
 
   async list(tenantId: string) {
     const rows = await this.prisma.attribute.findMany({
-      where: { tenantId },
+      where: { tenantId, code: specificationCodeWhere },
       include: { _count: { select: { values: true } } },
       orderBy: { name: 'asc' },
     });
@@ -61,26 +64,16 @@ export class AttributeUseCase {
 
   private async find(id: string, tenantId: string) {
     const row = await this.prisma.attribute.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, code: specificationCodeWhere },
     });
     if (!row) throw new Error('Attribute not found');
-    this.assertNotFacility(row.source);
     return row;
-  }
-
-  /** Fasilitas proyek hanya dikelola lewat ProjectFacilityUseCase. */
-  private assertNotFacility(source: AttributeSource | undefined) {
-    if (source === 'PROJECT')
-      throw new Error(
-        'Invalid source: project facilities must be managed through /api/project-facilities'
-      );
   }
 
   async create(tenantId: string, input: AttributeDefinitionInput) {
     if (!input.name || !input.dataType) {
       throw new Error('name and dataType are required');
     }
-    this.assertNotFacility(input.source);
     const name = input.name.trim();
     const code = await this.assertNameAvailable(tenantId, name);
     return this.prisma.attribute.create({
@@ -89,7 +82,6 @@ export class AttributeUseCase {
         name,
         code,
         dataType: input.dataType,
-        source: 'UNIT_TYPE',
         iconKey: input.iconKey ?? null,
         unit: input.unit ?? null,
       },
@@ -98,7 +90,6 @@ export class AttributeUseCase {
 
   async update(id: string, tenantId: string, input: AttributeDefinitionInput) {
     const current = await this.find(id, tenantId);
-    this.assertNotFacility(input.source);
     const data: Prisma.AttributeUpdateInput = {};
     if (input.name !== undefined) {
       const name = input.name.trim();

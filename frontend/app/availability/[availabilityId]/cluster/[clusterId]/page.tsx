@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   CalendarDays,
   ChevronRight,
   House,
@@ -76,7 +77,14 @@ export default function ClusterDetailPage() {
       <AppSidebar />
 
       <SidebarInset className="min-w-0 bg-white">
-        <PageHeader title="Cluster" breadcrumbs={["Availability & Reservation", "Availability", "Cluster"]} />
+        <PageHeader
+          title="Cluster"
+          breadcrumbs={[
+            { label: "Availability & Reservation", href: "/availability" },
+            { label: "Availability", href: availabilityPath(params.availabilityId) },
+            "Cluster",
+          ]}
+        />
 
         <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
           {availability.isLoading ? (
@@ -146,10 +154,19 @@ export default function ClusterDetailPage() {
                           {availability.data.project.name}
                         </span>
                       </div>
-                      {availability.data.project.location && (
-                        <p className="flex items-start gap-1.5 text-xs leading-5 text-[#475467]">
+                      {(availability.data.project.location || availability.data.project.companyName) && (
+                        <p className="flex flex-wrap items-start gap-x-2 gap-y-1 text-xs leading-5 text-[#475467]">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                          <span className="line-clamp-2" title={availability.data.project.location}>{availability.data.project.location}</span>
+                          <span>{availability.data.project.location || "Lokasi belum diatur"}</span>
+                          {availability.data.project.companyName && (
+                            <>
+                              <span aria-hidden className="h-4 border-l border-[#98A2B3]" />
+                              <span className="inline-flex items-center gap-1.5">
+                                <BriefcaseBusiness className="size-3.5 shrink-0 text-[#557391]" />
+                                <span>{availability.data.project.companyName}</span>
+                              </span>
+                            </>
+                          )}
                         </p>
                       )}
                     </div>

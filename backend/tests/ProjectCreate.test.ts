@@ -213,9 +213,9 @@ describe('ProductUseCase.create (whole project)', () => {
     });
 
     const [rootCall, clusterCall, blockCall] = tx.productCategory.create.mock.calls.map((c) => c[0].data);
-    expect(rootCall).toMatchObject({ tenantId: 't-1', name: 'Citraland', code: 'CL', type: 'PROJECT' });
-    expect(clusterCall).toMatchObject({ parentId: 'root', type: 'CLUSTER', code: 'CL-001' });
-    expect(blockCall).toMatchObject({ parentId: 'n-cluster', type: 'BLOCK', code: 'CL-002' });
+    expect(rootCall).toMatchObject({ tenantId: 't-1', name: 'Citraland', code: 'citraland', type: 'PROJECT' });
+    expect(clusterCall).toMatchObject({ parentId: 'root', type: 'CLUSTER', code: 'citraland-001' });
+    expect(blockCall).toMatchObject({ parentId: 'n-cluster', type: 'BLOCK', code: 'citraland-002' });
     expect(tx.product.create.mock.calls[0][0].data).toMatchObject({ categoryId: 'root', name: 'Citraland', city: 'Malang', province: null });
     expect(tx.attribute.create.mock.calls[0][0].data).toMatchObject({ tenantId: 't-1', code: 'bedroom' });
     expect(tx.productAttribute.create.mock.calls[0][0].data).toMatchObject({

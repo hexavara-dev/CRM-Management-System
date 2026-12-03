@@ -1,0 +1,11 @@
+import 'dotenv/config';
+import { prisma } from '../../src/infrastructure/database/prisma.js';
+const owner = await prisma.user.findFirst({ where: { email: 'owner@example.com' }, select: { tenantId: true } });
+const tenantId = owner!.tenantId;
+const stages = await prisma.stage.findMany({ where: { tenantId, entityType: 'lead' }, orderBy: { position: 'asc' } });
+for (const s of stages) console.log(s.position, s.name, 'won=' + s.isWonStage, 'term=' + (s as any).isTerminalStage, 'default=' + (s as any).isDefaultStage);
+const leads = await prisma.lead.findMany({ where: { tenantId, isDeleted: false, archivedAt: null }, select: { stageId: true, customer: { select: { firstName: true, lastName: true } } } });
+const name = (l: any) => `${l.customer?.firstName} ${l.customer?.lastName ?? ''}`.trim();
+const counts = new Map<string, number>(); for (const l of leads) counts.set(name(l), (counts.get(name(l)) ?? 0) + 1);
+for (const s of stages.slice(0, 4)) console.log(s.position, 'unique:', leads.filter(l => l.stageId === s.id && counts.get(name(l)) === 1).map(name).slice(0, 3).join(' | '));
+await prisma.$disconnect();

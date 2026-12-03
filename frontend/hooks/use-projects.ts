@@ -51,6 +51,10 @@ export interface ProjectDetail extends ProjectLocation {
   code: string;
   description: string | null;
   isActive: boolean;
+  /** Berkas presentasi; null bila belum diunggah. */
+  presentationUrl: string | null;
+  presentationName: string | null;
+  presentationType: string | null;
   category: { id: string; name: string; type: string; siteplanImg: string | null };
   variants: {
     id: string;
@@ -88,6 +92,7 @@ export interface ProjectDetail extends ProjectLocation {
     value: number;
     attribute: ProjectAttribute;
   }[];
+  facilities: ProjectFacility[];
 }
 
 export interface ProjectEditData extends ProjectDetail {
@@ -115,29 +120,21 @@ export interface ProjectAttribute {
   id: string;
   name: string;
   code: string;
-  source: "PROJECT" | "UNIT_TYPE";
   iconKey: string | null;
   isActive: boolean;
 }
 
-/** Semua fasilitas company, termasuk yang nonaktif. */
-export function useProjectFacilities() {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["project-facilities", user?.tenantId],
-    queryFn: async () => {
-      const response = await api.get<{ data: ProjectAttribute[] }>(
-        "/api/attributes",
-      );
-      return response.data.data.filter((item) => item.source === "PROJECT");
-    },
-    enabled: !!user,
-  });
+export interface ProjectFacility {
+  id: string;
+  name: string;
+  code: string;
+  iconKey: string | null;
+  description: string | null;
+  isActive: boolean;
 }
 
 export interface CreateProjectPayload {
   name: string;
-  code: string;
   description?: string;
   province?: string;
   city?: string;
@@ -188,6 +185,8 @@ export interface CreateProjectPayload {
 
 export type UpdateProjectPayload = Partial<CreateProjectPayload> & {
   removeMediaIds?: string[];
+  /** Kosongkan presentasi tersimpan (diabaikan bila berkas baru dikirim). */
+  removePresentation?: boolean;
   primaryMediaId?: string;
 };
 
@@ -285,14 +284,16 @@ export function useCreateProject() {
       typeImages,
       typeVariantImages,
       siteplan,
+      presentation,
     }: {
       payload: CreateProjectPayload;
       covers: File[];
       typeImages: TypeImageUpload[];
       typeVariantImages: TypeVariantImageUpload[];
       siteplan?: File;
+      presentation?: File;
     }) => {
-      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan)
+      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan && !presentation)
         return (await api.post<ProjectDetail>("/api/products", payload)).data;
       const form = new FormData();
       form.append("payload", JSON.stringify(payload));
@@ -310,6 +311,7 @@ export function useCreateProject() {
       );
       for (const image of typeVariantImages) form.append("typeVariantImages", image.file);
       if (siteplan) form.append("siteplan", siteplan);
+      if (presentation) form.append("presentation", presentation);
       return (await api.post<ProjectDetail>("/api/products", form)).data;
     },
     onSuccess: () => {
@@ -331,6 +333,7 @@ export function useUpdateProject() {
       typeImages,
       typeVariantImages,
       siteplan,
+      presentation,
     }: {
       id: string;
       payload: UpdateProjectPayload;
@@ -338,8 +341,9 @@ export function useUpdateProject() {
       typeImages: TypeImageUpload[];
       typeVariantImages: TypeVariantImageUpload[];
       siteplan?: File;
+      presentation?: File;
     }) => {
-      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan)
+      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan && !presentation)
         return (await api.put<ProjectDetail>(`/api/products/${id}`, payload))
           .data;
       const form = new FormData();
@@ -356,6 +360,7 @@ export function useUpdateProject() {
       );
       for (const image of typeVariantImages) form.append("typeVariantImages", image.file);
       if (siteplan) form.append("siteplan", siteplan);
+      if (presentation) form.append("presentation", presentation);
       return (await api.put<ProjectDetail>(`/api/products/${id}`, form)).data;
     },
     onSuccess: () => {

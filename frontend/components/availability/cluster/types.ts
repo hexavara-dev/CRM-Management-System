@@ -15,7 +15,10 @@ export type ClusterUnit = {
   variant: string;
   price: number;
   basePrice: number;
+  cluster: string;
   block: Block;
+  buildingArea: string;
+  landArea: string;
   location: string;
   locationLevel: string;
   locationPathIds: string[];
