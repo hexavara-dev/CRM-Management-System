@@ -48,6 +48,7 @@ model Company {
   products                Product[]
   productVariants         ProductVariant[]
   productTypeVariants     ProductTypeVariant[]
+  productTypeVariantPriceAdditions ProductTypeVariantPriceAddition[]
   productAttributes       ProductAttribute[]
   projectFacilities       ProjectFacility[]
   productFacilityAssignments ProductFacilityAssignment[]
@@ -823,6 +824,11 @@ enum ProductMediaType {
   DOCUMENT
 }
 
+enum ProductPriceAdditionType {
+  NOMINAL
+  PERCENTAGE
+}
+
 model ProductCategory {
   id          String                   @id @default(uuid()) @db.VarChar(36)
   tenantId    String                   @map("company_id") @db.VarChar(36)
@@ -921,6 +927,7 @@ model ProductTypeVariant {
   tenant           Company                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   productVariant   ProductVariant           @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
   units            ProductUnit[]
+  priceAdditions   ProductTypeVariantPriceAddition[]
   priceLogs        ProductVariantPriceLog[]
   attributes       ProductAttribute[]
   media            ProductMedia[]
@@ -931,6 +938,26 @@ model ProductTypeVariant {
   @@index([tenantId])
   @@index([productVariantId])
   @@map("product_type_variants")
+}
+
+/// Optional cost components used as a price reference for one unit-type variant.
+model ProductTypeVariantPriceAddition {
+  id                   String                   @id @default(uuid()) @db.VarChar(36)
+  tenantId             String                   @map("company_id") @db.VarChar(36)
+  productTypeVariantId String                   @map("product_type_variant_id") @db.VarChar(36)
+  name                 String                   @db.VarChar(150)
+  type                 ProductPriceAdditionType
+  value                Decimal                  @db.Decimal(16, 2)
+  description          String?                  @db.VarChar(255)
+  sortOrder            Int                      @default(0) @map("sort_order")
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt            DateTime                 @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant               Company                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productTypeVariant   ProductTypeVariant       @relation(fields: [productTypeVariantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, productTypeVariantId])
+  @@index([productTypeVariantId, sortOrder])
+  @@map("product_type_variant_price_additions")
 }
 
 model ProductAttribute {

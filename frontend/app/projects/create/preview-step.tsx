@@ -13,6 +13,7 @@ import {
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LocationNode, UnitItem } from "./hierarchy-step";
+import { descendantsOf, flattenLocationTree } from "./location-tree";
 import type { UnitType } from "./unit-type-step";
 import { Stat } from "@/components/projects/stat";
 import { SectionCard } from "@/components/projects/section-card";
@@ -97,15 +98,18 @@ export function PreviewStep({
   }, [info.description, expanded]);
   const [hoveredType, setHoveredType] = useState<string | null>(null);
 
-  const childrenOf = (id: string) => nodes.filter((n) => n.parentId === id);
+  const flatNodes = flattenLocationTree(nodes);
+  const parentOf = new Map(flatNodes.map((node) => [node.id, node.parentId]));
   const depthOf = (n: LocationNode) => {
     let d = 1;
     let cur = n;
-    while (cur.parentId !== "root") {
-      const parent = nodes.find((x) => x.id === cur.parentId);
+    let parentId = parentOf.get(cur.id) ?? "root";
+    while (parentId !== "root") {
+      const parent = flatNodes.find((x) => x.id === parentId);
       if (!parent) break;
-      cur = parent;
+      cur = { ...parent, children: [] };
       d++;
+      parentId = parent.parentId;
     }
     return d;
   };
@@ -122,20 +126,16 @@ export function PreviewStep({
     }, []);
 
   // Urutan pohon (depth-first) agar baris tabel mengikuti struktur.
-  const ordered: LocationNode[] = [];
-  const walk = (pid: string) =>
-    childrenOf(pid).forEach((n) => {
-      ordered.push(n);
-      walk(n.id);
-    });
-  walk("root");
-  const leaves = ordered.filter((n) => childrenOf(n.id).length === 0);
+  const ordered = descendantsOf(nodes, "root");
+  const leaves = ordered.filter((n) => n.children.length === 0);
   const topAncestor = (n: LocationNode) => {
     let cur = n;
-    while (cur.parentId !== "root") {
-      const parent = nodes.find((x) => x.id === cur.parentId);
+    let parentId = parentOf.get(cur.id) ?? "root";
+    while (parentId !== "root") {
+      const parent = flatNodes.find((x) => x.id === parentId);
       if (!parent) break;
-      cur = parent;
+      cur = { ...parent, children: [] };
+      parentId = parent.parentId;
     }
     return cur;
   };

@@ -1,21 +1,11 @@
 "use client";
 
-import {
-  ArrowLeft,
-  BriefcaseBusiness,
-  CalendarDays,
-  ChevronRight,
-  House,
-  Layers3,
-  MapPin,
-  Tag,
-} from "lucide-react";
-import Link from "next/link";
+import { BriefcaseBusiness, CalendarDays, House, Layers3, MapPin, Tag } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
+import { AppSidebar } from "@/components/Sidebar";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityIntegrityWarning } from "@/components/availability/availability-integrity-warning";
 import { AvailabilityState } from "@/components/availability/availability-state";
@@ -27,9 +17,8 @@ import type {
 } from "@/components/availability/cluster/types";
 import { ClusterUnitList } from "@/components/availability/cluster/unit-list";
 import { ClusterAvailabilityOverview } from "@/components/availability/detail/cluster-overview";
-import { availabilityPath, clusterPath } from "@/components/availability/routes";
+import { clusterPath } from "@/components/availability/routes";
 import { SimplePagination } from "@/components/availability/simple-pagination";
-import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useClusterAvailability } from "@/hooks/use-availability";
 import { errorMessage } from "@/hooks/use-projects";
@@ -94,51 +83,7 @@ export default function ClusterDetailPage() {
             />
           ) : availability.data ? (
             <>
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                  <span className="text-[#3664ff]">
-                    Availability & Reservation
-                  </span>
-                  <ChevronRight className="size-4 text-[#98a2b3]" />
-                  <Link
-                    href={availabilityPath(availability.data.project.code)}
-                    className="text-[#3664ff] hover:underline"
-                  >
-                    Availability Overview
-                  </Link>
-                  <ChevronRight className="size-4 text-[#98a2b3]" />
-                  {availability.data.parent && (
-                    <>
-                      <Link
-                        href={clusterPath(
-                          availability.data.project.code,
-                          availability.data.parent.code,
-                        )}
-                        className="text-[#3664ff] hover:underline"
-                      >
-                        {availability.data.parent.name}
-                      </Link>
-                      <ChevronRight className="size-4 text-[#98a2b3]" />
-                    </>
-                  )}
-                  <span className="text-[#344054]">
-                    {availability.data.cluster.name}
-                  </span>
-                </div>
-
-                <Button
-                  asChild
-                  variant="outline"
-                  className="h-10 rounded-xl px-4 text-sm font-medium shadow-none"
-                >
-                  <Link href={availabilityPath(availability.data.project.code)}>
-                    <ArrowLeft className="mr-1 size-4" />
-                    Kembali ke Project
-                  </Link>
-                </Button>
-              </div>
-
-              <section className="mt-4 grid gap-4 rounded-2xl border border-[#edf0f3] bg-white p-4 shadow-sm lg:grid-cols-[1fr_2.4fr]">
+              <section className="grid gap-4 rounded-2xl border border-[#edf0f3] bg-white p-4 shadow-sm lg:grid-cols-[1fr_2.4fr]">
                 <div className="flex items-center lg:border-r lg:border-[#edf0f3] lg:pr-4">
                   <div>
                     <h1 className="text-2xl font-bold tracking-tight text-[#101828]">

@@ -18,6 +18,14 @@ export type UnitSpecification = {
 };
 export type SpecCode = string;
 export type SpecValues = Record<string, string>;
+export type PriceAdditionDraft = {
+  id?: string;
+  key: string;
+  name: string;
+  type: "NOMINAL" | "PERCENTAGE";
+  value: string;
+  description: string;
+};
 export const LEGACY_SPECIFICATIONS: UnitSpecification[] = SPEC_FIELDS.map((field) => ({
   code: field.code,
   name: field.name,
@@ -33,6 +41,7 @@ export type VariantDraft = {
   code: string;
   stock: string;
   basePrice: string;
+  priceAdditions: PriceAdditionDraft[];
   specs: SpecValues;
   photos: Photo[];
 };
@@ -52,6 +61,11 @@ export function newVariant(
     code: "",
     stock: "",
     basePrice: "",
+    priceAdditions: copyFrom?.priceAdditions.map((addition) => ({
+      ...addition,
+      id: undefined,
+      key: crypto.randomUUID(),
+    })) ?? [],
     specs: copyFrom
       ? Object.fromEntries(specifications.map(({ code }) => [code, copyFrom.specs[code] ?? ""]))
       : specsFrom(specifications, () => ""),
