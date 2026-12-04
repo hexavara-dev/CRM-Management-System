@@ -6,6 +6,7 @@ import { expireOverdueReservations } from '../reservation/reservationStatus.js';
 import { checkDealDocuments, type DealDocumentInput } from './dealDocuments.js';
 import { assertDealPrice, assertUnitSellable } from './dealUnit.js';
 import { LeadFormSubmissionUseCase, type LeadFormSubmission } from '../crm/LeadFormSubmissionUseCase.js';
+import { DEAL_LEAD_INCLUDE, preDealStateOf, presentDeal } from './dealLead.js';
 
 export type CreateDealInput = {
   leadId: string;
@@ -20,7 +21,16 @@ export type CreateDealInput = {
 };
 
 export type DealCreator = { tenantId: string; userId: string; role: string };
-type DealLead = { id: string; customerId: string; assignedUserId: string | null; sourceId: string | null; type: string | null };
+type DealLead = {
+  id: string;
+  customerId: string;
+  assignedUserId: string | null;
+  sourceId: string | null;
+  stageId: string | null;
+  statusId: string | null;
+  type: string | null;
+  evidenceGrandfatheredStageIds: Prisma.JsonValue | null;
+};
 type CreateInTransaction = { transaction?: Prisma.TransactionClient; lead?: DealLead; skipReservationExpiry?: boolean };
 
 /** Lead yang boleh dibuatkan Deal oleh user: belum converted, tidak diarsipkan, dan dapat diakses. */
@@ -30,6 +40,7 @@ function openLead({ tenantId, userId, role }: DealCreator): Prisma.LeadWhereInpu
     isDeleted: false,
     archivedAt: null,
     converted: false,
+    isDeal: false,
     ...(role === 'owner' ? {} : { assignedUserId: userId }),
   };
 }
@@ -44,7 +55,6 @@ export class CreateDealUseCase {
   async leadOptions(creator: DealCreator, filters: { search?: string; page: number; limit: number }) {
     const where: Prisma.LeadWhereInput = {
       ...openLead(creator),
-      deals: { none: {} },
       ...(filters.search
         ? {
             customer: {
@@ -115,7 +125,16 @@ export class CreateDealUseCase {
     const [lead, bank, stage, status] = await Promise.all([
       options.lead ?? this.prisma.lead.findFirst({
         where: { id: input.leadId, tenantId, isDeleted: false, ...(role === 'owner' ? {} : { assignedUserId: userId }) },
-        select: { id: true, customerId: true, assignedUserId: true, sourceId: true, type: true },
+        select: {
+          id: true,
+          customerId: true,
+          assignedUserId: true,
+          sourceId: true,
+          stageId: true,
+          statusId: true,
+          type: true,
+          evidenceGrandfatheredStageIds: true,
+        },
       }),
       this.bankOf(tenantId, input),
       this.prisma.stage.findFirst({
@@ -133,19 +152,39 @@ export class CreateDealUseCase {
     const documents = checkDealDocuments(stage.evidences, input.paymentMethod, input.documents, files);
     if (!options.skipReservationExpiry) await expireOverdueReservations(this.prisma, tenantId);
 
-    const dealId = randomUUID();
-    const refCode = `DEAL-${dealId.slice(0, 8).toUpperCase()}`;
+    const dealId = lead.id;
+    const refCode = `DEAL-${randomUUID().slice(0, 8).toUpperCase()}`;
     const stored = documents.map((item) => ({ ...item, path: `${tenantId}/deal/${dealId}/${randomUUID()}.${item.ext}` }));
     try {
       for (const item of stored) await this.storage.upload(item.path, item.file.buffer);
 
       const persist = async (tx: Prisma.TransactionClient) => {
-        // Filter kolom saja agar klaim menjadi satu UPDATE; Deal lama diperiksa terpisah.
+        const convertedAt = new Date();
         const claimedLead = await tx.lead.updateMany({
           where: { ...openLead(creator), id: lead.id },
-          data: { converted: true, convertedDate: new Date() },
+          data: {
+            converted: true,
+            convertedDate: convertedAt,
+            isDeal: true,
+            preDealState: preDealStateOf(lead),
+            stageId: stage.id,
+            statusId: status.id,
+            refCode,
+            dealType: lead.type,
+            expectedAmount: input.amount,
+            amount: input.amount,
+            currency: 'IDR',
+            expectedClosingDate: toDateValue(input.expectedClosingDate),
+            unitId: input.unitId,
+            unitClaimed: true,
+            paymentMethod: input.paymentMethod,
+            financingBankId: bank?.id ?? null,
+            bankName: bank?.name ?? null,
+            dealNotes: input.notes?.trim() || null,
+            dealCreatedAt: convertedAt,
+          },
         });
-        if (claimedLead.count !== 1 || (await tx.deal.count({ where: { tenantId, leadId: lead.id } })) > 0) throw new Error('Lead already converted or archived (conflict)');
+        if (claimedLead.count !== 1) throw new Error('Lead already converted or archived (conflict)');
 
         await assertUnitSellable(tx, tenantId, input.unitId);
         await assertDealPrice(tx, tenantId, input.unitId, input.amount);
@@ -155,29 +194,6 @@ export class CreateDealUseCase {
         });
         if (claimedUnit.count !== 1) throw new Error('Unit is not available');
 
-        const deal = await tx.deal.create({
-          data: {
-            id: dealId,
-            tenantId,
-            leadId: lead.id,
-            assignedUserId: lead.assignedUserId,
-            sourceId: lead.sourceId,
-            stageId: stage.id,
-            statusId: status.id,
-            unitId: input.unitId,
-            unitClaimed: true,
-            refCode,
-            dealType: lead.type,
-            expectedAmount: input.amount,
-            amount: input.amount,
-            currency: 'IDR',
-            expectedClosingDate: toDateValue(input.expectedClosingDate),
-            paymentMethod: input.paymentMethod,
-            financingBankId: bank?.id ?? null,
-            bankName: bank?.name ?? null,
-            notes: input.notes?.trim() || null,
-          },
-        });
         if (stored.length) {
           await tx.attachment.createMany({
             data: stored.map(({ name, file, path }) => ({
@@ -222,7 +238,8 @@ export class CreateDealUseCase {
             changes: { leadId: lead.id, unitId: input.unitId, stageId: stage.id, amount: input.amount },
           },
         });
-        return deal;
+        const deal = await tx.lead.findUniqueOrThrow({ where: { id: dealId }, include: DEAL_LEAD_INCLUDE });
+        return presentDeal(deal);
       };
       // Klaim bersyarat sudah menjaga konflik; snapshot REPEATABLE READ justru menggagalkan yang kalah dengan error database.
       return options.transaction ? await persist(options.transaction) : await this.prisma.$transaction(persist, { isolationLevel: 'ReadCommitted' });
@@ -239,7 +256,16 @@ export class CreateDealUseCase {
       const lead = await new LeadFormSubmissionUseCase(this.prisma).submitInTransaction(creator, leadInput, tx);
       const persistedLead = await tx.lead.findFirst({
         where: { id: lead.id, tenantId: creator.tenantId },
-        select: { id: true, customerId: true, assignedUserId: true, sourceId: true, type: true },
+        select: {
+          id: true,
+          customerId: true,
+          assignedUserId: true,
+          sourceId: true,
+          stageId: true,
+          statusId: true,
+          type: true,
+          evidenceGrandfatheredStageIds: true,
+        },
       });
       if (!persistedLead) throw new Error('Lead could not be created');
       return this.create(creator, { ...dealInput, leadId: persistedLead.id }, files, {

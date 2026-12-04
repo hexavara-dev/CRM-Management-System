@@ -23,6 +23,19 @@ const unitInclude = (tenantId: string) =>
         name: true,
         basePrice: true,
         currentPrice: true,
+        priceAdditions: {
+          // Relasi juga dibatasi tenant agar detail unit tidak pernah memuat biaya tenant lain.
+          where: { tenantId },
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            value: true,
+            description: true,
+            sortOrder: true,
+          },
+        },
         attributes: {
           // Spesifikasi yang dinonaktifkan di Konfigurasi Spesifikasi Unit tidak ditampilkan.
           where: { tenantId, attribute: { tenantId, isActive: true } },
@@ -655,6 +668,10 @@ export class AvailabilityUseCase {
       landArea: attributeLabel('surface_area') ?? '—',
       price,
       basePrice: Number(unit.typeVariant?.basePrice ?? 0),
+      priceAdditions: (unit.typeVariant?.priceAdditions ?? []).map((addition) => ({
+        ...addition,
+        value: Number(addition.value),
+      })),
       promo: 0,
       finalPrice: price,
       images,

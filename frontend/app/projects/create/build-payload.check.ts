@@ -1,12 +1,14 @@
 // Cek cepat penyusun payload simpan proyek. Jalankan: npx tsx app/projects/create/build-payload.check.ts
 import assert from "node:assert/strict";
 import { buildProjectPayload } from "./build-payload";
+import { nestLocationNodes } from "./location-tree";
 
 const info = { name: " Citraland ", status: "Inactive", description: "", province: "Jawa Timur", city: "Malang", subdistrict: " Bululawang ", village: "", address: "", postalCode: "", mapsUrl: "", siteplanImg: "" };
-const type36 = { name: "Type 36", photos: [{ key: "a", id: "m-1", url: "x" }, { key: "b", url: "y", file: {} as File }], variants: [{ key: "standard", name: "Standard", code: "", stock: "3", basePrice: "350000000", specs: { building_area: "36.456", surface_area: "", floors: "1", bedroom: "2", bathroom: "1", carport: "" }, photos: [{ key: "c", url: "z", file: {} as File }, { key: "d", id: "m-2", url: "x" }] }] };
+const type36 = { name: "Type 36", photos: [{ key: "a", id: "m-1", url: "x" }, { key: "b", url: "y", file: {} as File }], variants: [{ key: "standard", name: "Standard", code: "", stock: "3", basePrice: "350000000", priceAdditions: [], specs: { building_area: "36.456", surface_area: "", floors: "1", bedroom: "2", bathroom: "1", carport: "" }, photos: [{ key: "c", url: "z", file: {} as File }, { key: "d", id: "m-2", url: "x" }] }] };
 const nodes = [
-  { id: "n1", parentId: "root", name: "Cluster A", level: "Cluster" },
-  { id: "n2", parentId: "n1", name: "Block A", level: "Block" },
+  { id: "n1", name: "Cluster A", level: "Cluster", children: [
+    { id: "n2", name: "Block A", level: "Block", children: [] },
+  ] },
 ];
 const units = [{ id: "u1", locationId: "n2", code: "A-01", type: "Type 36", typeVariantKey: "standard", typeVariantName: "Standard", status: "Reserved" }];
 
@@ -46,6 +48,21 @@ assert.deepEqual(payload.locations, [
   { key: "n2", parentKey: "n1", name: "Block A", type: "BLOCK" },
 ]);
 assert.deepEqual(payload.units, [{ code: "A-01", variantIndex: 0, typeVariantIndex: 0, locationKey: "n2" }]); // Reserved tidak dikirim
+const emptyStructure = buildProjectPayload({ info, unitTypes: [type36], nodes: [], units: [] });
+assert.deepEqual(emptyStructure.locations, []);
+assert.deepEqual(emptyStructure.units, []);
+const rootUnit = buildProjectPayload({
+  info,
+  unitTypes: [type36],
+  nodes: [],
+  units: [{ ...units[0], locationId: "root", status: "Available" }],
+});
+assert.deepEqual(rootUnit.units, [{ code: "A-01", variantIndex: 0, typeVariantIndex: 0, status: "AVAILABLE" }]);
+const nestedExisting = nestLocationNodes([
+  { id: "n1", parentId: "project-1", name: "Cluster A", level: "Cluster" },
+  { id: "n2", parentId: "n1", name: "Block A", level: "Block" },
+], "project-1");
+assert.equal(nestedExisting[0]?.children[0]?.name, "Block A");
 // Tanda "sudah terjual" manual dikirim, termasuk pembatalannya.
 assert.deepEqual(
   buildProjectPayload({ info, unitTypes: [type36], nodes, units: [{ ...units[0], status: "Sold" }, { ...units[0], id: "u2", code: "A-02", status: "Available" }, { ...units[0], id: "u3", code: "A-03", status: "Blocked" }] }).units.map((u) => u.status),

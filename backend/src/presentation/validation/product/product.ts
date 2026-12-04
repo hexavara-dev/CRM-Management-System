@@ -29,8 +29,18 @@ const typeVariantRules: Record<string, FieldRule> = {
   minPrice: { type: 'number', integer: true, min: 0, max: PRICE_MAX, nullable: true },
   stock: { type: 'number', required: true, integer: true, min: 0, max: STOCK_MAX },
   isActive: { type: 'boolean' },
+  priceAdditions: { type: 'array' },
   attributes: { type: 'array' },
   mediaOrder: { type: 'array' },
+};
+
+const priceAdditionRules: Record<string, FieldRule> = {
+  id: { type: 'string', max: 36 },
+  name: { type: 'string', required: true, max: 150 },
+  type: { type: 'string', required: true, values: ['NOMINAL', 'PERCENTAGE'] },
+  value: { type: 'number', required: true, min: 0, max: PRICE_MAX },
+  description: { type: 'string', nullable: true, allowEmpty: true, max: 255 },
+  sortOrder: { type: 'number', integer: true, min: 0, max: 99 },
 };
 
 function assertMediaOrder(value: unknown) {
@@ -54,6 +64,13 @@ function typeVariantsOf(value: unknown): TypeVariantInput[] {
       for (const { name, unit, value } of typeVariant.attributes) {
         if (!unit && value !== undefined && !Number.isInteger(value)) throw new Error(`${name} must be an integer`);
       }
+    }
+    if (typeVariant.priceAdditions !== undefined) {
+      typeVariant.priceAdditions = arrayOf(typeVariant.priceAdditions, 20, 'priceAdditions', (addition) => {
+        const result = validateBody(addition, priceAdditionRules) as { type?: string; value?: number };
+        if (result.type === 'PERCENTAGE' && (result.value ?? 0) > 100) throw new Error('Percentage price addition must not exceed 100');
+        return result;
+      }) as NonNullable<TypeVariantInput['priceAdditions']>;
     }
     return typeVariant;
   });

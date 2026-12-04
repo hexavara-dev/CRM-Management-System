@@ -50,6 +50,7 @@ function TypeForm({
           code: option.code ?? "",
           stock: String(option.stock),
           basePrice: String(option.basePrice),
+          priceAdditions: option.priceAdditions.map((addition) => ({ id: addition.id, key: addition.id ?? crypto.randomUUID(), name: addition.name, type: addition.type, value: String(addition.value), description: addition.description ?? "" })),
           specs: option.specs,
           photos: option.photos,
         }))
@@ -80,6 +81,7 @@ function TypeForm({
           currentPrice: saved?.currentPrice ?? basePrice,
           minPrice: saved?.minPrice ?? null,
           stock: Number(variant.stock),
+          priceAdditions: variant.priceAdditions.map((addition, index) => ({ ...(addition.id ? { id: addition.id } : {}), name: addition.name.trim(), type: addition.type, value: Number(addition.value) || 0, ...(addition.description.trim() ? { description: addition.description.trim() } : {}), sortOrder: index })),
           specs: variant.specs,
           photos: variant.photos,
         };

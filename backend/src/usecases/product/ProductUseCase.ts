@@ -57,12 +57,56 @@ export type TypeVariantInput = {
   currentPrice?: number;
   minPrice?: number | null;
   stock?: number;
+  priceAdditions?: PriceAdditionInput[];
   isActive?: boolean;
   /** Spesifikasi unit milik varian ini; yang tidak dikirim tidak diubah. */
   attributes?: NewAttributeInput[];
   /** Urutan akhir foto varian; lihat saveOwnerImages. */
   mediaOrder?: string[];
 };
+
+export type PriceAdditionInput = {
+  id?: string;
+  name?: string;
+  type?: 'NOMINAL' | 'PERCENTAGE';
+  value?: number;
+  description?: string | null;
+  sortOrder?: number;
+};
+
+async function replacePriceAdditions(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  productTypeVariantId: string,
+  additions: PriceAdditionInput[] | undefined,
+) {
+  if (additions === undefined) return;
+  const existing = await tx.productTypeVariantPriceAddition.findMany({
+    where: { tenantId, productTypeVariantId },
+    select: { id: true },
+  });
+  const existingIds = new Set(existing.map((row) => row.id));
+  const requestedIds = additions.flatMap((addition) => addition.id ? [addition.id] : []);
+  if (new Set(requestedIds).size !== requestedIds.length || requestedIds.some((id) => !existingIds.has(id))) {
+    throw new Error('Invalid price addition IDs');
+  }
+  await tx.productTypeVariantPriceAddition.deleteMany({
+    where: requestedIds.length
+      ? { tenantId, productTypeVariantId, id: { notIn: requestedIds } }
+      : { tenantId, productTypeVariantId },
+  });
+  for (const [sortOrder, addition] of additions.entries()) {
+    const data = {
+      name: addition.name as string,
+      type: addition.type as 'NOMINAL' | 'PERCENTAGE',
+      value: addition.value as number,
+      description: addition.description?.trim() || null,
+      sortOrder,
+    };
+    if (addition.id) await tx.productTypeVariantPriceAddition.update({ where: { id: addition.id }, data });
+    else await tx.productTypeVariantPriceAddition.create({ data: { tenantId, productTypeVariantId, ...data } });
+  }
+}
 
 export type ProjectTypeImage = { variantIndex: number; file: Express.Multer.File };
 export type ProjectTypeVariantImage = { variantIndex: number; typeVariantIndex: number; file: Express.Multer.File };
@@ -397,7 +441,7 @@ export class ProductUseCase {
         variants: {
           orderBy: { createdAt: 'asc' },
           include: {
-            typeVariants: { orderBy: { createdAt: 'asc' }, include: { _count: { select: { units: true } } } },
+            typeVariants: { orderBy: { createdAt: 'asc' }, include: { priceAdditions: { orderBy: { sortOrder: 'asc' } }, _count: { select: { units: true } } } },
             _count: { select: { units: true } },
           },
         },
@@ -417,8 +461,9 @@ export class ProductUseCase {
     });
     if (!product) throw new Error('Product not found');
     const variants = (product.variants ?? []).map(({ _count, typeVariants, ...variant }) => {
-      const normalized = typeVariants.map(({ _count: optionCount, ...option }) => ({
+      const normalized = typeVariants.map(({ _count: optionCount, priceAdditions, ...option }) => ({
         ...option,
+        priceAdditions: (priceAdditions ?? []).map((addition) => ({ ...addition, value: Number(addition.value) })),
         unitCount: optionCount.units,
       }));
       const first = normalized[0];
@@ -635,6 +680,7 @@ export class ProductUseCase {
                 isActive: option.isActive ?? true,
               },
             }));
+            await replacePriceAdditions(tx, tenantId, optionRows.at(-1)!.id, option.priceAdditions);
           }
           typeVariantIds.push(optionRows.map((option) => option.id));
           for (const [optionIndex, option] of childVariants[variantIndex]!.entries()) {
@@ -758,6 +804,14 @@ export class ProductUseCase {
           minPrice: option.minPrice === null ? null : Number(option.minPrice),
           stock: option.stock,
           isActive: option.isActive,
+          priceAdditions: option.priceAdditions.map((addition) => ({
+            id: addition.id,
+            name: addition.name,
+            type: addition.type,
+            value: addition.value,
+            description: addition.description,
+            sortOrder: addition.sortOrder,
+          })),
         })),
       }));
       const typeVariantIndexes = new Map(current.variants.flatMap((variant, index) =>
@@ -1037,7 +1091,7 @@ export class ProductUseCase {
       if (removedUnits.some((row) => !isManualStatus(row.status)) ||
         await tx.reservation.count({ where: { tenantId, unitId: { in: ids } } }) ||
         await tx.unitPriceAdjustment.count({ where: { tenantId, unitId: { in: ids } } }) ||
-        await tx.deal.count({ where: { tenantId, unitId: { in: ids } } })) {
+        await tx.lead.count({ where: { tenantId, isDeal: true, unitId: { in: ids } } })) {
         throw new Error('Conflict: units with reservations, deals, pricing history or non-available status must remain');
       }
       await collectUrls({ unitId: { in: ids } });
@@ -1130,6 +1184,7 @@ export class ProductUseCase {
               },
             });
         optionIds.push(optionRow.id);
+        await replacePriceAdditions(tx, tenantId, optionRow.id, option.priceAdditions);
         await saveSpecifications(
           tx,
           { tenantId, productId, variantId: row.id, typeVariantId: optionRow.id },
@@ -1171,12 +1226,12 @@ export class ProductUseCase {
         const status = unit.status && unit.status !== old.status ? unit.status : undefined;
         if (status && (!isManualStatus(status) || !isManualStatus(old.status) ||
           await tx.reservation.count({ where: { tenantId, unitId: old.id } }) ||
-          await tx.deal.count({ where: { tenantId, unitId: old.id } }))) {
+          await tx.lead.count({ where: { tenantId, isDeal: true, unitId: old.id } }))) {
           throw new Error(`Conflict: the status of unit ${old.code} can only change through a reservation or deal. Reload the project.`);
         }
         if ((old.variantId !== variantId || old.typeVariantId !== typeVariantId || old.categoryId !== categoryId) &&
           (await tx.reservation.count({ where: { tenantId, unitId: old.id } }) ||
-            await tx.deal.count({ where: { tenantId, unitId: old.id } }))) {
+            await tx.lead.count({ where: { tenantId, isDeal: true, unitId: old.id } }))) {
           throw new Error(`Conflict: unit ${old.code} with reservations or deals must keep its type and location`);
         }
         if (status || old.code !== unit.code || old.variantId !== variantId || old.typeVariantId !== typeVariantId || old.categoryId !== categoryId) {
@@ -1301,6 +1356,7 @@ export class ProductUseCase {
           currentPrice: option.currentPrice ?? option.basePrice ?? 0,
           minPrice: option.minPrice ?? null, stock: option.stock ?? 0, isActive: option.isActive ?? true,
         } }));
+        await replacePriceAdditions(tx, tenantId, typeVariants.at(-1)!.id, option.priceAdditions);
         await saveSpecifications(
           tx,
           { tenantId, productId, variantId: type.id, typeVariantId: typeVariants[typeVariants.length - 1]!.id },
@@ -1366,6 +1422,7 @@ export class ProductUseCase {
             minPrice: option.minPrice ?? null, stock: option.stock ?? 0, isActive: option.isActive ?? true,
           } }));
         }
+        await replacePriceAdditions(tx, tenantId, typeVariants.at(-1)!.id, option.priceAdditions);
         await saveSpecifications(
           tx,
           { tenantId, productId, variantId, typeVariantId: typeVariants[typeVariants.length - 1]!.id },

@@ -3,11 +3,6 @@ import { DealDetailUseCase } from '../src/usecases/deal/DealDetailUseCase.js';
 
 function database(overrides: Record<string, unknown> = {}) {
   const db: Record<string, any> = {
-    deal: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'deal-1', leadId: 'lead-1', statusId: 'open', status: null, unitId: 'unit-1', unitClaimed: true }),
-      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      update: jest.fn().mockResolvedValue({ id: 'deal-1' }),
-    },
     productUnit: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     dealPayment: {
       create: jest.fn().mockResolvedValue({ id: 'payment-1', type: 'ITJ', amount: 10n, status: 'PAID' }),
@@ -29,8 +24,9 @@ function database(overrides: Record<string, unknown> = {}) {
     },
     dealActivity: { create: jest.fn().mockResolvedValue({ id: 'activity-1' }) },
     lead: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'lead-1', customerId: 'customer-1', archivedAt: null }),
-      update: jest.fn().mockResolvedValue({ id: 'lead-1', archiveCategory: 'DEAL_LOST' }),
+      findFirst: jest.fn().mockResolvedValue({ id: 'deal-1', legacyDealId: null, customerId: 'customer-1', archivedAt: null, statusId: 'open', status: null, unitId: 'unit-1', unitClaimed: true, stage: { isWonStage: false } }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      update: jest.fn().mockResolvedValue({ id: 'deal-1', archiveCategory: 'DEAL_LOST' }),
     },
     leadActivity: { create: jest.fn().mockResolvedValue({ id: 'lead-activity-1' }) },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }), findMany: jest.fn() },
@@ -89,7 +85,7 @@ describe('DealDetailUseCase Lost workflow', () => {
       'APPROVED'
     );
 
-    expect(db.deal.update).toHaveBeenCalledWith({
+    expect(db.lead.update).toHaveBeenCalledWith({
       where: { id: 'deal-1' },
       data: expect.objectContaining({
         statusId: 'lost-status',
@@ -104,7 +100,7 @@ describe('DealDetailUseCase Lost workflow', () => {
       expect.objectContaining({ data: expect.objectContaining({ action: 'lost_approved' }) })
     );
     expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'lead-1' },
+      where: { id: 'deal-1' },
       data: expect.objectContaining({ archiveCategory: 'DEAL_LOST', archiveReason: 'Harga' }),
     }));
   });

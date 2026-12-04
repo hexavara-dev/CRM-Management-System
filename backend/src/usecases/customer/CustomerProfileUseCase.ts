@@ -17,15 +17,6 @@ export class CustomerProfileUseCase {
             status: true,
             source: true,
             assignedUser: { select: publicUser },
-            deals: {
-              where: { tenantId },
-              include: {
-                stage: true,
-                status: true,
-                assignedUser: { select: publicUser },
-              },
-              orderBy: { createdAt: 'desc' },
-            },
           },
           orderBy: { createdAt: 'desc' },
         },
@@ -44,6 +35,25 @@ export class CustomerProfileUseCase {
       },
     });
     if (!customer) throw new Error('Customer not found');
-    return customer;
+    return {
+      ...customer,
+      leads: customer.leads.map((lead) => ({
+        ...lead,
+        deals: lead.isDeal
+          ? [{
+              id: lead.id,
+              tenantId: lead.tenantId,
+              leadId: lead.id,
+              refCode: lead.refCode,
+              amount: lead.amount,
+              currency: lead.currency,
+              stage: lead.stage,
+              status: lead.status,
+              assignedUser: lead.assignedUser,
+              createdAt: lead.dealCreatedAt ?? lead.convertedDate ?? lead.createdAt,
+            }]
+          : [],
+      })),
+    };
   }
 }

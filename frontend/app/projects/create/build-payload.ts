@@ -1,7 +1,8 @@
 import type { CreateProjectPayload } from "@/hooks/use-projects";
 import { photoOrder } from "../../../lib/photos";
 import { LEGACY_SPECIFICATIONS, specPayload, type UnitSpecification } from "../../../lib/unit-specs";
-import type { LocationNode, UnitItem } from "./hierarchy-step";
+import { flattenLocationTree, type LocationNode } from "./location-tree";
+import type { UnitItem } from "./hierarchy-step";
 import type { ProjectInfo } from "./preview-step";
 import type { UnitType } from "./unit-type-step";
 
@@ -46,12 +47,21 @@ export function buildProjectPayload(input: {
       ...(option.code.trim() ? { code: option.code.trim() } : {}),
       basePrice: Math.round(Number(option.basePrice) || 0),
       stock: Math.round(Number(option.stock) || 0),
+      priceAdditions: option.priceAdditions.map((addition, index) => ({
+        ...(addition.id ? { id: addition.id } : {}),
+        name: addition.name.trim(),
+        type: addition.type,
+        value: Number(addition.value) || 0,
+        ...(addition.description.trim() ? { description: addition.description.trim() } : {}),
+        sortOrder: index,
+      })),
       attributes: specPayload(option.specs, input.specifications ?? LEGACY_SPECIFICATIONS),
       mediaOrder: photoOrder(option.photos),
     })),
   }));
 
-  const locations = nodes.map((n) => {
+  const flatNodes = flattenLocationTree(nodes);
+  const locations = flatNodes.map((n) => {
     const type = LEVEL_TYPE[n.level.trim().toLowerCase()];
     if (!type) throw new Error(`Level "${n.level}" belum didukung.`);
     return { ...(n.persistedId ? { id: n.persistedId } : {}), key: n.id, parentKey: n.parentId === ROOT ? null : n.parentId, name: n.name, type };
@@ -68,7 +78,7 @@ export function buildProjectPayload(input: {
       variantIndex,
       typeVariantIndex,
       // Unit yang menempel di akar (tanpa node) memakai akar proyek di backend.
-      ...(nodes.some((n) => n.id === u.locationId) ? { locationKey: u.locationId } : {}),
+      ...(flatNodes.some((n) => n.id === u.locationId) ? { locationKey: u.locationId } : {}),
       // Hanya status yang boleh diatur dari hierarki yang dikirim; status lain berubah lewat reservasi/deal.
       ...(MANUAL_STATUS[u.status] ? { status: MANUAL_STATUS[u.status] } : {}),
     };

@@ -23,6 +23,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   isDefaultStage: false,
   isTerminalStage: false,
   isWonStage: false,
+  isSurveyPlan: false,
   defaultGuard: null,
   terminalGuard: null,
   evidences: [{ id: 'e-1', tenantId: 't-1', stageId: 's-1', name: 'Foto', fileTypes: ['IMAGE'], isRequired: true, description: null, sortOrder: 0 }],
@@ -31,6 +32,14 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 function prisma(over: { stage?: unknown; duplicate?: unknown; all?: unknown[]; ordered?: unknown[] } = {}) {
+  const rows = (over.all ?? [row()]) as ReturnType<typeof row>[];
+  const stageRow = ('stage' in over ? over.stage : rows[0]) as ReturnType<typeof row>;
+  const countFor = (isDeal: boolean, stageId?: string) => {
+    const selected = stageId && stageRow?.id === stageId
+      ? stageRow
+      : rows.find((item) => !stageId || item.id === stageId) ?? stageRow;
+    return isDeal ? selected?._count.deals ?? 0 : selected?._count.leads ?? 0;
+  };
   const tx = {
     stage: {
       create: fn({ id: 's-new' }),
@@ -39,14 +48,13 @@ function prisma(over: { stage?: unknown; duplicate?: unknown; all?: unknown[]; o
       findMany: fn(over.ordered ?? over.all ?? [row()]),
     },
     stageEvidenceRequirement: { createMany: fn({}), deleteMany: fn({}) },
-    deal: { findMany: fn([]), update: fn({}) },
     lead: { findMany: fn([]), update: fn({}) },
     auditLog: { findMany: fn([]) },
   };
   const db = {
     tx,
     stage: {
-      findMany: fn(over.all ?? [row()]),
+      findMany: fn(rows),
       // Cek nama duplikat memakai `where.name`; cek urutan terakhir memakai `select.position`.
       findFirst: jest.fn<(...args: any[]) => any>().mockImplementation(
         async (args: { where: { name?: string }; select?: { position?: boolean } }) => {
@@ -57,6 +65,10 @@ function prisma(over: { stage?: unknown; duplicate?: unknown; all?: unknown[]; o
       ),
       update: fn({}),
       delete: fn({}),
+    },
+    lead: {
+      groupBy: jest.fn(async ({ where }: any) => rows.map((item) => ({ stageId: item.id, _count: { _all: countFor(where.isDeal, item.id) } }))),
+      count: jest.fn(async ({ where }: any) => countFor(where.isDeal, where.stageId)),
     },
     $transaction: jest.fn(async (arg: unknown) =>
       typeof arg === 'function' ? (arg as (t: unknown) => unknown)(tx) : Promise.all(arg as unknown[])
@@ -86,11 +98,55 @@ describe('PipelineStageUseCase', () => {
       evidences: [evidence],
     });
     expect(db.tx.stage.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ tenantId: 't-1', entityType: 'lead', position: 5, color: '#F59E0B', probability: 60 }),
+      data: expect.objectContaining({
+        tenantId: 't-1',
+        entityType: 'lead',
+        position: 5,
+        color: '#F59E0B',
+        probability: 60,
+        isSurveyPlan: false,
+      }),
     });
     expect(db.tx.stageEvidenceRequirement.createMany).toHaveBeenCalledWith({
       data: [{ tenantId: 't-1', stageId: 's-new', name: 'Foto Kunjungan', fileTypes: ['IMAGE'], isRequired: true, description: null, sortOrder: 0 }],
     });
+  });
+
+  it('creates a Lead survey plan stage', async () => {
+    const db = prisma();
+    await new PipelineStageUseCase(db as never).create('t-1', 'lead', {
+      name: 'Survey Lokasi',
+      probability: 60,
+      color: '#1980C0',
+      isSurveyPlan: true,
+    });
+    expect(db.tx.stage.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ entityType: 'lead', isSurveyPlan: true }),
+    });
+  });
+
+  it('updates the Lead survey plan flag', async () => {
+    const db = prisma();
+    await new PipelineStageUseCase(db as never).update('s-1', 't-1', { isSurveyPlan: true });
+    expect(db.tx.stage.update).toHaveBeenCalledWith({
+      where: { id: 's-1' },
+      data: { isSurveyPlan: true },
+    });
+  });
+
+  it('rejects enabling survey plan on a Deal stage', async () => {
+    const db = prisma({ stage: row({ entityType: 'deal' }) });
+    await expect(
+      new PipelineStageUseCase(db as never).create('t-1', 'deal', {
+        name: 'Presentation',
+        probability: 50,
+        color: '#1980C0',
+        isSurveyPlan: true,
+      }),
+    ).rejects.toThrow(/only be enabled for Lead/);
+    await expect(
+      new PipelineStageUseCase(db as never).update('s-1', 't-1', { isSurveyPlan: true }),
+    ).rejects.toThrow(/only be enabled for Lead/);
   });
 
   it('rejects duplicate names', async () => {
@@ -226,8 +282,8 @@ describe('PipelineStageUseCase for deals', () => {
 
   it('snapshots reached deal stages before an evidence configuration changes', async () => {
     const db = prisma({ stage: deal() });
-    db.tx.deal.findMany.mockResolvedValue([
-      { id: 'd-1', stageId: 's-1', evidenceGrandfatheredStageIds: null },
+    db.tx.lead.findMany.mockResolvedValue([
+      { id: 'd-1', stageId: 's-1', dealEvidenceGrandfatheredStageIds: null },
     ]);
     db.tx.auditLog.findMany.mockResolvedValue([
       { entityId: 'd-1', changes: { stageId: { old: 's-0', new: 's-1' } } },
@@ -235,9 +291,9 @@ describe('PipelineStageUseCase for deals', () => {
     await new PipelineStageUseCase(db as never).update('s-1', 't-1', {
       evidences: [{ name: 'Kontrak', fileTypes: ['PDF'], isRequired: true }],
     });
-    expect(db.tx.deal.update).toHaveBeenCalledWith({
+    expect(db.tx.lead.update).toHaveBeenCalledWith({
       where: { id: 'd-1' },
-      data: { evidenceGrandfatheredStageIds: expect.arrayContaining(['s-0', 's-1']) },
+      data: { dealEvidenceGrandfatheredStageIds: expect.arrayContaining(['s-0', 's-1']) },
     });
   });
 

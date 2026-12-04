@@ -30,24 +30,20 @@ export type PipelineStageInput = {
   isTerminalStage?: boolean;
   /** Khusus Deal: tahapan yang dihitung sebagai Won Deals. Hanya satu per company. */
   isWonStage?: boolean;
+  /** Khusus Lead: tahapan yang merepresentasikan rencana survey atau presentasi. */
+  isSurveyPlan?: boolean;
   /** Bila dikirim saat update, menggantikan seluruh daftar evidence tahapan. */
   evidences?: EvidenceInput[];
 };
 
 const include = {
   evidences: { orderBy: { sortOrder: 'asc' } },
-  _count: {
-    select: {
-      leads: { where: { isDeleted: false, archivedAt: null } },
-      deals: true,
-    },
-  },
 } satisfies Prisma.StageInclude;
 
 type StageRow = Prisma.StageGetPayload<{ include: typeof include }>;
 
 /** Bentuk respons tahapan; field internal (tenant, guard) tidak dikirim ke klien. */
-function present(stage: StageRow, entity: PipelineEntity) {
+function present(stage: StageRow, itemCount: number) {
   return {
     id: stage.id,
     entityType: stage.entityType,
@@ -60,6 +56,7 @@ function present(stage: StageRow, entity: PipelineEntity) {
     isDefaultStage: stage.isDefaultStage,
     isTerminalStage: stage.isTerminalStage,
     isWonStage: stage.isWonStage,
+    isSurveyPlan: stage.isSurveyPlan,
     evidences: stage.evidences.map((evidence) => ({
       id: evidence.id,
       name: evidence.name,
@@ -69,7 +66,7 @@ function present(stage: StageRow, entity: PipelineEntity) {
       paymentMethods: evidence.paymentMethods,
       sortOrder: evidence.sortOrder,
     })),
-    itemCount: entity === 'lead' ? stage._count.leads : stage._count.deals,
+    itemCount,
   };
 }
 
@@ -101,9 +98,9 @@ function stageIdsFromAuditChanges(changes: Prisma.JsonValue | null): string[] {
  */
 async function snapshotDealEvidenceGrandfathering(tx: Tx, tenantId: string) {
   const [deals, auditLogs] = await Promise.all([
-    tx.deal.findMany({
-      where: { tenantId },
-      select: { id: true, stageId: true, evidenceGrandfatheredStageIds: true },
+    tx.lead.findMany({
+      where: { tenantId, isDeal: true },
+      select: { id: true, stageId: true, dealEvidenceGrandfatheredStageIds: true },
     }),
     tx.auditLog.findMany({
       where: { tenantId, entityType: 'deal', action: 'stage_changed' },
@@ -118,18 +115,18 @@ async function snapshotDealEvidenceGrandfathering(tx: Tx, tenantId: string) {
   }
   for (const deal of deals) {
     const ids = new Set(
-      Array.isArray(deal.evidenceGrandfatheredStageIds)
-        ? deal.evidenceGrandfatheredStageIds.filter((id): id is string => typeof id === 'string')
+      Array.isArray(deal.dealEvidenceGrandfatheredStageIds)
+        ? deal.dealEvidenceGrandfatheredStageIds.filter((id): id is string => typeof id === 'string')
         : [],
     );
     if (deal.stageId) ids.add(deal.stageId);
     for (const id of history.get(deal.id) ?? []) ids.add(id);
     const next = [...ids];
-    const previous = Array.isArray(deal.evidenceGrandfatheredStageIds)
-      ? deal.evidenceGrandfatheredStageIds.filter((id): id is string => typeof id === 'string')
+    const previous = Array.isArray(deal.dealEvidenceGrandfatheredStageIds)
+      ? deal.dealEvidenceGrandfatheredStageIds.filter((id): id is string => typeof id === 'string')
       : [];
     if (next.length !== previous.length || next.some((id) => !previous.includes(id))) {
-      await tx.deal.update({ where: { id: deal.id }, data: { evidenceGrandfatheredStageIds: next } });
+      await tx.lead.update({ where: { id: deal.id }, data: { dealEvidenceGrandfatheredStageIds: next } });
     }
   }
 }
@@ -138,7 +135,7 @@ async function snapshotDealEvidenceGrandfathering(tx: Tx, tenantId: string) {
 async function snapshotLeadEvidenceGrandfathering(tx: Tx, tenantId: string) {
   const [leads, auditLogs] = await Promise.all([
     tx.lead.findMany({
-      where: { tenantId },
+      where: { tenantId, isDeal: false },
       select: { id: true, stageId: true, evidenceGrandfatheredStageIds: true },
     }),
     tx.auditLog.findMany({
@@ -276,19 +273,47 @@ export class PipelineStageUseCase {
   constructor(private prisma: PrismaClient) {}
 
   async list(tenantId: string, entity: PipelineEntity) {
-    const stages = await this.prisma.stage.findMany({
-      where: { tenantId, entityType: entity },
-      include,
-      orderBy: [{ position: 'asc' }, { name: 'asc' }],
-    });
+    const [stages, counts] = await Promise.all([
+      this.prisma.stage.findMany({
+        where: { tenantId, entityType: entity },
+        include,
+        orderBy: [{ position: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.lead.groupBy({
+        by: ['stageId'],
+        where: {
+          tenantId,
+          isDeal: entity === 'deal',
+          stageId: { not: null },
+          ...(entity === 'lead' ? { isDeleted: false, archivedAt: null } : {}),
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const countByStage = new Map(counts.map((row) => [row.stageId, row._count._all]));
     // Data lama dirapikan saat ada perubahan; tampilan selalu default di awal dan akhir di akhir.
-    return pinFlaggedStages(stages).map((stage) => present(stage, entity));
+    return pinFlaggedStages(stages).map((stage) => present(stage, countByStage.get(stage.id) ?? 0));
   }
 
   private async find(id: string, tenantId: string) {
     const stage = await this.prisma.stage.findFirst({ where: { id, tenantId }, include });
     if (!stage) throw new Error('Pipeline stage not found');
     return stage;
+  }
+
+  private async presentById(id: string, tenantId: string, entity: PipelineEntity) {
+    const [stage, itemCount] = await Promise.all([
+      this.find(id, tenantId),
+      this.prisma.lead.count({
+        where: {
+          tenantId,
+          stageId: id,
+          isDeal: entity === 'deal',
+          ...(entity === 'lead' ? { isDeleted: false, archivedAt: null } : {}),
+        },
+      }),
+    ]);
+    return present(stage, itemCount);
   }
 
   /** Nama unik per company dan tipe; kolasi database tidak membedakan huruf besar/kecil. */
@@ -301,6 +326,9 @@ export class PipelineStageUseCase {
   }
 
   async create(tenantId: string, entity: PipelineEntity, input: PipelineStageInput) {
+    if (entity === 'deal' && input.isSurveyPlan === true) {
+      throw new Error('Survey plan can only be enabled for Lead pipeline stages');
+    }
     const name = input.name as string;
     await this.assertUniqueName(tenantId, entity, name);
     const last = await this.prisma.stage.findFirst({
@@ -323,6 +351,7 @@ export class PipelineStageUseCase {
           probability: input.probability ?? 0,
           color: (input.color as string).toUpperCase(),
           isActive: input.isActive ?? true,
+          isSurveyPlan: entity === 'lead' ? input.isSurveyPlan ?? false : false,
           position: (last?.position ?? -1) + 1,
           ...flags,
         },
@@ -334,12 +363,15 @@ export class PipelineStageUseCase {
       await normalizePositions(tx, tenantId, entity);
       return stage;
     });
-    return present(await this.find(created.id, tenantId), entity);
+    return this.presentById(created.id, tenantId, entity);
   }
 
   async update(id: string, tenantId: string, input: PipelineStageInput) {
     const stage = await this.find(id, tenantId);
     const entity = stage.entityType as PipelineEntity;
+    if (entity === 'deal' && input.isSurveyPlan === true) {
+      throw new Error('Survey plan can only be enabled for Lead pipeline stages');
+    }
     const staysFlagged =
       (input.isDefaultStage ?? stage.isDefaultStage) ||
       (input.isTerminalStage ?? stage.isTerminalStage) ||
@@ -355,6 +387,7 @@ export class PipelineStageUseCase {
     if (input.probability !== undefined) data.probability = input.probability;
     if (input.color !== undefined) data.color = input.color.toUpperCase();
     if (input.isActive !== undefined) data.isActive = input.isActive;
+    if (entity === 'lead' && input.isSurveyPlan !== undefined) data.isSurveyPlan = input.isSurveyPlan;
 
     await this.prisma.$transaction(async (tx) => {
       const flagsChanged =
@@ -380,7 +413,7 @@ export class PipelineStageUseCase {
         }
       }
     });
-    return present(await this.find(id, tenantId), entity);
+    return this.presentById(id, tenantId, entity);
   }
 
   /** `ids` harus berisi seluruh tahapan tipe tersebut milik company, dalam urutan baru. */
@@ -430,7 +463,14 @@ export class PipelineStageUseCase {
     if (stage.isDefaultStage || stage.isTerminalStage) {
       throw new Error('Default and final stages cannot be deleted (conflict)');
     }
-    const count = stage.entityType === 'deal' ? stage._count.deals : stage._count.leads;
+    const count = await this.prisma.lead.count({
+      where: {
+        tenantId,
+        stageId: id,
+        isDeal: stage.entityType === 'deal',
+        ...(stage.entityType === 'lead' ? { isDeleted: false } : {}),
+      },
+    });
     if (count > 0) {
       throw new Error(`Pipeline stage still has ${count} items; move them before deleting (conflict)`);
     }

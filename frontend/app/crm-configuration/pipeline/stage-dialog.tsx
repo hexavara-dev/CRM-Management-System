@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Controller, FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ChevronDown, Eye, Info, Layers, Paperclip, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronDown, Eye, Info, Layers, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -44,6 +44,7 @@ const schema = z.object({
   isDefaultStage: z.boolean(),
   isTerminalStage: z.boolean(),
   isWonStage: z.boolean(),
+  isSurveyPlan: z.boolean(),
   evidences: z
     .array(
       z.object({
@@ -153,6 +154,7 @@ export function StageDialog({
       isDefaultStage: stage?.isDefaultStage ?? false,
       isTerminalStage: stage?.isTerminalStage ?? false,
       isWonStage: stage?.isWonStage ?? false,
+      isSurveyPlan: stage?.isSurveyPlan ?? false,
       evidences:
         stage?.evidences.map(({ name, fileTypes, isRequired, description, paymentMethods }) => ({
           name,
@@ -197,6 +199,7 @@ export function StageDialog({
                     isDefaultStage: data.isDefaultStage,
                     isTerminalStage: data.isTerminalStage,
                     ...(isDeal ? { isWonStage: data.isWonStage } : {}),
+                    ...(!isDeal ? { isSurveyPlan: data.isSurveyPlan } : {}),
                     evidences: data.evidences.map((e) => ({
                       ...e,
                       name: e.name.trim(),
@@ -353,6 +356,33 @@ export function StageDialog({
                     />
                   )}
                 </div>
+
+                {!isDeal && (
+                  <Controller
+                    control={form.control}
+                    name="isSurveyPlan"
+                    render={({ field }) => (
+                      <div className="flex items-start justify-between gap-4 rounded-lg border border-[#B9DCF2] bg-[#F1F8FC] p-4">
+                        <div className="flex items-start gap-3">
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#DCEFF9] text-[#1980C0]">
+                            <CalendarDays className="size-5" />
+                          </span>
+                          <div>
+                            <p className="text-sm font-medium text-[#1f1f1f]">Tandai sebagai Rencana Survey / Presentasi</p>
+                            <p className="text-xs text-[#475467]">
+                              Menandai tahapan ini sebagai rencana kegiatan survey lokasi atau presentasi kepada prospek.
+                            </p>
+                          </div>
+                        </div>
+                        <Switch
+                          label="Tandai sebagai Rencana Survey / Presentasi"
+                          checked={field.value}
+                          onChange={field.onChange}
+                        />
+                      </div>
+                    )}
+                  />
+                )}
               </section>
 
               <hr className="border-[#EDEDED]" />

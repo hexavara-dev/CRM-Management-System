@@ -9,7 +9,6 @@ function createPrisma() {
     lead: {
       findFirst: jest.fn(), update: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn(), count: jest.fn(), groupBy: jest.fn(),
     },
-    deal: { count: jest.fn() },
     leadActivity: { create: jest.fn() },
     auditLog: { create: jest.fn() },
   };
@@ -65,7 +64,7 @@ describe('LeadArchiveUseCase', () => {
   it('refuses permanent delete for Leads that already have a Deal', async () => {
     const prisma = createPrisma();
     prisma.lead.findMany.mockResolvedValue([{ id: ID }]);
-    prisma.deal.count.mockResolvedValue(1);
+    prisma.lead.count.mockResolvedValue(1);
     const useCase = new LeadArchiveUseCase(prisma as any);
 
     await expect(useCase.permanentDelete([ID], 'tenant-1', 'owner', ACTOR)).rejects.toThrow(/existing Deal/i);

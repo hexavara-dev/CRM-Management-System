@@ -5,11 +5,10 @@ import { defaultFinancingBanks } from '../deal/defaultFinancingBanks.js';
 
 /** Status kunjungan bawaan setiap company baru. */
 export const DEFAULT_STATUSES = [
-  { name: 'direncanakan', type: 'viewing', isDefaultStatus: true, isSystemStatus: true, priority: 1 },
-  { name: 'belum dikerjakan', type: 'viewing', isSystemStatus: true, priority: 2 },
-  { name: 'perlu reschedule', type: 'viewing', isSystemStatus: true, priority: 3 },
-  { name: 'sudah visit', type: 'viewing', isClosingStatus: true, isSystemStatus: true, priority: 4 },
-  { name: 'gagal', type: 'viewing', isFailedStatus: true, isSystemStatus: true, priority: 5 },
+  { name: 'Terjadwal', type: 'viewing', isDefaultStatus: true, priority: 1 },
+  { name: 'Reschedule', type: 'viewing', priority: 2 },
+  { name: 'Selesai', type: 'viewing', isClosingStatus: true, priority: 3 },
+  { name: 'Dibatalkan', type: 'viewing', isFailedStatus: true, priority: 4 },
 ] as const;
 
 /**

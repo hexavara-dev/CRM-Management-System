@@ -171,33 +171,22 @@ export async function seedDealsData(
     const lead = await prisma.lead.findFirst({
       where: { tenantId, customerId: customer.id, isDeleted: false },
       orderBy: { createdAt: 'asc' },
-      select: { id: true },
+      select: { id: true, isDeal: true, assignedUserId: true, sourceId: true, stageId: true, statusId: true, type: true, evidenceGrandfatheredStageIds: true },
     }) ?? await prisma.lead.create({
       data: { tenantId, customerId: customer.id, assignedUserId: salesUsers[index % salesUsers.length]!.id, type: 'DEAL_DEMO', converted: true, convertedDate: daysBeforeToday(definition.daysAgo) },
-      select: { id: true },
+      select: { id: true, isDeal: true, assignedUserId: true, sourceId: true, stageId: true, statusId: true, type: true, evidenceGrandfatheredStageIds: true },
     });
     const status = statuses.get(definition.status);
     if (!status) throw new Error(`Missing seeded Deal status: ${definition.status}`);
     const activityAt = daysBeforeToday(definition.daysAgo);
-    const deal = await prisma.deal.upsert({
-      where: { refCode: definition.refCode },
-      update: {
-        leadId: lead.id,
-        assignedUserId: salesUsers[index % salesUsers.length]!.id,
-        stageId: stages[definition.stageOffset]!.id,
-        statusId: status.id,
-        unitId: units[definition.unitOffset]!.id,
-        expectedAmount: definition.amount,
-        amount: definition.amount,
-        currency: 'IDR',
-        paymentMethod: definition.paymentMethod,
-        bankName: definition.bankName,
-        financingBankId: definition.bankName ? financingBanks.get(definition.bankName) ?? null : null,
-      },
-      create: {
-        tenantId,
+    const deal = await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        isDeal: true,
+        converted: true,
+        convertedDate: activityAt,
+        ...(!lead.isDeal ? { preDealState: { assignedUserId: lead.assignedUserId, sourceId: lead.sourceId, stageId: lead.stageId, statusId: lead.statusId, type: lead.type, evidenceGrandfatheredStageIds: lead.evidenceGrandfatheredStageIds } } : {}),
         refCode: definition.refCode,
-        leadId: lead.id,
         assignedUserId: salesUsers[index % salesUsers.length]!.id,
         stageId: stages[definition.stageOffset]!.id,
         statusId: status.id,
@@ -211,7 +200,7 @@ export async function seedDealsData(
         paymentMethod: definition.paymentMethod,
         bankName: definition.bankName,
         financingBankId: definition.bankName ? financingBanks.get(definition.bankName) ?? null : null,
-        createdAt: daysBeforeToday(definition.daysAgo + 10),
+        dealCreatedAt: daysBeforeToday(definition.daysAgo + 10),
       },
     });
     const activity = await prisma.dealActivity.findFirst({

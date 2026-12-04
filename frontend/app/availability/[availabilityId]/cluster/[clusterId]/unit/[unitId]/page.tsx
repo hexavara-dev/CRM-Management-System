@@ -6,8 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CreateReservationDialog } from "@/app/reservation/create-reservation-dialog";
-import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
+import { AppSidebar } from "@/components/Sidebar";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityState } from "@/components/availability/availability-state";
 import { availabilityPath, clusterPath } from "@/components/availability/routes";
