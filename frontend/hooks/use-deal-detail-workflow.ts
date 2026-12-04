@@ -47,18 +47,70 @@ export function useDealDetailWorkflow(dealId: string) {
   const addPayment = useMutation({
     mutationFn: async (data: {
       type: DealPaymentType;
+      stageName: string;
       amount: number;
       status?: DealPaymentStatus;
       dueDate?: string | null;
       paidAt?: string | null;
       notes?: string | null;
-    }) => (await api.post(`/api/deal/${dealId}/payments`, data)).data,
+    }): Promise<DealPayment> => (await api.post<DealPayment>(`/api/deal/${dealId}/payments`, data)).data,
     onSuccess: () => {
       invalidate();
       toast.success("Transaksi berhasil ditambahkan.");
     },
     onError: (error) =>
       toast.error(apiErrorMessage(error, "Gagal menambahkan transaksi.")),
+  });
+
+  const updatePayment = useMutation({
+    mutationFn: async ({
+      paymentId,
+      data,
+    }: {
+      paymentId: string;
+      data: {
+        type?: DealPaymentType;
+        stageName?: string;
+        amount?: number;
+        status?: DealPaymentStatus;
+        dueDate?: string | null;
+        paidAt?: string | null;
+        notes?: string | null;
+      };
+    }): Promise<DealPayment> =>
+      (await api.put<DealPayment>(`/api/deal/${dealId}/payments/${paymentId}`, data)).data,
+    onSuccess: () => {
+      invalidate();
+      toast.success("Transaksi berhasil diperbarui.");
+    },
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, "Gagal memperbarui transaksi.")),
+  });
+
+  const deletePayment = useMutation({
+    mutationFn: async (paymentId: string) => {
+      await api.delete(`/api/deal/${dealId}/payments/${paymentId}`);
+    },
+    onSuccess: () => {
+      invalidate();
+      toast.success("Transaksi berhasil dihapus.");
+    },
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, "Gagal menghapus transaksi.")),
+  });
+
+  const uploadPaymentEvidence = useMutation({
+    mutationFn: async ({ paymentId, file }: { paymentId: string; file: File }): Promise<DealPayment> => {
+      const form = new FormData();
+      form.append("evidence", file);
+      return (await api.post<DealPayment>(`/api/deal/${dealId}/payments/${paymentId}/evidence`, form)).data;
+    },
+    onSuccess: () => {
+      invalidate();
+      toast.success("Evidence pembayaran berhasil diunggah.");
+    },
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, "Gagal mengunggah evidence pembayaran.")),
   });
 
   const requestLost = useMutation({
@@ -103,9 +155,15 @@ export function useDealDetailWorkflow(dealId: string) {
     isWorkflowLoading:
       history.isLoading || payments.isLoading || lostRequests.isLoading,
     addPayment: addPayment.mutateAsync,
+    updatePayment: updatePayment.mutateAsync,
+    deletePayment: deletePayment.mutateAsync,
+    uploadPaymentEvidence: uploadPaymentEvidence.mutateAsync,
     requestLost: requestLost.mutateAsync,
     reviewLost: reviewLost.mutateAsync,
     isAddingPayment: addPayment.isPending,
+    isUpdatingPayment: updatePayment.isPending,
+    isDeletingPayment: deletePayment.isPending,
+    isUploadingPaymentEvidence: uploadPaymentEvidence.isPending,
     isRequestingLost: requestLost.isPending,
     isReviewingLost: reviewLost.isPending,
   };

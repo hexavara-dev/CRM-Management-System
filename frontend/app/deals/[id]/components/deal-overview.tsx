@@ -6,7 +6,7 @@ import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
 import { resolvePipelineColor } from "@/lib/pipeline-color";
 import { cn } from "@/lib/utils";
-import type { Deal, DealHistory } from "@/types/deal";
+import type { Deal, DealHistory, DealPayment, DealPaymentStatus, DealPaymentType } from "@/types/deal";
 import {
   BadgeInfo,
   Building2,
@@ -28,6 +28,7 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import { DealPaymentSummary } from "./deal-payment-summary";
 
 const date = (value?: string | Date | null) =>
   value
@@ -124,11 +125,27 @@ export function DealOverview({
   deal,
   stages,
   history,
+  payments,
+  onCreatePayment,
+  onUpdatePayment,
+  onDeletePayment,
+  onUploadPaymentEvidence,
+  isSavingPayment,
+  isDeletingPayment,
+  isUploadingPaymentEvidence,
   onOpenDocuments,
 }: {
   deal: Deal;
   stages: PipelineStage[];
   history: DealHistory[];
+  payments: DealPayment[];
+  onCreatePayment: (data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string }, evidence: File | null) => Promise<void>;
+  onUpdatePayment: (paymentId: string, data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string }, evidence: File | null) => Promise<void>;
+  onDeletePayment: (paymentId: string) => Promise<void>;
+  onUploadPaymentEvidence: (paymentId: string, file: File) => Promise<void>;
+  isSavingPayment: boolean;
+  isDeletingPayment: boolean;
+  isUploadingPaymentEvidence: boolean;
   onOpenDocuments: () => void;
 }) {
   const sortedStages = [...stages]
@@ -261,6 +278,18 @@ export function DealOverview({
             </div>
           </div>
         </SectionCard>
+
+        <DealPaymentSummary
+          payments={payments}
+          dealAmount={Number(deal.amount ?? deal.expectedAmount ?? 0)}
+          onCreate={onCreatePayment}
+          onUpdate={onUpdatePayment}
+          onDelete={onDeletePayment}
+          onUploadEvidence={onUploadPaymentEvidence}
+          saving={isSavingPayment}
+          deleting={isDeletingPayment}
+          uploadingEvidence={isUploadingPaymentEvidence}
+        />
 
         <SectionCard
           title="Informasi Customer"
