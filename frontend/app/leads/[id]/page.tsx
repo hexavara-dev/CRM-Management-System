@@ -39,6 +39,7 @@ import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { LeadLabelMultiSelect } from "../components/lead-label-multi-select";
 import { LeadHeader } from "./components/lead-header";
+import { ScheduleSurveyDialog } from "./components/schedule-survey-dialog";
 import { LeadSummary } from "./components/lead-summary";
 import { LeadTabs } from "./components/lead-tabs";
 import { activityTypeLabel } from "./components/tabs/activities-tab";
@@ -81,6 +82,7 @@ export default function LeadDetailPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isConvertDialogOpen, setIsConvertDialogOpen] = useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
+  const [isScheduleSurveyDialogOpen, setIsScheduleSurveyDialogOpen] = useState(false);
 
   const attachments = useMemo(
     () =>
@@ -242,6 +244,7 @@ export default function LeadDetailPage() {
           <LeadHeader
             lead={lead}
             onEditClick={handleOpenEdit}
+            onScheduleSurveyClick={() => setIsScheduleSurveyDialogOpen(true)}
             onConvertClick={handleOpenConvert}
             onArchiveClick={() => setIsArchiveDialogOpen(true)}
           />
@@ -258,6 +261,12 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </SidebarInset>
+
+      <ScheduleSurveyDialog
+        lead={lead}
+        open={isScheduleSurveyDialogOpen}
+        onOpenChange={setIsScheduleSurveyDialogOpen}
+      />
 
       <LeadArchiveDialog
         open={isArchiveDialogOpen}

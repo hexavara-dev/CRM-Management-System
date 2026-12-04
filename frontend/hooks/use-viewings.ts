@@ -9,6 +9,7 @@ import type { Pagination } from "@/types/api";
 import { Viewing } from "@/types/viewing";
 
 type UpsertViewingPayload = {
+  leadId?: string;
   customerId: string;
   actorId?: string;
   statusId?: string;
@@ -73,6 +74,7 @@ export function useViewings(options: UseViewingsOptions = {}) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["viewings"] });
+      queryClient.invalidateQueries({ queryKey: ["lead"] });
       toast.success("Visit schedule created");
     },
     onError: (error: unknown) => {
@@ -96,6 +98,7 @@ export function useViewings(options: UseViewingsOptions = {}) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["viewings"] });
+      queryClient.invalidateQueries({ queryKey: ["lead"] });
       toast.success("Visit schedule updated");
     },
     onError: (error: unknown) => {

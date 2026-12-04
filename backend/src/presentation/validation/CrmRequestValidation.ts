@@ -96,6 +96,7 @@ const dealRules: Record<string, FieldRule> = {
 
 const viewingRules: Record<string, FieldRule> = {
   slotId: id(true),
+  leadId: id(true),
   customerId: { ...id(), required: true, allowEmpty: false },
   locationId: id(true),
   sourceId: id(true),

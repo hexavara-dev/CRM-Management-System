@@ -36,7 +36,7 @@ import {
   UploadCloud,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 
 type EvidenceFormData = {
@@ -55,12 +55,12 @@ function isViewingClosed(viewing: Viewing) {
 }
 
 interface VisitTabProps {
-  leadId: string;
+  viewings?: Viewing[];
 }
 
-export function VisitTab({ leadId: _leadId }: VisitTabProps) {
+export function VisitTab({ viewings = [] }: VisitTabProps) {
   const { uploadEvidence, failViewing, isUploadingEvidence, isFailing } =
-    useViewings();
+    useViewings({ enabled: false });
   const isLoading = false;
 
   const [selectedViewing, setSelectedViewing] = useState<Viewing | null>(null);
@@ -75,7 +75,14 @@ export function VisitTab({ leadId: _leadId }: VisitTabProps) {
     defaultValues: { reason: "" },
   });
 
-  const leadViewings: Viewing[] = [];
+  const leadViewings = useMemo(
+    () =>
+      [...viewings].sort(
+        (a, b) =>
+          new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime(),
+      ),
+    [viewings],
+  );
 
   const openEvidenceDialog = (viewing: Viewing) => {
     setSelectedViewing(viewing);
@@ -158,6 +165,7 @@ export function VisitTab({ leadId: _leadId }: VisitTabProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Visit Date</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead>PIC Visit</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Source</TableHead>
@@ -176,6 +184,11 @@ export function VisitTab({ leadId: _leadId }: VisitTabProps) {
                         <CalendarCheck className="size-4 text-muted-foreground" />
                         {formatDate(new Date(viewing.scheduledAt))}
                       </div>
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {viewing.unit
+                        ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ""}`
+                        : "-"}
                     </TableCell>
                     <TableCell className="text-sm">
                       {viewing.actor?.name || "-"}

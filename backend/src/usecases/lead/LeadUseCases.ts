@@ -279,6 +279,14 @@ export class LeadUseCases {
               include: {
                 status: true,
                 location: true,
+                unit: {
+                  select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                    variant: { select: { product: { select: { id: true, name: true, code: true } } } },
+                  },
+                },
                 source: true,
                 actor: { select: USER_PUBLIC_FIELDS },
                 attachments: true,

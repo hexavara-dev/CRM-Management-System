@@ -16,7 +16,7 @@ export class ViewingUseCase {
     dto: CreateViewingDTO | UpdateViewingDTO,
     tenantId: string
   ) {
-    const [slot, customer, location, source, unit, actor, status] = await Promise.all([
+    const [slot, customer, lead, location, source, unit, actor, status] = await Promise.all([
       dto.slotId
         ? this.prisma.inventorySlot.findFirst({
             where: { id: dto.slotId, tenantId },
@@ -27,6 +27,12 @@ export class ViewingUseCase {
         ? this.prisma.customer.findFirst({
             where: { id: dto.customerId, tenantId },
             select: { id: true },
+          })
+        : undefined,
+      dto.leadId
+        ? this.prisma.lead.findFirst({
+            where: { id: dto.leadId, tenantId, isDeleted: false },
+            select: { id: true, customerId: true, projectId: true },
           })
         : undefined,
       dto.locationId
@@ -44,7 +50,7 @@ export class ViewingUseCase {
       dto.unitId
         ? this.prisma.productUnit.findFirst({
             where: { id: dto.unitId, tenantId },
-            select: { id: true },
+            select: { id: true, variant: { select: { productId: true } } },
           })
         : undefined,
       dto.actorId
@@ -60,21 +66,28 @@ export class ViewingUseCase {
 
     if (dto.slotId && !slot) throw new Error('Inventory slot not found');
     if (dto.customerId && !customer) throw new Error('Customer not found');
+    if (dto.leadId && !lead) throw new Error('Lead not found');
+    if (lead && dto.customerId && lead.customerId !== dto.customerId) {
+      throw new Error('Lead does not belong to the selected customer');
+    }
     if (dto.locationId && !location) throw new Error('Location not found');
     if (dto.sourceId && !source) throw new Error('Source not found');
     if (dto.unitId && !unit) throw new Error('Project unit not found');
+    if (lead && unit && lead.projectId && unit.variant.productId !== lead.projectId) {
+      throw new Error('Project unit does not belong to the Lead project');
+    }
     if (dto.actorId && !actor) throw new Error('Actor not found');
     if (dto.statusId && !status) throw new Error('Status not found');
   }
 
-  async createViewing(dto: CreateViewingDTO) {
+  async createViewing(dto: CreateViewingDTO, createdById?: string) {
     if (!dto.tenantId || !dto.scheduledAt) {
       throw new Error('Missing required fields: tenantId or scheduledAt');
     }
 
     await this.validateRelations(dto, dto.tenantId);
 
-    if (dto.statusId) {
+    if (dto.statusId && !dto.leadId) {
       const status = await this.statusRepository.findById(dto.statusId);
       if ((status?.isClosingStatus || status?.isFailedStatus) && status.type === 'viewing') {
         throw new Error(
@@ -111,7 +124,42 @@ export class ViewingUseCase {
       data.status = { connect: { id: defaultStatus.id } };
     }
 
-    return this.viewingRepository.create(data);
+    const leadId = dto.leadId;
+    if (!leadId) return this.viewingRepository.create(data);
+
+    return this.prisma.$transaction(async (tx) => {
+      const viewing = await tx.viewing.create({
+        data,
+        include: {
+          status: true,
+          customer: true,
+          unit: { select: { id: true, code: true, name: true } },
+        },
+      });
+      const unitName = viewing.unit
+        ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ''}`
+        : undefined;
+      const summary = [
+        `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleString('id-ID')}.`,
+        unitName ? `Unit: ${unitName}.` : undefined,
+        dto.notes?.trim() ? `Catatan: ${dto.notes.trim()}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      await tx.leadActivity.create({
+        data: {
+          tenantId: dto.tenantId,
+          leadId,
+          customerId: dto.customerId,
+          actorId: createdById ?? null,
+          activityType: 'visit',
+          activityDate: dto.scheduledAt,
+          notes: { create: { tenantId: dto.tenantId, title: 'Jadwal Survey', content: summary } },
+        },
+      });
+      return viewing;
+    });
   }
 
   async getViewing(id: string, tenantId: string) {
