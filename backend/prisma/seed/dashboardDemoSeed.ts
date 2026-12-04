@@ -137,24 +137,45 @@ async function topUpLeads(prisma: PrismaClient, tenantId: string, salesUsers: Se
 async function topUpDeals(prisma: PrismaClient, tenantId: string, salesUsers: SeedSalesUser[], units: { id: string }[]) {
   const stages = await ensureDealStages(prisma, tenantId);
   const statuses = await ensureDealStatuses(prisma, tenantId);
-  const existing = await prisma.deal.findMany({ where: { tenantId }, select: { status: { select: { isFailedStatus: true, isClosingStatus: true } } } });
+  const existing = await prisma.lead.findMany({ where: { tenantId, isDeal: true }, select: { status: { select: { isFailedStatus: true, isClosingStatus: true } } } });
   const counts = { open: existing.filter((deal) => !deal.status?.isFailedStatus && !deal.status?.isClosingStatus).length, won: existing.filter((deal) => deal.status?.isClosingStatus).length, lost: existing.filter((deal) => deal.status?.isFailedStatus).length };
   const targets = { open: TARGETS.openDeals, won: TARGETS.wonDeals, lost: TARGETS.lostDeals };
-  const leads = await prisma.lead.findMany({ where: { tenantId, isDeleted: false }, orderBy: { createdAt: 'asc' }, select: { id: true, customerId: true } });
-  let sequence = await prisma.deal.count({ where: { tenantId } });
+  const leads = await prisma.lead.findMany({ where: { tenantId, isDeleted: false, isDeal: false }, orderBy: { createdAt: 'asc' }, select: { id: true, customerId: true, assignedUserId: true, sourceId: true, stageId: true, statusId: true, type: true, evidenceGrandfatheredStageIds: true } });
+  let sequence = await prisma.lead.count({ where: { tenantId, isDeal: true } });
   for (const kind of ['open', 'won', 'lost'] as const) {
     for (let index = counts[kind]; index < targets[kind]; index += 1) {
       const lead = leads[sequence % leads.length]!;
       const stage = kind === 'won' ? stages.won : kind === 'lost' ? stages.lost : stages.open;
       const status = statuses.get(kind === 'won' ? 'Won' : kind === 'lost' ? 'Lost' : 'Open')!;
       const closingDate = kind === 'open' ? null : dateInCurrentYear(sequence % 12, sequence);
-      await prisma.deal.create({ data: { tenantId, refCode: `DL-${String(sequence + 1).padStart(5, '0')}`, leadId: lead.id, assignedUserId: salesUsers[sequence % salesUsers.length]!.id, stageId: stage.id, statusId: status.id, unitId: units[sequence % units.length]!.id, dealType: 'Residential', expectedAmount: 500_000_000, amount: 500_000_000, currency: 'IDR', expectedClosingDate: dateInCurrentYear((sequence + 1) % 12, sequence), closingDate, paymentMethod: 'CASH', createdAt: dateInCurrentYear((sequence + 11) % 12, sequence) } });
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: {
+          isDeal: true,
+          converted: true,
+          convertedDate: new Date(),
+          preDealState: { assignedUserId: lead.assignedUserId, sourceId: lead.sourceId, stageId: lead.stageId, statusId: lead.statusId, type: lead.type, evidenceGrandfatheredStageIds: lead.evidenceGrandfatheredStageIds },
+          refCode: `DL-${String(sequence + 1).padStart(5, '0')}`,
+          assignedUserId: salesUsers[sequence % salesUsers.length]!.id,
+          stageId: stage.id,
+          statusId: status.id,
+          unitId: units[sequence % units.length]!.id,
+          dealType: 'Residential',
+          expectedAmount: 500_000_000,
+          amount: 500_000_000,
+          currency: 'IDR',
+          expectedClosingDate: dateInCurrentYear((sequence + 1) % 12, sequence),
+          closingDate,
+          paymentMethod: 'CASH',
+          dealCreatedAt: dateInCurrentYear((sequence + 11) % 12, sequence),
+        },
+      });
       sequence += 1;
     }
   }
 
-  const wonDeals = await prisma.deal.findMany({
-    where: { tenantId, stage: { isWonStage: true } },
+  const wonDeals = await prisma.lead.findMany({
+    where: { tenantId, isDeal: true, stage: { isWonStage: true } },
     orderBy: { refCode: 'asc' },
     select: { id: true },
   });
@@ -163,7 +184,7 @@ async function topUpDeals(prisma: PrismaClient, tenantId: string, salesUsers: Se
     const month = index % MONTHLY_REVENUE.length;
     const variation = ((index % 5) - 2) * 1_000_000;
     const amount = Math.round(MONTHLY_REVENUE[month]! / dealsPerMonth) + variation;
-    await prisma.deal.update({
+    await prisma.lead.update({
       where: { id: deal.id },
       data: { amount, expectedAmount: amount, closingDate: dateInCurrentYear(month, index) },
     });
@@ -175,7 +196,7 @@ async function normalizeSummaryHistory(prisma: PrismaClient, tenantId: string) {
     prisma.product.findMany({ where: { tenantId }, orderBy: { code: 'asc' }, select: { id: true } }),
     prisma.productVariant.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { id: true } }),
     prisma.productUnit.findMany({ where: { tenantId }, orderBy: { code: 'asc' }, select: { id: true } }),
-    prisma.deal.findMany({ where: { tenantId }, select: { id: true, status: { select: { isFailedStatus: true } }, stage: { select: { isWonStage: true } } } }),
+    prisma.lead.findMany({ where: { tenantId, isDeal: true }, select: { id: true, status: { select: { isFailedStatus: true } }, stage: { select: { isWonStage: true } } } }),
   ]);
   await Promise.all([
     ...projects.map((project, index) => prisma.product.update({ where: { id: project.id }, data: { createdAt: dateMonthsAgo(index >= projects.length - 3 ? 0 : 1 + (index % 3), index) } })),
@@ -183,7 +204,7 @@ async function normalizeSummaryHistory(prisma: PrismaClient, tenantId: string) {
     ...units.map((unit, index) => prisma.productUnit.update({ where: { id: unit.id }, data: { createdAt: dateMonthsAgo(index >= units.length - 20 ? 0 : 1 + (index % 3), index) } })),
     ...deals.map((deal, index) => {
       const currentMonthCount = deal.status?.isFailedStatus ? 1 : deal.stage?.isWonStage ? 6 : 2;
-      return prisma.deal.update({ where: { id: deal.id }, data: { createdAt: dateMonthsAgo(index < currentMonthCount ? 0 : 1 + (index % 3), index) } });
+      return prisma.lead.update({ where: { id: deal.id }, data: { dealCreatedAt: dateMonthsAgo(index < currentMonthCount ? 0 : 1 + (index % 3), index) } });
     }),
   ]);
 }

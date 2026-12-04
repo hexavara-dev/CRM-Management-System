@@ -61,6 +61,7 @@ export type ProductTypeVariant = {
   currentPrice?: number;
   minPrice?: number | null;
   stock: number;
+  priceAdditions: { id?: string; name: string; type: "NOMINAL" | "PERCENTAGE"; value: number; description?: string | null; sortOrder: number }[];
   unitCount?: number;
   specs: SpecValues;
   photos: Photo[];
@@ -91,6 +92,7 @@ export type ProjectTypeRow = {
   basePrice: number;
   currentPrice: number;
   stock: number;
+  priceAdditions?: { id?: string; name: string; type: "NOMINAL" | "PERCENTAGE"; value: number; description?: string; sortOrder: number }[];
   unitCount: number;
   photos: Photo[];
   typeVariants: ProductTypeVariant[];
@@ -157,6 +159,7 @@ async function loadProductTypes(): Promise<ProjectTypesData> {
         currentPrice: Number(option.currentPrice ?? option.basePrice),
         minPrice: option.minPrice == null ? null : Number(option.minPrice),
         stock: option.stock,
+        priceAdditions: option.priceAdditions ?? [],
         unitCount: option.unitCount,
         specs: specsOfVariant(product.attributes, option.id),
         photos: typeVariantPhotos(product.media, option.id),
@@ -214,6 +217,7 @@ function typeVariantPayload({ unitCount: _unitCount, specs, photos, ...option }:
     ...option,
     currentPrice: option.currentPrice ?? option.basePrice,
     attributes: specPayload(specs, specifications),
+    priceAdditions: option.priceAdditions ?? [],
     mediaOrder: photoOrder(photos),
   };
 }

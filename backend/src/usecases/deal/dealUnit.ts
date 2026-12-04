@@ -1,18 +1,20 @@
 import type { Prisma, ProductUnitStatus } from '@prisma/client';
 import { unitSellingPrices } from '../pricing/unitPrices.js';
+import { resolveDealLead } from './dealLead.js';
 
 type Tx = Prisma.TransactionClient;
 
 export const dealUnitSelect = {
+  id: true,
   stageId: true,
   statusId: true,
   unitId: true,
   unitClaimed: true,
   amount: true,
-  leadId: true,
+  preDealState: true,
   stage: { select: { isWonStage: true } },
   status: { select: { isFailedStatus: true, isClosingStatus: true } },
-} satisfies Prisma.DealSelect;
+} satisfies Prisma.LeadSelect;
 
 type DealUnitState = {
   stageId?: string | null;
@@ -32,8 +34,14 @@ function heldUnit(deal: DealUnitState): { unitId: string; status: ProductUnitSta
 
 /** Mengunci baris Deal lalu membaca keadaannya, supaya perubahan bersamaan berjalan berurutan. */
 export async function lockDeal(tx: Tx, id: string, tenantId: string) {
-  const locked = await tx.deal.updateMany({ where: { id, tenantId }, data: { updatedAt: new Date() } });
-  const deal = locked.count === 1 ? await tx.deal.findFirst({ where: { id, tenantId }, select: dealUnitSelect }) : null;
+  const resolved = await resolveDealLead(tx, id, tenantId);
+  const locked = await tx.lead.updateMany({
+    where: { id: resolved.id, tenantId, isDeal: true },
+    data: { updatedAt: new Date() },
+  });
+  const deal = locked.count === 1
+    ? await tx.lead.findFirst({ where: { id: resolved.id, tenantId, isDeal: true }, select: dealUnitSelect })
+    : null;
   if (!deal) throw new Error('Deal not found');
   return deal;
 }

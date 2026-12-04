@@ -7,7 +7,7 @@ import { PhotoPicker } from "@/components/projects/photo-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RupiahInput } from "@/components/ui/rupiah-input";
-import { LEGACY_SPECIFICATIONS, newVariant, specSummary, type UnitSpecification, type VariantDraft } from "@/lib/unit-specs";
+import { LEGACY_SPECIFICATIONS, newVariant, specSummary, type PriceAdditionDraft, type UnitSpecification, type VariantDraft } from "@/lib/unit-specs";
 import { cn } from "@/lib/utils";
 
 /** Batas stok per varian, sama dengan validasi backend. */
@@ -21,6 +21,51 @@ export const TYPE_FORM_CLASS = "flex min-h-0 flex-1 flex-col gap-4";
 
 const isComplete = (variant: VariantDraft) =>
   !!variant.name.trim() && variant.stock !== "" && variant.basePrice !== "";
+
+const idr = (value: number) => `Rp ${Math.round(value).toLocaleString("id-ID")}`;
+const priceAdditionTotal = (basePrice: string, additions: PriceAdditionDraft[]) =>
+  additions.reduce((total, addition) => {
+    const value = Number(addition.value) || 0;
+    return total + (addition.type === "PERCENTAGE" ? (Number(basePrice) || 0) * value / 100 : value);
+  }, 0);
+
+function PriceAdditionsEditor({ variant, onChange }: { variant: VariantDraft; onChange: (priceAdditions: PriceAdditionDraft[]) => void }) {
+  const enabled = variant.priceAdditions.length > 0;
+  const additionsTotal = priceAdditionTotal(variant.basePrice, variant.priceAdditions);
+  const referencePrice = (Number(variant.basePrice) || 0) + additionsTotal;
+  const add = () => onChange([...variant.priceAdditions, { key: crypto.randomUUID(), name: "", type: "NOMINAL", value: "", description: "" }]);
+  const update = (key: string, patch: Partial<PriceAdditionDraft>) => onChange(variant.priceAdditions.map((item) => item.key === key ? { ...item, ...patch } : item));
+  const remove = (key: string) => onChange(variant.priceAdditions.filter((item) => item.key !== key));
+  return (
+    <section className="overflow-hidden rounded-lg border border-[#D9E8F3] bg-[#F8FBFE]">
+      <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+        <label className="flex cursor-pointer items-start gap-2">
+          <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked ? [{ key: crypto.randomUUID(), name: "", type: "NOMINAL", value: "", description: "" }] : [])} className="mt-0.5 size-4 accent-[#1980C0]" />
+          <span><span className="block text-xs font-semibold text-[#1f1f1f]">Komponen Biaya Tambahan</span><span className="block text-[10px] text-[#667085]">Tambahkan komponen biaya lain sebagai acuan awal harga jual (opsional).</span></span>
+        </label>
+        {enabled && <Button type="button" variant="outline" onClick={add} className="h-7 gap-1 border-[#1980C0] bg-white px-2 text-[11px] text-[#1980C0]"><Plus className="size-3" />Tambah Komponen</Button>}
+      </div>
+      {enabled && <div className="border-t border-[#D9E8F3] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[650px] text-[11px]">
+            <thead className="bg-[#F4F8FC] text-left text-[#475467]"><tr><th className="px-3 py-2">Komponen Biaya</th><th className="px-3 py-2">Tipe</th><th className="px-3 py-2">Nilai</th><th className="px-3 py-2">Keterangan</th><th className="w-10 px-2 py-2" /></tr></thead>
+            <tbody>{variant.priceAdditions.map((addition) => <tr key={addition.key} className="border-t border-[#EEF2F6]"><td className="px-3 py-1.5"><Input required maxLength={150} value={addition.name} placeholder="Contoh: Biaya BPHTB" className="h-8 text-xs" onChange={(event) => update(addition.key, { name: event.target.value })} /></td><td className="px-3 py-1.5"><select value={addition.type} onChange={(event) => update(addition.key, { type: event.target.value as PriceAdditionDraft["type"] })} className="h-8 rounded-md border border-input bg-background px-2 text-xs"><option value="NOMINAL">Nominal</option><option value="PERCENTAGE">Persentase</option></select></td><td className="px-3 py-1.5">{addition.type === "NOMINAL" ? <RupiahInput required value={addition.value} onValueChange={(value) => update(addition.key, { value })} className="h-8 text-xs" /> : <Input required type="number" min="0" max="100" step="0.01" value={addition.value} placeholder="0" className="h-8 text-xs" onChange={(event) => update(addition.key, { value: event.target.value })} />}</td><td className="px-3 py-1.5"><Input maxLength={255} value={addition.description} placeholder={addition.type === "PERCENTAGE" ? "Contoh: 5% dari harga dasar" : "Opsional"} className="h-8 text-xs" onChange={(event) => update(addition.key, { description: event.target.value })} /></td><td className="px-2 py-1.5"><Button type="button" variant="ghost" size="icon" onClick={() => remove(addition.key)} aria-label={`Hapus ${addition.name || "komponen biaya"}`} className="size-7 text-[#D64545]"><Trash2 className="size-3.5" /></Button></td></tr>)}</tbody>
+          </table>
+        </div>
+        <div className="space-y-1 border-t border-[#D9E8F3] bg-[#E8F3FA] px-3 py-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-[#1f1f1f]">Total Komponen Biaya Tambahan</span>
+            <span className="text-sm font-semibold text-[#1980C0]">{idr(additionsTotal)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#C9DFEE] pt-1.5">
+            <span className="text-xs font-semibold text-[#1f1f1f]">Harga Acuan Jual</span>
+            <span className="text-sm font-bold text-[#075BEA]">{idr(referencePrice)}</span>
+          </div>
+        </div>
+      </div>}
+    </section>
+  );
+}
 
 /** Dua panel: info tipe dan daftar varian di kiri, form varian terpilih di kanan. */
 export function VariantEditor({
@@ -188,6 +233,7 @@ export function VariantEditor({
                   />
                 </label>
               </div>
+              <PriceAdditionsEditor variant={variant} onChange={(priceAdditions) => update(variant.key, { priceAdditions })} />
               <div>
                 <p className="mb-3 border-t border-[#EDEDED] pt-4 text-sm font-semibold text-[#1f1f1f]">Spesifikasi unit</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">

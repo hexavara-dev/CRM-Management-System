@@ -74,6 +74,9 @@ describe('type variant specifications', () => {
         update: fn({ id: 'v-1' }),
       },
       productTypeVariant: { update: fn({ id: 'tv-1' }) },
+      productTypeVariantPriceAddition: {
+        findMany: fn([]), create: fn(), update: fn(), deleteMany: fn(),
+      },
       productUnit: { findMany: fn([]) },
       productAttribute: { findMany: fn([]), create: fn(), update: fn(), deleteMany: fn() },
       productMedia: { findFirst: fn(null) },
@@ -121,6 +124,9 @@ describe('type variant specifications', () => {
       variant: { id: 'v-1', name: 'Type 36' }, typeVariantId: 'tv-2',
       typeVariant: {
         id: 'tv-2', name: 'Premium', basePrice: BigInt(1), currentPrice: BigInt(1),
+        priceAdditions: [{
+          id: 'addition-1', name: 'Biaya administrasi', type: 'NOMINAL', value: BigInt(500000), description: null, sortOrder: 0,
+        }],
         attributes: [
           { attribute: attributes[0], value: 3 },
           { attribute: attributes[1], value: 0 },
@@ -148,9 +154,16 @@ describe('type variant specifications', () => {
       { key: 'bedroom', label: 'Kamar Tidur: 3' },
       { key: 'has_garage', label: 'Memiliki Garasi' },
     ]);
+    expect(detail?.priceAdditions).toEqual([
+      { id: 'addition-1', name: 'Biaya administrasi', type: 'NOMINAL', value: 500000, description: null, sortOrder: 0 },
+    ]);
     const include = unitFindMany.mock.calls[0][0].include;
     expect(include.variant.select.attributes).toBeUndefined();
     expect(include.typeVariant.select.attributes.where).toEqual({ tenantId: 't-1', attribute: { tenantId: 't-1', isActive: true } });
+    expect(include.typeVariant.select.priceAdditions).toEqual(expect.objectContaining({
+      where: { tenantId: 't-1' },
+      orderBy: { sortOrder: 'asc' },
+    }));
   });
 });
 

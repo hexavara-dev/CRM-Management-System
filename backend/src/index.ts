@@ -144,7 +144,7 @@ const uploadUseCases = new UploadUseCases(
   customerRepoForUpload,
   attachmentRepo,
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
-  new PrismaGenericRepository((prisma as any).deal, 'deal'),
+  new PrismaGenericRepository((prisma as any).lead, 'lead'),
   undefined,
   new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity')
 );
@@ -175,7 +175,6 @@ const models = [
   'customer',
   'lead',
   'leadItem',
-  'deal',
   'leadActivity',
   'dealActivity',
   'note',
@@ -249,6 +248,8 @@ app.post('/api/deal', authMiddleware, dealDocumentUploads, createDeal.create);
 const dealStageTransition = new DealStageTransitionController(new DealStageTransitionUseCase(prisma));
 app.post('/api/deal/:id/set-stage', authMiddleware, dealDocumentUploads, dealStageTransition.transition);
 const leadStageTransition = new LeadStageTransitionController(new LeadStageTransitionUseCase(prisma));
+app.get('/api/lead/:id/survey-viewing', authMiddleware, leadStageTransition.getSurveyViewing);
+app.post('/api/lead/:id/transition-stage-with-viewing', authMiddleware, dealDocumentUploads, leadStageTransition.transitionWithViewing);
 app.post('/api/lead/:id/transition-stage', authMiddleware, dealDocumentUploads, leadStageTransition.transition);
 
 // Archive routes are explicit: archive state is not generic Lead CRUD.
@@ -266,16 +267,6 @@ app.post('/api/leads/archive/bulk-permanent-delete', authMiddleware, leadArchive
 const modelIncludes: Record<string, any> = {
   customer: { organization: true },
   organization: {},
-  deal: {
-    lead: { include: { customer: { include: { organization: true } } } },
-    status: true,
-    stage: true,
-    source: true,
-    assignedUser: {
-      select: { id: true, tenantId: true, email: true, name: true, role: true, createdAt: true },
-    },
-    attachments: true,
-  },
   lead: {
     customer: { include: { organization: true } },
     status: true,
@@ -298,6 +289,22 @@ const modelIncludes: Record<string, any> = {
   },
 };
 
+const dealCrudController = new DealController(
+  new DealUseCases(
+    requireRepository('lead'),
+    requireRepository('dealActivity'),
+    requireRepository('lead'),
+    requireRepository('user'),
+    requireRepository('stage'),
+    requireRepository('status'),
+    prisma,
+  ),
+);
+app.get('/api/deal', authMiddleware, (req, res) => dealCrudController.getAll(req, res));
+app.get('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.getById(req, res));
+app.put('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.update(req, res));
+app.delete('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.delete(req, res));
+
 models.forEach((modelName) => {
   // These models require dedicated authorization rules and must never receive generic CRUD routes.
   if (['company', 'user', 'auditLog'].includes(modelName)) return;
@@ -311,7 +318,7 @@ models.forEach((modelName) => {
   if (modelName === 'lead') {
     const useCases = new LeadUseCases(
       repo,
-      requireRepository('deal'),
+      repo,
       requireRepository('leadActivity'),
       requireRepository('status'),
       requireRepository('stage'),
@@ -326,17 +333,6 @@ models.forEach((modelName) => {
     app.post(`/api/${routeName}/:id/set-stage`, authMiddleware, (req, res) =>
       controller.setStage(req, res)
     );
-  } else if (modelName === 'deal') {
-    const useCases = new DealUseCases(
-      repo,
-      requireRepository('dealActivity'),
-      requireRepository('lead'),
-      requireRepository('user'),
-      requireRepository('stage'),
-      requireRepository('status'),
-      prisma
-    );
-    controller = new DealController(useCases);
   } else if (modelName === 'task') {
     const useCases = new TaskUseCases(repo, prisma);
     controller = new TaskController(useCases);

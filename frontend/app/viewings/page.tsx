@@ -50,6 +50,9 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { ViewingsCalendar } from "./components/viewings-calendar";
+import { ViewingScheduleFormFields } from "./components/viewing-schedule-form-fields";
+import { ViewingStatusOption } from "./components/viewing-status-option";
+import { viewingFormStatusOptions } from "./components/viewing-form-statuses";
 import {
   ViewingSortField,
   ViewingSortOrder,
@@ -294,35 +297,7 @@ export default function ViewingsPage() {
     [viewingStatuses],
   );
 
-  const editableStatusOptions = useMemo(
-    () =>
-      statusOptions.filter(
-        (status) => !status.isClosingStatus && !status.isFailedStatus,
-      ),
-    [statusOptions],
-  );
-
-  const selectedViewingStatus = viewingStatuses.find(
-    (status) => status.id === selectedViewing?.statusId,
-  );
-  const isSelectedViewingFinal = Boolean(
-    selectedViewingStatus?.isClosingStatus || selectedViewingStatus?.isFailedStatus,
-  );
-  const editStatusOptions = useMemo(() => {
-    if (!selectedViewingStatus || !isSelectedViewingFinal) {
-      return editableStatusOptions;
-    }
-    return [
-      {
-        value: selectedViewingStatus.id,
-        label: selectedViewingStatus.name,
-        color: selectedViewingStatus.color,
-        isClosingStatus: selectedViewingStatus.isClosingStatus,
-        isFailedStatus: selectedViewingStatus.isFailedStatus,
-      },
-      ...editableStatusOptions,
-    ];
-  }, [editableStatusOptions, isSelectedViewingFinal, selectedViewingStatus]);
+  const editStatusOptions = useMemo(() => viewingFormStatusOptions(viewingStatuses), [viewingStatuses]);
 
   const durationOptions = useMemo(() => {
     const minutes = new Set(DURATION_PRESETS);
@@ -506,115 +481,7 @@ export default function ViewingsPage() {
                 </DialogHeader>
                 <FormProvider {...addForm}>
                   <form onSubmit={addForm.handleSubmit(onSubmitAdd)} className="flex min-h-0 flex-1 flex-col">
-                    <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
-                    <FormSelect
-                      name="customerId"
-                      label="Nama Customer"
-                      required
-                      placeholder="Pilih customer"
-                      options={customerOptions}
-                      className="col-span-2"
-                      searchable
-                      filterOptionsBySearch
-                      portalInsideDialog
-                      searchValue={customerSearch}
-                      searchPlaceholder="Cari nama atau nomor HP customer..."
-                      onSearchChange={setCustomerSearch}
-                      isLoading={isCustomersLoading}
-                    />
-                    <FormSelect
-                      name="projectId"
-                      label="Proyek"
-                      required
-                      placeholder="Pilih proyek"
-                      options={projectOptions}
-                      className="col-span-1"
-                      searchable
-                      filterOptionsBySearch
-                      portalInsideDialog
-                      disabled={
-                        isProjectsLoading || projectOptions.length === 0
-                      }
-                      onValueChange={() => addForm.setValue("unitId", "")}
-                    />
-                    <FormSelect
-                      name="unitId"
-                      label="Unit"
-                      required
-                      placeholder={
-                        addProjectId
-                          ? "Pilih unit"
-                          : "Pilih proyek terlebih dahulu"
-                      }
-                      options={unitOptions(addUnits)}
-                      className="col-span-1"
-                      searchable
-                      filterOptionsBySearch
-                      portalInsideDialog
-                      disabled={!addProjectId || isAddUnitsLoading}
-                      isLoading={isAddUnitsLoading}
-                    />
-                    <FormSelect
-                      name="actorId"
-                      label="PIC Visit"
-                      placeholder="Select sales"
-                      options={salesOptions}
-                      className="col-span-1"
-                      searchable
-                      filterOptionsBySearch
-                      portalInsideDialog
-                    />
-                    <FormInput
-                      name="visitDate"
-                      label="Tanggal Visit"
-                      required
-                      type="date"
-                      className="col-span-1"
-                    />
-                    <FormInput
-                      name="visitTime"
-                      label="Jam Visit"
-                      required
-                      type="time"
-                      className="col-span-1"
-                    />
-                    <FormSelect
-                      name="durationMinutes"
-                      label="Durasi"
-                      required
-                      placeholder="Select duration"
-                      options={durationOptions}
-                      className="col-span-1"
-                    />
-                    <FormSelect
-                      name="statusId"
-                      label="Status"
-                      placeholder="Select viewing status"
-                      options={editableStatusOptions}
-                      renderOption={(option) => (
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate">{option.label}</span>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {option.color || "#64748B"}
-                          </span>
-                          <span
-                            className="size-3 shrink-0 rounded-full border border-black/10"
-                            style={{ backgroundColor: option.color || "#64748B" }}
-                          />
-                        </span>
-                      )}
-                      className="col-span-1"
-                      disabled={editableStatusOptions.length === 0}
-                    />
-                    <div className="col-span-2">
-                      <FormTextarea
-                        name="notes"
-                        label="Notes"
-                        placeholder="Tulis ringkasan hasil survey..."
-                        rows={4}
-                      />
-                    </div>
-                    </div>
+                    <ViewingScheduleFormFields />
                     <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
                       <Button
                         type="button"
@@ -786,20 +653,9 @@ export default function ViewingsPage() {
                 label="Status"
                 placeholder="Select viewing status"
                 options={editStatusOptions}
-                renderOption={(option) => (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">{option.label}</span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {option.color || "#64748B"}
-                    </span>
-                    <span
-                      className="size-3 shrink-0 rounded-full border border-black/10"
-                      style={{ backgroundColor: option.color || "#64748B" }}
-                    />
-                  </span>
-                )}
+                renderOption={(option, selected) => <ViewingStatusOption option={option} selected={selected} />}
                 className="col-span-1"
-                disabled={isSelectedViewingFinal || editStatusOptions.length === 0}
+                disabled={editStatusOptions.length === 0}
               />
               <div className="col-span-2">
                 <FormTextarea

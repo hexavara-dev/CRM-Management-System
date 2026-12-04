@@ -45,17 +45,23 @@ export class NoteUseCases {
         select: {
           deal: {
             select: {
-              lead: {
-                select: {
-                  id: true,
-                  customer: {
-                    select: { firstName: true, lastName: true },
-                  },
-                },
-              },
+              id: true,
+              customer: { select: { firstName: true, lastName: true } },
             },
           },
         },
+      },
+    };
+  }
+
+  private present(note: any) {
+    const deal = note.dealActivity?.deal;
+    if (!deal) return note;
+    return {
+      ...note,
+      dealActivity: {
+        ...note.dealActivity,
+        deal: { ...deal, lead: { id: deal.id, customer: deal.customer } },
       },
     };
   }
@@ -69,11 +75,12 @@ export class NoteUseCases {
   async getById(id: string, tenantId: string) {
     const note = await this.noteRepository.findOne({ id, tenantId }, this.defaultInclude);
     if (!note) throw new Error('Note not found');
-    return note;
+    return this.present(note);
   }
 
   async getAll(tenantId: string) {
-    return this.noteRepository.findAll({ where: { tenantId }, include: this.defaultInclude });
+    const notes = await this.noteRepository.findAll({ where: { tenantId }, include: this.defaultInclude });
+    return notes.map((note: any) => this.present(note));
   }
 
   async update(id: string, data: any, tenantId: string) {

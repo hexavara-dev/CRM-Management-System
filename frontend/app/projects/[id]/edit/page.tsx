@@ -10,6 +10,7 @@ import { ProjectWizard, type WizardInitial } from "@/app/projects/create/project
 import { typePhotos, typeVariantPhotos } from "@/lib/photos";
 import { specsOfVariant } from "@/lib/unit-specs";
 import { useProjectEditData, type ProjectEditData } from "@/hooks/use-projects";
+import { nestLocationNodes } from "@/app/projects/create/location-tree";
 
 function toWizardInitial(project: ProjectEditData): WizardInitial {
   const variantName = new Map(project.variants.map((variant) => [variant.id, variant.name]));
@@ -25,6 +26,14 @@ function toWizardInitial(project: ProjectEditData): WizardInitial {
       code: option.code ?? "",
       stock: String(option.stock),
       basePrice: String(option.basePrice),
+      priceAdditions: option.priceAdditions.map((addition) => ({
+        id: addition.id,
+        key: addition.id,
+        name: addition.name,
+        type: addition.type,
+        value: String(addition.value),
+        description: addition.description ?? "",
+      })),
       specs: specsOfVariant(project.attributes, option.id),
       photos: typeVariantPhotos(project.media, option.id),
     })),
@@ -44,13 +53,15 @@ function toWizardInitial(project: ProjectEditData): WizardInitial {
       siteplanImg: project.category.siteplanImg ?? "",
     },
     unitTypes,
-    locations: project.locations.map((location) => ({
-      id: location.id,
-      persistedId: location.id,
-      parentId: location.parentId === project.category.id ? "root" : (location.parentId ?? "root"),
-      name: location.name,
-      level: location.type.charAt(0) + location.type.slice(1).toLowerCase(),
-    })),
+    locations: nestLocationNodes(
+      project.locations.map((location) => ({
+        id: location.id,
+        parentId: location.parentId === project.category.id ? null : location.parentId,
+        name: location.name,
+        level: location.type.charAt(0) + location.type.slice(1).toLowerCase(),
+      })),
+      project.category.id,
+    ),
     units: project.units.map((unit) => ({
       id: unit.id,
       persistedId: unit.id,
