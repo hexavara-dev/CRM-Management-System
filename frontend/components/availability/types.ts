@@ -16,7 +16,11 @@ export interface ProjectAvailability {
   code: string;
   name: string;
   location: string;
+  companyName: string;
   image: string | null;
+  minPrice: number | null;
+  maxPrice: number | null;
+  typeCount: number;
   total: number;
   available: number;
   processing: number;

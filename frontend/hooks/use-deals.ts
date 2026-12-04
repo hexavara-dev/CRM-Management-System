@@ -1,178 +1,162 @@
+import { invalidateDealData } from "@/hooks/use-create-deal";
 import api from "@/lib/api";
-import { DealFormData } from "@/schemas/deal.schema";
-import { PaginatedResponse } from "@/types/api";
-import { Deal } from "@/types/deal";
+import { apiErrorMessage } from "@/lib/api-error";
+import type { Deal, DealPaymentMethod, DealSummary } from "@/types/deal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-function normalizeCollection<T>(payload: unknown): T[] {
-  if (Array.isArray(payload)) return payload as T[];
-
-  const data = (payload as { data?: unknown } | undefined)?.data;
-  if (Array.isArray(data)) return data as T[];
-
-  const nestedData = (data as { data?: unknown } | undefined)?.data;
-  if (Array.isArray(nestedData)) return nestedData as T[];
-
-  const dataPerPage = (data as { data_per_page?: unknown } | undefined)
-    ?.data_per_page;
-  if (Array.isArray(dataPerPage)) return dataPerPage as T[];
-
-  return [];
-}
-
-type ConvertDealPayload = {
-  tenantId?: string;
+export type DealFilters = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  stageId?: string;
+  projectId?: string;
+  paymentMethod?: DealPaymentMethod;
+  bankName?: string;
+  assignedUserId?: string;
+  startDate?: string;
+  endDate?: string;
+};
+type DealResponse = {
+  data: Deal[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+  summary: DealSummary;
+};
+export type DealPayload = {
   leadId?: string;
   assignedUserId?: string;
+  stageId?: string;
+  statusId?: string;
+  unitId?: string;
   expectedAmount?: number;
   amount?: number;
   currency?: string;
+  expectedClosingDate?: string | null;
+  paymentMethod?: DealPaymentMethod;
+  bankName?: string | null;
+  notes?: string | null;
+  financingBankId?: string | null;
 };
-
-type UseDealsOptions = {
-  page?: number;
-  limit?: number;
-  useServerPagination?: boolean;
-  additionalParams?: Record<string, unknown>;
-  getAll?: boolean;
+export type DealStageTransitionPayload = {
+  id: string;
+  targetStageId: string;
+  expectedSourceStageId: string;
+  documents?: { name: string; file: File }[];
 };
-
-export function useDeals(options: UseDealsOptions = {}) {
-  const {
-    page,
-    limit,
-    useServerPagination,
-    additionalParams,
-    getAll = false,
-  } = options;
+export type DealUnitOption = {
+  id: string;
+  code: string;
+  status: string;
+  variant: { id: string; name: string; currentPrice: number };
+  typeVariant: { id: string; name: string; currentPrice: number };
+};
+export function useDeals(filters: DealFilters = {}, enabled = true) {
   const queryClient = useQueryClient();
-
-  const queryParams = {
-    ...(additionalParams ?? {}),
-    ...(useServerPagination &&
-    typeof page === "number" &&
-    typeof limit === "number"
-      ? { page, limit }
-      : {}),
-  };
-
-  const dealsQuery = useQuery<PaginatedResponse<Deal[]>>({
-    queryKey: ["deals", { page, limit, useServerPagination, additionalParams }],
-    queryFn: async () => {
-      const response = await api.get<PaginatedResponse<Deal[]>>("/api/deal", {
-        params: queryParams,
-      });
-      const totalPages = response.data.meta?.totalPages;
-      if (
-        useServerPagination &&
-        typeof page === "number" &&
-        typeof limit === "number" &&
-        typeof totalPages === "number" &&
-        page > Math.max(totalPages, 1)
-      ) {
-        const correctedPage = Math.max(totalPages, 1);
-        const correctedResponse = await api.get<PaginatedResponse<Deal[]>>(
-          "/api/deal",
-          { params: { ...queryParams, page: correctedPage } },
-        );
-        return correctedResponse.data;
-      }
-      return response.data;
-    },
-    enabled: getAll || useServerPagination === true,
+  const query = useQuery({
+    queryKey: ["deals", filters],
+    queryFn: async () =>
+      (await api.get<DealResponse>("/api/deal", { params: filters })).data,
+    enabled,
   });
-
-  const createDealMutation = useMutation<Deal, unknown, ConvertDealPayload>({
-    mutationFn: async (data) => {
-      const payload = {
-        ...data,
-        expectedAmount: data.expectedAmount ?? data.amount,
-      };
-
-      const response = await api.post<Deal>("/api/deal", payload);
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["deals"] });
-      toast.success("Deal created successfully");
-    },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { error?: string } } };
-      toast.error(err.response?.data?.error || "Failed to create deal");
-    },
-  });
-
-  const updateDealMutation = useMutation({
+  const invalidate = () => invalidateDealData(queryClient);
+  const update = useMutation({
     mutationFn: async ({
       id,
       data,
-    }: {
-      id: string;
-      data: Partial<DealFormData>;
-    }) => {
-      const { expectedClosingDate, ...rest } = data;
-      const processedData = {
-        ...rest,
-        ...(expectedClosingDate !== undefined && {
-          expectedClosingDate:
-            expectedClosingDate.trim() !== ""
-              ? new Date(expectedClosingDate).toISOString()
-              : null,
+    }: { id: string; data: Partial<DealPayload> }) =>
+      (await api.put<Deal>(`/api/deal/${id}`, data)).data,
+    onSuccess: (_, variables) => {
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["deal", variables.id] });
+      queryClient.invalidateQueries({
+        queryKey: ["deal-history", variables.id],
+      });
+      toast.success("Deal berhasil diperbarui.");
+    },
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, "Gagal memperbarui Deal.")),
+  });
+  const transition = useMutation({
+    mutationFn: async ({ id, targetStageId, expectedSourceStageId, documents = [] }: DealStageTransitionPayload) => {
+      const form = new FormData();
+      form.append(
+        "payload",
+        JSON.stringify({
+          targetStageId,
+          expectedSourceStageId,
+          documents: documents.map(({ name }, fileIndex) => ({ name, fileIndex })),
         }),
-      };
-      const response = await api.put<Deal>(`/api/deal/${id}`, processedData);
-      return response.data;
+      );
+      for (const { file } of documents) form.append("documents", file);
+      return (await api.post<{ id: string; stageId: string; statusId?: string | null }>(`/api/deal/${id}/set-stage`, form)).data;
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["deals"] });
+      invalidate();
       queryClient.invalidateQueries({ queryKey: ["deal", variables.id] });
-      toast.success("Deal updated successfully");
+      queryClient.invalidateQueries({ queryKey: ["deal-history", variables.id] });
+      toast.success("Fase Deal berhasil diperbarui.");
     },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { error?: string } } };
-      toast.error(err.response?.data?.error || "Failed to update deal");
-    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal memindahkan fase Deal.")),
   });
-
-  const deleteDealMutation = useMutation({
+  const remove = useMutation({
     mutationFn: async (id: string) => {
-      const response = await api.delete(`/api/deal/${id}`);
-      return response.data;
+      await api.delete(`/api/deal/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["deals"] });
-      toast.success("Deal deleted successfully");
+      invalidate();
+      toast.success("Deal dihapus permanen.");
     },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { error?: string } } };
-      toast.error(err.response?.data?.error || "Failed to delete deal");
-    },
+    onError: (error) =>
+      toast.error(apiErrorMessage(error, "Gagal menghapus Deal.")),
   });
-
   return {
-    deals: normalizeCollection<Deal>(dealsQuery.data),
-    pagination: dealsQuery.data?.meta ?? null,
-    isLoading: dealsQuery.isLoading,
-    isFetching: dealsQuery.isFetching,
-    isSuccess: dealsQuery.isSuccess,
-    isError: dealsQuery.isError,
-    createDeal: createDealMutation.mutateAsync,
-    updateDeal: updateDealMutation.mutateAsync,
-    deleteDeal: deleteDealMutation.mutateAsync,
-    isCreating: createDealMutation.isPending,
-    isUpdating: updateDealMutation.isPending,
-    isDeleting: deleteDealMutation.isPending,
+    deals: query.data?.data ?? [],
+    pagination: query.data?.meta,
+    summary: query.data?.summary,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    isSuccess: query.isSuccess,
+    isError: query.isError,
+    updateDeal: update.mutateAsync,
+    transitionDealStage: transition.mutateAsync,
+    deleteDeal: remove.mutateAsync,
+    isUpdating: update.isPending,
+    isTransitioning: transition.isPending,
+    isDeleting: remove.isPending,
   };
 }
-
 export function useDealDetail(id: string) {
   return useQuery({
     queryKey: ["deal", id],
-    queryFn: async () => {
-      const response = await api.get<Deal>(`/api/deal/${id}`);
-      return response.data;
-    },
+    queryFn: async () => (await api.get<Deal>(`/api/deal/${id}`)).data,
     enabled: !!id,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useDealUnits(projectId?: string | null) {
+  return useQuery({
+    queryKey: ["deal-units", projectId],
+    queryFn: async () => {
+      if (!projectId) return [];
+      const params = { page: 1, limit: 100, productId: projectId };
+      const first = (
+        await api.get<{ data: DealUnitOption[]; meta: { totalPages: number } }>(
+          "/api/units",
+          { params },
+        )
+      ).data;
+      if (first.meta.totalPages <= 1) return first.data;
+      const rest = await Promise.all(
+        Array.from({ length: first.meta.totalPages - 1 }, (_, index) =>
+          api.get<{ data: DealUnitOption[] }>("/api/units", {
+            params: { ...params, page: index + 2 },
+          }),
+        ),
+      );
+      return [...first.data, ...rest.flatMap((response) => response.data.data)];
+    },
+    enabled: !!projectId,
   });
 }

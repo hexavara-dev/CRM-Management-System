@@ -8,8 +8,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
-import { PageHeading } from "@/components/PageHeading";
+import { AppSidebar } from "@/components/Sidebar";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -74,7 +74,8 @@ export default function PricingPage() {
   const options = usePriceFilterOptions(productId);
 
   /**
-   * Lokasi di bawah project terpilih, dipisah menjadi Cluster/Zona dan Blok.
+   * Lokasi di bawah project terpilih: tingkat teratas (Cluster/Tower) dan tingkat paling bawah
+   * (Blok/Lantai), apa pun nama levelnya.
    * Keterangan berisi jenis lokasi dan jalur induknya di dalam project.
    */
   const { clusterOptions, blockOptions } = useMemo(() => {
@@ -105,15 +106,16 @@ export default function PricingPage() {
 
     const clusters: ComboOption[] = [];
     const blocks: ComboOption[] = [];
+    const hasChildren = new Set(all.map((c) => c.parentId));
     for (const c of all) {
       if (c.id === root || c.type === "CATEGORY") continue;
       const ancestors = ancestorsInProject(c.id);
       if (!ancestors) continue;
-      if (c.type === "BLOCK") {
-        if (!clusterId || ancestors.includes(clusterId)) blocks.push(toOption(c, ancestors));
-      } else {
-        clusters.push(toOption(c, ancestors));
-      }
+      const top = ancestors.length === 0;
+      const leaf = !hasChildren.has(c.id);
+      // Lokasi tanpa sub-lokasi di tingkat teratas cukup muncul sebagai pilihan teratas.
+      if (top) clusters.push(toOption(c, ancestors));
+      else if (leaf && (!clusterId || ancestors.includes(clusterId))) blocks.push(toOption(c, ancestors));
     }
     return { clusterOptions: clusters.sort(byHint), blockOptions: blocks.sort(byHint) };
   }, [options.locations.data, options.project.data, clusterId]);
@@ -161,14 +163,8 @@ export default function PricingPage() {
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <header className="flex shrink-0 items-center gap-2 px-4 pt-3 empty:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <PageHeader title="Pricing" breadcrumbs={["Pricing Management", "Pricing"]} />
         <div className="space-y-4 p-4">
-          <PageHeading />
-
-          <hr className="border-[#EDEDED]" />
-
           <div className={cn("grid grid-cols-2 gap-3", PRICE_APPROVAL_ENABLED ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
             {selectedProject ? (
               <StatCard label="Project" value={selectedProject.name} color="text-[#1980C0]" hint="Filter project aktif" />
@@ -244,7 +240,7 @@ export default function PricingPage() {
                   <SearchableSelect
                     className="lg:flex-1"
                     value={clusterId}
-                    placeholder="Semua cluster"
+                    placeholder="Semua cluster / tower"
                     disabled={!productId || (!locationLoading && clusterOptions.length === 0)}
                     disabledHint={productId ? "Tidak ada cluster" : "Pilih project dulu"}
                     loading={locationLoading}
@@ -258,7 +254,7 @@ export default function PricingPage() {
                   <SearchableSelect
                     className="lg:flex-1"
                     value={blockId}
-                    placeholder="Semua blok"
+                    placeholder="Semua blok / lantai"
                     disabled={!productId}
                     disabledHint="Pilih project dulu"
                     loading={locationLoading}
@@ -393,7 +389,7 @@ export default function PricingPage() {
                               )}
                             </div>
                             <p className="mt-0.5 whitespace-nowrap text-xs text-[#6b6b6b]">
-                              {row.product.name} · {row.variant.name} · {row.location.name}
+                              {row.product.name} · {row.variant.name} · {row.location.path || row.location.name}
                             </p>
                           </TableCell>
                           <TableCell>

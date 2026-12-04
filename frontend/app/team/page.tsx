@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { FormInput } from "@/components/ui/form-input";
+import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
@@ -22,6 +23,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useUsers } from "@/hooks/use-users";
+import { roleLabel } from "@/lib/roles";
 import type { User } from "@/types/user";
 import { createUserSchema, CreateUserFormData } from "@/schemas/user.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -61,9 +63,7 @@ export default function TeamPage() {
       {
         accessorKey: "role",
         header: "Role",
-        cell: ({ row }) => (
-          <span className="capitalize">{row.getValue("role")}</span>
-        ),
+        cell: ({ row }) => roleLabel(row.getValue<string>("role")),
       },
       {
         accessorKey: "createdAt",
@@ -136,6 +136,7 @@ export default function TeamPage() {
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
           <div className="flex flex-1 items-center justify-between">
             <h1 className="text-lg font-semibold">Team Management</h1>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>

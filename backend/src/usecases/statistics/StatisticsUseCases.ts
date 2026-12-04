@@ -1,6 +1,17 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 
 export interface StatisticsResult {
+  totalProjectActive: number;
+  totalProducts: number;
+  totalUnits: number;
+  summaryChanges: {
+    projects: number | null;
+    products: number | null;
+    units: number | null;
+    ongoingDeals: number | null;
+    wonDeals: number | null;
+    lostDeals: number | null;
+  };
   totalLeads: number;
   ongoingDeals: number;
   wonDeals: number;
@@ -13,6 +24,18 @@ export interface StatisticsResult {
   recentLeads: any[]; // Returning raw Prisma objects
   recentDeals: any[];
   pendingTasks: any[];
+  leadPipeline: Array<{ id: string; name: string; color: string | null; count: number }>;
+  dealPipeline: Array<{ id: string; name: string; color: string | null; count: number }>;
+  upcomingVisits: any[];
+  availability: {
+    available: number;
+    processing: number;
+    reserved: number;
+    sold: number;
+    blocked: number;
+    notYetCreated: number;
+    total: number;
+  };
 }
 
 export class StatisticsUseCases {
@@ -33,6 +56,21 @@ export class StatisticsUseCases {
           }
         : {};
 
+    const currentMonthStart = new Date();
+    currentMonthStart.setDate(1);
+    currentMonthStart.setHours(0, 0, 0, 0);
+    const percentageChange = (current: number, previous: number) =>
+      previous === 0 ? (current === 0 ? 0 : null) : Math.round(((current - previous) / previous) * 100);
+    const openDealStatus: Prisma.DealWhereInput = {
+      OR: [
+        { statusId: null },
+        { status: { is: { isClosingStatus: false, isFailedStatus: false } } },
+      ],
+    };
+    const nonLostDealStatus: Prisma.DealWhereInput = {
+      OR: [{ statusId: null }, { status: { is: { isFailedStatus: false } } }],
+    };
+
     // 1. Total Leads
     const totalLeads = await this.prisma.lead.count({
       where: { tenantId, isDeleted: false, ...dateFilter },
@@ -43,9 +81,7 @@ export class StatisticsUseCases {
       where: {
         tenantId,
         ...dateFilter,
-        stage: {
-          isTerminalStage: false,
-        },
+        ...openDealStatus,
       },
     });
 
@@ -54,7 +90,7 @@ export class StatisticsUseCases {
       where: {
         tenantId,
         ...dateFilter,
-        stage: { isWonStage: true },
+        status: { is: { isClosingStatus: true } },
       },
     });
 
@@ -136,7 +172,7 @@ export class StatisticsUseCases {
       where: {
         tenantId,
         ...dateFilter,
-        stage: { isWonStage: true },
+        status: { is: { isClosingStatus: true } },
       },
       _avg: { amount: true },
     });
@@ -148,7 +184,7 @@ export class StatisticsUseCases {
     const wonDealsForTrend = await this.prisma.deal.findMany({
       where: {
         tenantId,
-        stage: { isWonStage: true },
+        status: { is: { isClosingStatus: true } },
         closingDate: { not: null },
         ...dateFilter,
       },
@@ -199,7 +235,7 @@ export class StatisticsUseCases {
 
     // 11. Recent Deals
     const recentDeals = await this.prisma.deal.findMany({
-      where: { tenantId, ...dateFilter },
+      where: { tenantId, ...dateFilter, ...nonLostDealStatus },
       orderBy: { createdAt: 'desc' },
       take: 5,
       include: {
@@ -228,7 +264,121 @@ export class StatisticsUseCases {
       },
     });
 
+    const [totalProjectActive, totalProducts, totalUnits, leadStages, dealStages] =
+      await Promise.all([
+        this.prisma.product.count({ where: { tenantId, isActive: true } }),
+        // A product belongs to one product category and is counted only after it
+        // has at least one product type. This avoids counting structural categories.
+        this.prisma.product.count({ where: { tenantId, variants: { some: {} } } }),
+        this.prisma.productUnit.count({ where: { tenantId } }),
+        this.prisma.stage.findMany({
+          where: { tenantId, entityType: 'lead', isActive: true },
+          orderBy: { position: 'asc' },
+          select: { id: true, name: true, color: true },
+        }),
+        this.prisma.stage.findMany({
+          where: { tenantId, entityType: 'deal', isActive: true },
+          orderBy: { position: 'asc' },
+          select: { id: true, name: true, color: true },
+        }),
+      ]);
+
+    const [previousProjects, previousProducts, previousUnits, previousOngoingDeals, previousWonDeals, previousLostDeals] =
+      await Promise.all([
+        this.prisma.product.count({ where: { tenantId, isActive: true, createdAt: { lt: currentMonthStart } } }),
+        this.prisma.product.count({ where: { tenantId, variants: { some: {} }, createdAt: { lt: currentMonthStart } } }),
+        this.prisma.productUnit.count({ where: { tenantId, createdAt: { lt: currentMonthStart } } }),
+        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, ...openDealStatus } }),
+        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, status: { is: { isClosingStatus: true } } } }),
+        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, status: { isFailedStatus: true } } }),
+      ]);
+
+    const [leadStageCounts, dealStageCounts, upcomingVisits, unitStatusCounts, stockTotals] =
+      await Promise.all([
+        this.prisma.lead.groupBy({
+          by: ['stageId'],
+          // Sama dengan daftar Leads Management: Lead yang diarsipkan tidak dihitung.
+          where: { tenantId, isDeleted: false, archivedAt: null, stageId: { not: null } },
+          _count: { _all: true },
+        }),
+        this.prisma.deal.groupBy({
+          by: ['stageId'],
+          where: { tenantId, stageId: { not: null }, ...nonLostDealStatus },
+          _count: { _all: true },
+        }),
+        this.prisma.viewing.findMany({
+          where: { tenantId, scheduledAt: { gte: new Date() } },
+          orderBy: { scheduledAt: 'asc' },
+          take: 5,
+          select: {
+            id: true,
+            scheduledAt: true,
+            durationMinutes: true,
+            name: true,
+            customer: { select: { firstName: true, lastName: true } },
+            location: { select: { name: true } },
+            unit: {
+              select: {
+                code: true,
+                variant: {
+                  select: {
+                    name: true,
+                    product: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.productUnit.groupBy({
+          by: ['status'],
+          where: { tenantId },
+          _count: { _all: true },
+        }),
+        this.prisma.productTypeVariant.aggregate({
+          where: { tenantId },
+          _sum: { stock: true },
+        }),
+      ]);
+
+    const countByStage = new Map(
+      [...leadStageCounts, ...dealStageCounts].map((item) => [
+        item.stageId,
+        item._count._all,
+      ])
+    );
+    const leadPipeline = leadStages.map((stage) => ({
+      ...stage,
+      count: countByStage.get(stage.id) ?? 0,
+    }));
+    const dealPipeline = dealStages.map((stage) => ({
+      ...stage,
+      count: countByStage.get(stage.id) ?? 0,
+    }));
+
+    const availabilityCounts = new Map(
+      unitStatusCounts.map((item) => [item.status, item._count._all])
+    );
+    const available = availabilityCounts.get('AVAILABLE') ?? 0;
+    const processing = availabilityCounts.get('BOOKED') ?? 0;
+    const reserved = availabilityCounts.get('RESERVED') ?? 0;
+    const sold = availabilityCounts.get('SOLD') ?? 0;
+    const blocked = availabilityCounts.get('BLOCKED') ?? 0;
+    const declaredStock = Number(stockTotals._sum.stock ?? 0);
+    const notYetCreated = Math.max(declaredStock - totalUnits, 0);
+
     return {
+      totalProjectActive,
+      totalProducts,
+      totalUnits,
+      summaryChanges: {
+        projects: percentageChange(totalProjectActive, previousProjects),
+        products: percentageChange(totalProducts, previousProducts),
+        units: percentageChange(totalUnits, previousUnits),
+        ongoingDeals: percentageChange(ongoingDeals, previousOngoingDeals),
+        wonDeals: percentageChange(wonDeals, previousWonDeals),
+        lostDeals: percentageChange(lostDeals, previousLostDeals),
+      },
       totalLeads,
       ongoingDeals,
       wonDeals,
@@ -241,6 +391,18 @@ export class StatisticsUseCases {
       recentLeads,
       recentDeals,
       pendingTasks,
+      leadPipeline,
+      dealPipeline,
+      upcomingVisits,
+      availability: {
+        available,
+        processing,
+        reserved,
+        sold,
+        blocked,
+        notYetCreated,
+        total: available + processing + reserved + sold + blocked + notYetCreated,
+      },
     };
   }
 }

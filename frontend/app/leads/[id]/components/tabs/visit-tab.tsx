@@ -55,18 +55,13 @@ function isViewingClosed(viewing: Viewing) {
 }
 
 interface VisitTabProps {
-  leadId: string;
+  viewings?: Viewing[];
 }
 
-export function VisitTab({ leadId }: VisitTabProps) {
-  const {
-    viewings,
-    isLoading,
-    uploadEvidence,
-    failViewing,
-    isUploadingEvidence,
-    isFailing,
-  } = useViewings();
+export function VisitTab({ viewings = [] }: VisitTabProps) {
+  const { uploadEvidence, failViewing, isUploadingEvidence, isFailing } =
+    useViewings({ enabled: false });
+  const isLoading = false;
 
   const [selectedViewing, setSelectedViewing] = useState<Viewing | null>(null);
   const [isEvidenceDialogOpen, setIsEvidenceDialogOpen] = useState(false);
@@ -82,14 +77,11 @@ export function VisitTab({ leadId }: VisitTabProps) {
 
   const leadViewings = useMemo(
     () =>
-      viewings
-        .filter((viewing) => viewing.leadId === leadId)
-        .sort(
-          (a, b) =>
-            new Date(b.scheduledAt).getTime() -
-            new Date(a.scheduledAt).getTime(),
-        ),
-    [viewings, leadId],
+      [...viewings].sort(
+        (a, b) =>
+          new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime(),
+      ),
+    [viewings],
   );
 
   const openEvidenceDialog = (viewing: Viewing) => {
@@ -145,8 +137,8 @@ export function VisitTab({ leadId }: VisitTabProps) {
             Visit Schedule
           </h2>
           <p className="text-sm text-muted-foreground">
-            Kelola jadwal visit lead ini. Visit ditandai selesai setelah bukti
-            diunggah.
+            Jadwal visit dikelola dari halaman Visit Schedule. Visit ditandai
+            selesai setelah bukti diunggah.
           </p>
         </div>
       </div>
@@ -163,14 +155,14 @@ export function VisitTab({ leadId }: VisitTabProps) {
             </EmptyMedia>
             <EmptyTitle>Belum ada jadwal visit</EmptyTitle>
             <EmptyDescription>
-              Tambah jadwal visit untuk lead ini dari halaman Viewing / Visit.
+              Tambah jadwal visit dari halaman Visit Schedule.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <div className="rounded-lg border bg-background overflow-hidden">
           <Table>
-            <TableHeader className="bg-muted/50">
+            <TableHeader>
               <TableRow>
                 <TableHead>Visit Date</TableHead>
                 <TableHead>Unit</TableHead>
@@ -194,8 +186,8 @@ export function VisitTab({ leadId }: VisitTabProps) {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
-                      {viewing.productUnit
-                        ? `${viewing.productUnit.code}${viewing.productUnit.name ? ` - ${viewing.productUnit.name}` : ""}`
+                      {viewing.unit
+                        ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ""}`
                         : "-"}
                     </TableCell>
                     <TableCell className="text-sm">

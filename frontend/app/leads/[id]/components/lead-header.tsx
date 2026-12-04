@@ -3,8 +3,9 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Separator } from "@/components/ui/separator";
 import type { Lead } from "@/types/lead";
-import { Archive, ArrowLeft, CalendarDays, Edit, MoreVertical, TrendingUp } from "lucide-react";
+import { Archive, ArrowLeft, CalendarDays, Edit, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
 
@@ -26,6 +27,7 @@ export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvert
     <header className="shrink-0 border-b bg-white px-4 py-3">
       <div className="mb-3 flex items-center gap-2 text-xs text-[#475467]">
         <SidebarTrigger className="-ml-1" />
+        <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Kembali" onClick={() => router.back()}><ArrowLeft className="size-4" /></Button>
         <button type="button" onClick={() => router.push("/leads")} className="font-medium hover:text-[#0B63F6]">Leads</button>
         <span>›</span><span className="font-semibold text-[#101828]">Detail Lead</span>
@@ -34,16 +36,15 @@ export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvert
         <div className="flex min-w-0 items-center gap-3">
           <Avatar className="size-11 border border-[#D0D5DD]"><AvatarFallback className="bg-[#EFF6FF] font-semibold text-[#0B63F6]">{initials}</AvatarFallback></Avatar>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-lg font-bold text-[#101828]">{fullName}</h1>{lead.labels?.map((label) => <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />)}{lead.converted && <span className="rounded bg-[#E8F7EC] px-2 py-0.5 text-xs font-semibold text-[#16803A]">Converted</span>}</div>
+            <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-lg font-bold text-[#101828]">{fullName}</h1>{lead.labels?.map((label) => <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />)}</div>
             <p className="mt-1 flex items-center gap-1.5 text-xs text-[#475467]"><CalendarDays className="size-3.5" /> Dibuat: {createdAt}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick}><CalendarDays className="size-4" /> Jadwalkan Survey</Button>
-          <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>
-          <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick}><Archive className="size-4" /> Arsipkan Leads</Button>
-          <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>
-          <Button type="button" variant="outline" size="icon" disabled aria-label="Menu lainnya"><MoreVertical className="size-4" /></Button>
+        <div className="flex shrink-0 flex-nowrap items-center gap-2">
+          <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick} title="Jadwalkan survey"><CalendarDays className="size-4" /> Jadwalkan Survey</Button>
+          <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted} title={lead.converted ? "Lead ini sudah menjadi Deal" : "Convert Lead menjadi Deal"}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>
+          <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick} title="Arsipkan Lead ini"><Archive className="size-4" /> Arsipkan Leads</Button>
+          <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" title="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>
         </div>
       </div>
     </header>

@@ -11,12 +11,14 @@ export type ClusterView = "grid" | "list";
 export type ClusterUnit = {
   id: string;
   code: string;
-  isHook: boolean;
   type: string;
   variant: string;
   price: number;
   basePrice: number;
+  cluster: string;
   block: Block;
+  buildingArea: string;
+  landArea: string;
   location: string;
   locationLevel: string;
   locationPathIds: string[];

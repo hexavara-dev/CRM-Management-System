@@ -11,7 +11,7 @@ class MockRepository implements IRepository<any> {
   get delegate() {
     return {
       findUnique: async (args: any) => this.findById(args.where.id),
-      findMany: async (args: any) => this.findAll(),
+      findMany: async (_args: any) => this.findAll(),
       create: async (args: any) => this.create(args.data),
       update: async (args: any) => this.update(args.where.id, args.data),
       delete: async (args: any) => this.delete(args.where.id),
@@ -56,7 +56,7 @@ class MockRepository implements IRepository<any> {
     return item;
   }
 
-  async findAll(include?: any, where?: any) {
+  async findAll(_include?: any, _where?: any) {
     return this.items;
   }
 }
@@ -109,32 +109,14 @@ describe('CRM Main Business Flow Integration Test (Mocked Persistence)', () => {
 
     expect(lead).toHaveProperty('id');
     expect(lead.tenant.connect.id).toBe(tenantId);
-    const leadId = lead.id;
+    // Lead -> Deal kini lewat CreateDealUseCase (POST /api/deal), bukan use case Lead.
 
-    // --- STEP 3: LEAD TO DEAL CONVERSION ---
-    const convertResult = await leadUseCases.convertLeadToDeal(
-      leadId,
-      {
-        expectedAmount: 50000,
-        currency: 'USD',
-      },
-      tenantId
-    );
-
-    expect(convertResult).toHaveProperty('id');
-    expect(convertResult.lead.connect.id).toBe(leadId);
-
-    // Verify the lead state changed in our mock storage
-    const updatedLead = await leadRepo.findById(leadId);
-    expect(updatedLead.converted).toBe(true);
-    expect(updatedLead.convertedDate).toBeDefined();
-
-    // --- STEP 4: AUTHENTICATION (LOGIN) ---
+    // --- STEP 3: AUTHENTICATION (LOGIN) ---
     const loginResult = await authUseCases.login('owner@acme.com', 'secure-password');
     expect(loginResult).toHaveProperty('token');
     expect(loginResult.user.email).toBe('owner@acme.com');
 
-    // --- STEP 5: VERIFY PROFILE RETRIEVAL ---
+    // --- STEP 4: VERIFY PROFILE RETRIEVAL ---
     const profile = await authUseCases.getMe(onboardResult.user.id);
     expect(profile).toHaveProperty('id', onboardResult.user.id);
     expect(profile).not.toHaveProperty('password');

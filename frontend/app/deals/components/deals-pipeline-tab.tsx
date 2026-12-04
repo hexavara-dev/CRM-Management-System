@@ -1,683 +1,166 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  closestCorners,
-  type DragEndEvent,
-  type DragStartEvent,
-  useDroppable,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCorners, defaultDropAnimationSideEffects, pointerWithin, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type DropAnimation, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import { useSortable, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { FormProvider, useForm } from "react-hook-form";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import { ConfirmModal } from "@/components/ui/confirm-modal";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FormInput } from "@/components/ui/form-input";
-import FormSelect from "@/components/ui/form-select";
-import { useDeals } from "@/hooks/use-deals";
-import { useStages } from "@/hooks/use-stages";
-import { Stage } from "@/types/stage";
-import { useUsers } from "@/hooks/use-users";
-import { formatRupiah } from "@/lib/helper";
-import { Deal } from "@/types/deal";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/components/auth/auth-provider";
+import { Card } from "@/components/ui/card";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useDeals, type DealFilters } from "@/hooks/use-deals";
+import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stages";
+import type { Deal } from "@/types/deal";
+import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
+import { CalendarDays, Circle, FileText, FolderOpen, Phone, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { applicableDealEvidences, DealStageEvidenceDialog, isDealEvidenceGrandfathered } from "./deal-stage-evidence-dialog";
 
-const stageSchema = z.object({
-  name: z.string().min(1, "Stage name is required"),
-  isTerminal: z.boolean().optional(),
-  color: z.string().optional(),
-});
-
-type StageFormData = z.infer<typeof stageSchema>;
-
-const addDealToStageSchema = z.object({
-  dealId: z.string().min(1, "Please select a deal"),
-  assignedUserId: z.string().optional(),
-});
-
-type AddDealToStageData = z.infer<typeof addDealToStageSchema>;
-
-function DealBoardCard({
-  deal,
-  onOpen,
-  onDelete,
-}: {
-  deal: Deal;
-  onOpen: () => void;
-  onDelete: (e: React.MouseEvent) => void;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: deal.id,
-    data: { type: "deal", deal },
+const paymentLabel = { CASH: "Tunai", KPR: "KPR", KPR_SHARIA: "KPR Syariah" } as const;
+const COLLAPSED_DEAL_COUNT = 3;
+const daysSince = (value?: string) => value ? Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000)) : null;
+const dropAnimation: DropAnimation = {
+  duration: 180,
+  easing: "cubic-bezier(0.2, 0, 0, 1)",
+  sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.18" } } }),
+};
+/**
+ * Kolom yang berisi pointer selalu menang. `closestCorners` saja membandingkan
+ * keempat sudut overlay, sehingga kolom tinggi atau kosong kalah dari kartu di
+ * kolom sebelah dan drop ke kolom kosong tidak terdeteksi. Sensor keyboard
+ * (tanpa koordinat pointer) tetap memakai `closestCorners`.
+ */
+const laneFirstCollision: CollisionDetection = (args) => {
+  const lanes = pointerWithin({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((container) => container.data.current?.kind === "stage"),
   });
+  return lanes.length ? lanes : closestCorners(args);
+};
 
-  return (
-    <div
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-      }}
-      className={`group relative cursor-pointer rounded-lg border bg-card p-3 transition-colors hover:border-primary/50 ${
-        isDragging ? "opacity-50" : ""
-      }`}
-      onClick={onOpen}
-    >
-      <div className="flex items-start gap-2">
-        <button
-          className="mt-1 cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
-          {...attributes}
-          {...listeners}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate pr-8 text-sm font-medium">
-            {deal.lead
-              ? `${deal.lead.customer.firstName} ${deal.lead.customer.lastName || ""}`.trim()
-              : `Deal ${deal.refCode || deal.id.slice(0, 8)}`}
-          </p>
-          {deal.dealType && (
-            <p className="truncate text-xs text-muted-foreground">
-              {deal.dealType}
-            </p>
-          )}
-          <p className="mt-1 text-sm font-semibold">
-            {formatRupiah(deal.expectedAmount || 0)}
-          </p>
-        </div>
-      </div>
-
-      <div className="absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100">
-        <button
-          type="button"
-          className="rounded p-1 text-red-500 hover:bg-accent"
-          onClick={onDelete}
-        >
-          <Trash2 className="h-3 w-3" />
-        </button>
-      </div>
-    </div>
-  );
+/** Ikon kolom mengikuti nama fase; fase lain memakai ikon umum. */
+function stageIcon(name: string): LucideIcon {
+  const normalized = name.toLowerCase();
+  if (normalized.includes("itj")) return FileText;
+  if (normalized.includes("dp")) return Wallet;
+  if (normalized.includes("berkas")) return FolderOpen;
+  if (normalized.includes("serah")) return Truck;
+  return Circle;
 }
 
-function DealStageLane({
-  stage,
-  deals,
-  onAddDeal,
-  onEditStage,
-  onDeleteStage,
-  onOpenDeal,
-  onDeleteDeal,
-}: {
-  stage: Stage;
-  deals: Deal[];
-  onAddDeal: (stage: Stage) => void;
-  onEditStage: (stage: Stage) => void;
-  onDeleteStage: (stage: Stage) => void;
-  onOpenDeal: (deal: Deal) => void;
-  onDeleteDeal: (dealId: string) => void;
-}) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: stage.id,
-    data: { type: "stage", stage },
-  });
-
-  return (
-    <div ref={setNodeRef} className="flex w-75 min-w-75 flex-col">
-      <div className="flex items-center justify-between rounded-t-lg bg-muted/50 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{stage.name}</span>
-          <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-            {deals.length}
-          </span>
-          <span
-            className="w-4 h-4 rounded-full border"
-            style={{ backgroundColor: stage.color }}
-          />
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddDeal(stage);
-            }}
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEditStage(stage);
-            }}
-          >
-            <Pencil className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 text-red-500 hover:bg-accent"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDeleteStage(stage);
-            }}
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        </div>
-      </div>
-
-      <div
-        ref={setNodeRef}
-        className={`min-h-55 flex-1 space-y-2 rounded-b-lg p-2 transition-colors ${
-          isOver ? "bg-primary/10" : "bg-muted/20"
-        }`}
-      >
-        <SortableContext
-          items={deals.map((deal) => deal.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          {deals.map((deal) => (
-            <DealBoardCard
-              key={deal.id}
-              deal={deal}
-              onOpen={() => onOpenDeal(deal)}
-              onDelete={(e) => {
-                e.stopPropagation();
-                onDeleteDeal(deal.id);
-              }}
-            />
-          ))}
-        </SortableContext>
-      </div>
-    </div>
-  );
+function DaysBadge({ age }: { age: number | null }) {
+  if (age === null) return null;
+  if (age === 0) {
+    return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#EFF8FF] px-1 py-px text-[10px] font-medium text-[#175CD3]"><CalendarDays className="size-2.5" />Hari ini</span>;
+  }
+  const tone = age <= 3 ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEF0C7] text-[#B54708]";
+  return <span className={cn("inline-flex shrink-0 rounded px-1 py-px text-[10px] font-medium", tone)}>{age} hari</span>;
 }
 
-export function DealsPipelineTab() {
-  const { user } = useAuth();
+function DealCard({ deal, overlay = false }: { deal: Deal; overlay?: boolean }) {
   const router = useRouter();
-  const { setOpen, setOpenMobile } = useSidebar();
-  const { deals, updateDeal, deleteDeal } = useDeals({ getAll: true });
-  const { users } = useUsers();
-  const {
-    stages,
-    createStage,
-    updateStage,
-    deleteStage,
-    isUpdating,
-    isDeleting,
-    isCreating,
-    isLoading: isStagesLoading,
-  } = useStages("deal");
-
-  const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
-  const [isAddStageOpen, setIsAddStageOpen] = useState(false);
-  const [editingStage, setEditingStage] = useState<Stage | null>(null);
-  const [isAddDealOpen, setIsAddDealOpen] = useState(false);
-  const [selectedStage, setSelectedStage] = useState<Stage | null>(null);
-  const [isDeleteStageOpen, setIsDeleteStageOpen] = useState(false);
-  const [stageToDelete, setStageToDelete] = useState<Stage | null>(null);
-
-  const defaultStagesInitialized = useRef(false);
-  const hasAutoClosedRef = useRef(false);
-
-  useEffect(() => {
-    if (hasAutoClosedRef.current) return;
-    hasAutoClosedRef.current = true;
-    setOpen(false);
-    setOpenMobile(false);
-  }, [setOpen, setOpenMobile]);
-
-  useEffect(() => {
-    if (
-      !isStagesLoading &&
-      stages.length === 0 &&
-      !defaultStagesInitialized.current
-    ) {
-      defaultStagesInitialized.current = true;
-      const defaultStages = [
-        "Appointment Scheduled",
-        "Qualified to Buy",
-        "Presentation Scheduled",
-        "Decision Maker Bought In",
-        "Contract Sent",
-      ];
-
-      const createDefaultStages = async () => {
-        for (let i = 0; i < defaultStages.length; i++) {
-          await createStage({
-            name: defaultStages[i],
-            position: i,
-            color: "#f3f4f6",
-          });
-          await new Promise((resolve) => setTimeout(resolve, 80));
-        }
-      };
-
-      createDefaultStages();
-    }
-  }, [isStagesLoading, stages.length, createStage]);
-
-  const stageForm = useForm<StageFormData>({
-    resolver: zodResolver(stageSchema),
-    defaultValues: {
-      name: "",
-      isTerminal: false,
-    },
-  });
-
-  const addDealForm = useForm<AddDealToStageData>({
-    resolver: zodResolver(addDealToStageSchema),
-    defaultValues: {
-      dealId: "",
-      assignedUserId: "",
-    },
-  });
-
-  const selectedDealId = addDealForm.watch("dealId");
-
-  useEffect(() => {
-    if (selectedDealId) {
-      const deal = deals.find((d) => d.id === selectedDealId);
-      if (deal) {
-        addDealForm.setValue("assignedUserId", deal.assignedUserId || "");
-      }
-    }
-  }, [selectedDealId, deals, addDealForm]);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
-
-  const sortedStages = useMemo(
-    () => [...stages].sort((a, b) => a.position - b.position),
-    [stages],
-  );
-
-  const dealsByStage = useMemo(() => {
-    const grouped: Record<string, Deal[]> = {};
-    sortedStages.forEach((stage) => {
-      grouped[stage.id] = deals.filter((deal) => deal.stageId === stage.id);
-    });
-    return grouped;
-  }, [sortedStages, deals]);
-
-  const dealOptions = useMemo(() => {
-    return deals.map((deal) => ({
-      label: `${
-        deal.lead
-          ? `${deal.lead.customer.firstName} ${deal.lead.customer.lastName || ""}`.trim()
-          : `Deal ${deal.refCode || deal.id.slice(0, 8)}`
-      } ${deal.stage ? `(${deal.stage.name})` : "(Unassigned)"}`,
-      value: deal.id,
-    }));
-  }, [deals]);
-
-  const userOptions = useMemo(() => {
-    return users?.map((u) => ({
-      label: u.name || u.email,
-      value: u.id,
-    }));
-  }, [users]);
-
-  const handleDragStart = (event: DragStartEvent) => {
-    if (event.active.data.current?.type === "deal") {
-      setActiveDeal(event.active.data.current.deal as Deal);
-    }
-  };
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-    setActiveDeal(null);
-
-    if (!over) return;
-
-    const activeType = active.data.current?.type;
-    const overType = over.data.current?.type;
-
-    if (activeType !== "deal") return;
-
-    const dealId = active.id as string;
-    let destinationStageId: string | undefined;
-
-    if (overType === "stage") {
-      destinationStageId = over.id as string;
-    }
-
-    if (overType === "deal") {
-      const targetDeal = over.data.current?.deal as Deal | undefined;
-      destinationStageId = targetDeal?.stageId || undefined;
-    }
-
-    if (!destinationStageId) return;
-
-    try {
-      await updateDeal({
-        id: dealId,
-        data: { stageId: destinationStageId },
-      });
-    } catch (error) {
-      console.error("Failed to move deal:", error);
-    }
-  };
-
-  const handleEditStage = (stage: Stage) => {
-    setEditingStage(stage);
-    stageForm.reset({
-      name: stage.name,
-      isTerminal: stage.isTerminal,
-    });
-    setIsAddStageOpen(true);
-  };
-
-  const handleDeleteStage = (stage: Stage) => {
-    setStageToDelete(stage);
-    setIsDeleteStageOpen(true);
-  };
-
-  const onConfirmDeleteStage = async () => {
-    if (!stageToDelete) return;
-
-    try {
-      await deleteStage(stageToDelete.id);
-      setIsDeleteStageOpen(false);
-      setStageToDelete(null);
-    } catch (error) {
-      console.error("Failed to delete stage:", error);
-    }
-  };
-
-  const onSubmitStage = async (data: StageFormData) => {
-    try {
-      if (editingStage) {
-        await updateStage({
-          id: editingStage.id,
-          data,
-        });
-      } else {
-        await createStage({
-          ...data,
-          tenantId: user?.tenantId,
-          position: sortedStages.length,
-          color: data.color || "#f3f4f6",
-        });
-      }
-
-      stageForm.reset();
-      setEditingStage(null);
-      setIsAddStageOpen(false);
-    } catch (error) {
-      console.error("Failed to save stage:", error);
-    }
-  };
-
-  const handleAddDeal = (stage: Stage) => {
-    setSelectedStage(stage);
-    addDealForm.reset({
-      dealId: "",
-      assignedUserId: "",
-    });
-    setIsAddDealOpen(true);
-  };
-
-  const handleDeleteDeal = async (dealId: string) => {
-    if (confirm("Are you sure you want to delete this deal?")) {
-      try {
-        await deleteDeal(dealId);
-      } catch (error) {
-        console.error("Failed to delete deal:", error);
-      }
-    }
-  };
-
-  const onSubmitAddDeal = async (data: AddDealToStageData) => {
-    try {
-      await updateDeal({
-        id: data.dealId,
-        data: {
-          stageId: selectedStage?.id,
-          assignedUserId: data.assignedUserId || undefined,
-        },
-      });
-
-      addDealForm.reset();
-      setIsAddDealOpen(false);
-      setSelectedStage(null);
-    } catch (error) {
-      console.error("Failed to add deal to stage:", error);
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium text-muted-foreground">
-          Drag cards between stages to update deal pipeline.
-        </h2>
-        <Button onClick={() => setIsAddStageOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Stage
-        </Button>
-      </div>
-
-      <Dialog
-        open={isAddStageOpen}
-        onOpenChange={(open) => {
-          setIsAddStageOpen(open);
-          if (!open) {
-            setEditingStage(null);
-            stageForm.reset();
-          }
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {editingStage ? "Edit Stage" : "Add New Stage"}
-            </DialogTitle>
-            <DialogDescription>
-              {editingStage
-                ? "Update the stage details."
-                : "Create a new pipeline stage."}
-            </DialogDescription>
-          </DialogHeader>
-          <FormProvider {...stageForm}>
-            <form
-              onSubmit={stageForm.handleSubmit(onSubmitStage)}
-              className="space-y-4"
-            >
-              <FormInput
-                name="name"
-                label="Stage Name"
-                placeholder="e.g. Appointment Scheduled"
-              />
-
-              <FormInput
-                name="color"
-                type="color"
-                label="Color"
-                className="max-w-40"
-              />
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="deal-isTerminal"
-                  {...stageForm.register("isTerminal")}
-                  className="h-4 w-4"
-                />
-                <label htmlFor="deal-isTerminal" className="text-sm">
-                  Is Terminal (Won/Lost)
-                </label>
-              </div>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsAddStageOpen(false);
-                    setEditingStage(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit">
-                  {isCreating
-                    ? "Creating..."
-                    : isUpdating
-                      ? "Updating..."
-                      : editingStage
-                        ? "Update"
-                        : "Create"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </FormProvider>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isAddDealOpen} onOpenChange={setIsAddDealOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add Deal to {selectedStage?.name}</DialogTitle>
-            <DialogDescription>
-              Select an existing deal to add to this pipeline stage.
-            </DialogDescription>
-          </DialogHeader>
-          <FormProvider {...addDealForm}>
-            <form
-              onSubmit={addDealForm.handleSubmit(onSubmitAddDeal)}
-              className="space-y-4"
-            >
-              <FormSelect
-                name="dealId"
-                label="Select Deal"
-                placeholder="Select a deal..."
-                options={dealOptions}
-              />
-              <FormSelect
-                name="assignedUserId"
-                label="Assignee"
-                placeholder="Select a user..."
-                options={userOptions}
-              />
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsAddDealOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit">Add Deal</Button>
-              </DialogFooter>
-            </form>
-          </FormProvider>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmModal
-        isOpen={isDeleteStageOpen}
-        onClose={() => {
-          setIsDeleteStageOpen(false);
-          setStageToDelete(null);
-        }}
-        loading={isDeleting}
-        onConfirm={onConfirmDeleteStage}
-        title="Delete Stage"
-        description={`Are you sure you want to delete stage \"${stageToDelete?.name || "this stage"}\"?`}
-      />
-
-      <div className="overflow-x-auto pb-2">
-        {isStagesLoading ? (
-          <div className="flex h-56 items-center justify-center rounded-lg border bg-card text-muted-foreground">
-            Loading pipeline...
-          </div>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCorners}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            <div className="flex gap-4 pb-4">
-              <SortableContext items={sortedStages.map((stage) => stage.id)}>
-                {sortedStages.map((stage) => (
-                  <DealStageLane
-                    key={stage.id}
-                    stage={stage}
-                    deals={dealsByStage[stage.id] || []}
-                    onAddDeal={handleAddDeal}
-                    onEditStage={handleEditStage}
-                    onDeleteStage={handleDeleteStage}
-                    onOpenDeal={(deal) => router.push(`/deals/${deal.id}`)}
-                    onDeleteDeal={handleDeleteDeal}
-                  />
-                ))}
-              </SortableContext>
-            </div>
-
-            <DragOverlay>
-              {activeDeal && (
-                <div className="rounded-lg border bg-card p-3 opacity-80 shadow-lg">
-                  <p className="text-sm font-medium">
-                    {activeDeal.lead
-                      ? `${activeDeal.lead.customer.firstName} ${activeDeal.lead.customer.lastName || ""}`.trim()
-                      : `Deal ${activeDeal.refCode || activeDeal.id.slice(0, 8)}`}
-                  </p>
-                  <p className="text-sm font-semibold">
-                    {formatRupiah(activeDeal.expectedAmount || 0)}
-                  </p>
-                </div>
-              )}
-            </DragOverlay>
-          </DndContext>
-        )}
-      </div>
+  const sortable = useSortable({ id: deal.id, data: { kind: "deal", deal }, disabled: overlay });
+  const age = daysSince(deal.lastActivityAt);
+  const customer = deal.lead?.customer;
+  const bank = deal.financingBank;
+  return <article ref={overlay ? undefined : sortable.setNodeRef} style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition ?? "transform 180ms cubic-bezier(0.2, 0, 0, 1)", willChange: "transform" }} {...(!overlay ? sortable.attributes : {})} {...(!overlay ? sortable.listeners : {})} onClick={() => !overlay && router.push(`/deals/${deal.id}`)} className={cn("cursor-grab rounded-md border border-[#EAECF0] bg-background p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-72 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}>
+    <div className="flex items-start justify-between gap-1"><p className="truncate text-xs font-semibold text-[#101828]">{customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "Customer tidak tersedia"}</p><DaysBadge age={age} /></div>
+    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#667085]"><Phone className="size-2.5" />{customer?.phoneNumber || "-"}</p>
+    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+      <span className="max-w-full truncate rounded bg-[#DCFCE7] px-1 py-px text-[10px] font-medium text-[#15803D]">{deal.unit?.variant.product.name ?? "Tanpa proyek"}</span>
+      <span className="rounded border border-[#D0D5DD] px-1 py-px text-[10px] text-[#344054]">{deal.unit?.code ?? "Tanpa unit"}</span>
+      <span className="rounded bg-[#EFF8FF] px-1 py-px text-[10px] font-medium text-[#175CD3]">{paymentLabel[deal.paymentMethod]}</span>
+      {bank?.logoUrl ? <img src={bank.logoUrl} alt={bank.name} title={bank.name} className="h-3.5 max-w-12 object-contain" /> : deal.bankName && <span className="max-w-full truncate rounded border border-[#D0D5DD] px-1 py-px text-[10px] text-[#344054]">{deal.bankName}</span>}
     </div>
-  );
+    <p className="mt-1.5 text-xs font-semibold text-[#101828]" title={formatRupiah(deal.amount ?? deal.expectedAmount ?? 0)}>{formatRupiahCompact(deal.amount ?? deal.expectedAmount ?? 0)}</p>
+  </article>;
+}
+
+function Lane({ id, name, color, deals, isMobile, dropState }: { id: string; name: string; color?: string | null; deals: Deal[]; isMobile: boolean; dropState?: "allowed" | "blocked" }) {
+  const drop = useDroppable({ id, data: { kind: "stage" } });
+  const [expanded, setExpanded] = useState(false);
+  const accent = resolvePipelineColor(color);
+  const textColor = pipelineTextColor(accent);
+  const Icon = stageIcon(name);
+  const shown = expanded ? deals : deals.slice(0, COLLAPSED_DEAL_COUNT);
+  const hiddenCount = deals.length - shown.length;
+  const isTarget = dropState !== undefined;
+  return <section ref={drop.setNodeRef} className={cn("min-w-0 rounded-lg border bg-muted/30 transition-[background-color,border-color,box-shadow,transform] duration-150", isMobile && "w-56 shrink-0", isTarget && dropState === "allowed" && "bg-primary/[0.06] shadow-sm ring-2 ring-primary/30", isTarget && dropState === "blocked" && "bg-destructive/[0.05] ring-2 ring-destructive/30")} style={{ borderColor: isTarget && dropState === "blocked" ? "rgb(239 68 68)" : accent }}>
+    <header className="flex items-center justify-between gap-1.5 rounded-t-[7px] px-2 py-1.5" style={{ backgroundColor: accent, color: textColor }}>
+      <h3 className="flex min-w-0 items-center gap-1.5 text-xs font-semibold" title={name}><Icon className="size-3.5 shrink-0" /><span className="truncate">{name}</span></h3>
+      <span className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-medium" style={{ backgroundColor: `${textColor}26` }}>{deals.length} deals</span>
+    </header>
+    <SortableContext items={shown.map((deal) => deal.id)} strategy={verticalListSortingStrategy}><div className="min-h-32 space-y-1.5 p-1.5">{isTarget && <div className={cn("grid min-h-20 place-items-center rounded-md border-2 border-dashed px-2 text-center text-[11px] font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Deal" : "Fase ini tidak dapat dilompati"}</div>}{shown.map((deal) => <DealCard key={deal.id} deal={deal} />)}{!deals.length && !isTarget && <p className="p-3 text-center text-[11px] text-muted-foreground">Belum ada Deal</p>}
+      {deals.length > COLLAPSED_DEAL_COUNT && <button type="button" onClick={() => setExpanded((value) => !value)} title={expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${hiddenCount} deals lainnya`} className="w-full rounded-md py-1 text-center text-[11px] font-medium text-[#475467] hover:bg-white/70">{expanded ? "Tampilkan lebih sedikit" : `+ ${hiddenCount} deals lainnya`}</button>}
+    </div></SortableContext>
+  </section>;
+}
+
+export function DealsPipelineTab({ filters = {}, hiddenStageIds = [] }: { filters?: DealFilters; hiddenStageIds?: string[] }) {
+  const router = useRouter(); const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const { isMobile } = useSidebar();
+  const { data: configured = [], isLoading: stagesLoading } = usePipelineStages("deal");
+  const { deals, isLoading, transitionDealStage, isTransitioning } = useDeals({ ...filters, page: 1, limit: 100 });
+  const [active, setActive] = useState<Deal | null>(null);
+  const [overStageId, setOverStageId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ deal: Deal; stage: PipelineStage } | null>(null);
+  const stages = useMemo(() => configured.filter((stage) => stage.isActive && !hiddenStageIds.includes(stage.id)).sort((a, b) => a.position - b.position), [configured, hiddenStageIds]);
+  const byStage = useMemo(() => Object.fromEntries(stages.map((stage) => [stage.id, deals.filter((deal) => deal.stageId === stage.id)])), [deals, stages]);
+  const move = async (deal: Deal, target: PipelineStage, documents: { name: string; file: File }[] = []) => {
+    if (!deal.stageId) return;
+    await transitionDealStage({ id: deal.id, targetStageId: target.id, expectedSourceStageId: deal.stageId, documents });
+  };
+  const stageFromEvent = (event: DragOverEvent | DragEndEvent) => event.over?.data.current?.kind === "stage"
+    ? String(event.over.id)
+    : (event.over?.data.current?.deal as Deal | undefined)?.stageId;
+  const dropState = (stage: PipelineStage) => {
+    if (!active || stage.id === active.stageId) return undefined;
+    const source = configured.find((item) => item.id === active.stageId);
+    if (!source) return "blocked" as const;
+    return stage.position < source.position || stage.position === source.position + 1 ? "allowed" as const : "blocked" as const;
+  };
+  const requestMove = async (deal: Deal, target: PipelineStage) => {
+    const source = configured.find((stage) => stage.id === deal.stageId);
+    if (!source || source.id === target.id) return;
+    const forward = target.position > source.position;
+    if (forward && target.position !== source.position + 1) {
+      toast.error("Deal hanya dapat maju satu fase agar persyaratan setiap fase tidak terlewati.");
+      return;
+    }
+    if (forward && !isDealEvidenceGrandfathered(deal, target, configured) && applicableDealEvidences(target, deal).length > 0) {
+      setPending({ deal, stage: target });
+      return;
+    }
+    try {
+      await move(deal, target);
+    } catch {
+      // Toast ditangani mutation.
+    }
+  };
+  if (stagesLoading || isLoading) return <div className="grid h-72 place-items-center rounded-xl border text-sm text-muted-foreground">Memuat pipeline…</div>;
+  if (!stages.length) return <Card className="p-8 text-center text-sm">Belum ada fase yang ditampilkan. Atur kolom lewat tombol Columns, atau konfigurasi di <button className="font-medium text-primary underline" onClick={() => router.push("/crm-configuration/deals-pipeline")}>Konfigurasi Deals Pipeline</button>.</Card>;
+  return <>
+  <DndContext sensors={sensors} collisionDetection={laneFirstCollision} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} autoScroll onDragStart={(event: DragStartEvent) => setActive(event.active.data.current?.deal as Deal)} onDragOver={(event) => setOverStageId(stageFromEvent(event) ?? null)} onDragCancel={() => { setActive(null); setOverStageId(null); }} onDragEnd={async (event) => { const deal = event.active.data.current?.deal as Deal | undefined; const destination = stageFromEvent(event); const target = configured.find((stage) => stage.id === destination); setActive(null); setOverStageId(null); if (!deal || !target || target.id === deal.stageId) return; await requestMove(deal, target); }}>
+    <div className="max-h-[calc(100dvh-270px)] overflow-y-auto overflow-x-auto pb-3">{/* Desktop: semua kolom berbagi lebar yang tersedia (tanpa scroll horizontal) selama tiap kolom masih ≥ 140px. */}<div className={cn("gap-2", isMobile ? "flex" : "grid")} style={isMobile ? undefined : { gridTemplateColumns: `repeat(${stages.length}, minmax(140px, 1fr))` }}>{stages.map((stage) => <Lane key={stage.id} id={stage.id} name={stage.name} color={stage.color} deals={byStage[stage.id] ?? []} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} />)}</div></div>
+    <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{active ? <DealCard deal={active} overlay /> : null}</DragOverlay>
+  </DndContext>
+  {pending && <DealStageEvidenceDialog
+    key={`${pending.deal.id}:${pending.stage.id}`}
+    deal={pending.deal}
+    stage={pending.stage}
+    stages={configured}
+    open
+    saving={isTransitioning}
+    onCancel={() => setPending(null)}
+    onSave={async (documents) => {
+      try {
+        await move(pending.deal, pending.stage, documents);
+        setPending(null);
+      } catch {
+        // Toast ditangani mutation; dialog tetap terbuka agar file dapat diperbaiki.
+      }
+    }}
+  />}
+  </>;
 }

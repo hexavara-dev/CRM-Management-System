@@ -14,12 +14,12 @@ import {
   ExternalLink,
   MapPin,
   Pencil,
-  Search,
   Trash2,
   Video,
   type LucideIcon,
 } from "lucide-react";
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
+import { AppSidebar } from "@/components/Sidebar";
+import { PageHeader } from "@/components/PageHeader";
 import { PageHeading } from "@/components/PageHeading";
 import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -37,7 +37,8 @@ import {
 import { UnitDistribution } from "./unit-distribution";
 import { InfoCard } from "@/components/projects/info-card";
 import { CoverGallery } from "./cover-gallery";
-import { parseMapsInput } from "../create/parse-maps-link";
+import { MediaTab } from "./media-tab";
+import { mapsLink, parseMapsInput } from "../create/parse-maps-link";
 import { FacilityIcon } from "@/components/projects/facility-icon";
 import { SoldSummary } from "./sold-summary";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -60,50 +61,69 @@ export default function ProjectDetailPage() {
   const router = useRouter();
   const deleteProject = useDeleteProject();
   const { data: project, isLoading } = useProject(params.id);
-  const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
-  const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true);
+  // State tombol dipakai bersama semua tab; Overview selalu menampilkan ringkasan (tanpa tombol).
+  const hideSummary = summaryCollapsed && activeTab !== "overview";
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
-  const facilities = (project?.attributes ?? [])
-    .filter(
-      (row) =>
-        row.variantId === null &&
-        row.value > 0 &&
-        row.attribute.source === "PROJECT",
-    )
-    .map((row) => row.attribute)
-    .filter((item) =>
-      item.name.toLowerCase().includes(query.trim().toLowerCase()),
-    );
+  const facilities = project?.facilities ?? [];
 
   return (
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <header className="flex shrink-0 items-center gap-2 px-4 pt-3 empty:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <PageHeader title={project?.name ?? "Product"} breadcrumbs={["Product Management", "Products", project?.name ?? "Product"]} />
         <div className="space-y-4 p-4">
           <PageHeading
             title={
-              project?.name ?? (isLoading ? "Loading..." : "Project not found")
+              project?.name ?? (isLoading ? "Loading..." : "Product not found")
             }
             extraCrumb={project?.name}
             actions={
-              <div className="relative w-40 sm:w-56">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search"
-                  aria-label="Search facilities"
-                  className="h-9 w-full rounded-lg pl-8"
-                />
-              </div>
+              project && !hideSummary ? (
+                <div className="flex justify-end gap-3">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="lg"
+                    className="gap-2 border-[#F2D27A] bg-[#FFF1C2] px-4 text-sm font-semibold text-[#7A5200] shadow-sm hover:bg-[#FFE79A] hover:text-[#7A5200]"
+                  >
+                    <Link href={`/projects/${project.id}/edit`}>
+                      <Pencil className="size-4" />
+                      Ubah Product
+                    </Link>
+                  </Button>
+                  {/* Tombol disabled tidak menerima hover, jadi alasan (title) dipasang di pembungkusnya. */}
+                  <span
+                    title={
+                      (project.unitSummary?.total ?? 0) > 0
+                        ? "Product dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Product."
+                        : undefined
+                    }
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="gap-2 border-[#A82D2D] bg-[#C93A3A] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#B02E2E] hover:text-white"
+                      disabled={
+                        deleteProject.isPending ||
+                        (project.unitSummary?.total ?? 0) > 0
+                      }
+                      onClick={() => {
+                        setDeleteConfirmation("");
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                      Hapus Product
+                    </Button>
+                  </span>
+                </div>
+              ) : undefined
             }
           />
           <hr className="border-[#EDEDED]" />
@@ -112,57 +132,18 @@ export default function ProjectDetailPage() {
             <Skeleton className="h-64 rounded-xl" />
           ) : !project ? (
             <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
-              Project not found.{" "}
+              Product not found.{" "}
               <Link
                 href="/projects"
                 className="font-medium text-[#1980C0] hover:underline"
               >
-                Back to projects
+                Back to products
               </Link>
             </div>
           ) : (
             <>
-              {!summaryCollapsed && (
+              {!hideSummary && (
                 <div className="space-y-4">
-                  <div className="flex justify-end gap-3">
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="lg"
-                      className="gap-2 border-[#F2D27A] bg-[#FFF1C2] px-4 text-sm font-semibold text-[#7A5200] shadow-sm hover:bg-[#FFE79A] hover:text-[#7A5200]"
-                    >
-                      <Link href={`/projects/${project.id}/edit`}>
-                        <Pencil className="size-4" />
-                        Ubah Proyek
-                      </Link>
-                    </Button>
-                    {/* Tombol disabled tidak menerima hover, jadi alasan (title) dipasang di pembungkusnya. */}
-                    <span
-                      title={
-                        (project.unitSummary?.total ?? 0) > 0
-                          ? "Proyek dengan unit tidak dapat dihapus. Nonaktifkan melalui Ubah Proyek."
-                          : undefined
-                      }
-                    >
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="lg"
-                        className="gap-2 border-[#A82D2D] bg-[#C93A3A] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#B02E2E] hover:text-white"
-                        disabled={
-                          deleteProject.isPending ||
-                          (project.unitSummary?.total ?? 0) > 0
-                        }
-                        onClick={() => {
-                          setDeleteConfirmation("");
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Hapus Proyek
-                      </Button>
-                    </span>
-                  </div>
                   <CoverGallery project={project} />
                   <div className="flex flex-col gap-4 px-1 md:flex-row md:items-end md:justify-between">
                     <div className="space-y-1">
@@ -194,7 +175,7 @@ export default function ProjectDetailPage() {
                 </div>
               )}
 
-              {activeTab === "unit-distribution" && (
+              {activeTab !== "overview" && (
                 <div className="flex justify-center">
                   <Button
                     type="button"
@@ -204,8 +185,8 @@ export default function ProjectDetailPage() {
                     className="h-7 gap-1 text-xs text-[#667085]"
                     aria-label={
                       summaryCollapsed
-                        ? "Tampilkan ringkasan proyek"
-                        : "Sembunyikan ringkasan proyek"
+                        ? "Tampilkan ringkasan product"
+                        : "Sembunyikan ringkasan product"
                     }
                   >
                     {summaryCollapsed ? (
@@ -222,10 +203,7 @@ export default function ProjectDetailPage() {
 
               <Tabs
                 value={activeTab}
-                onValueChange={(value) => {
-                  setActiveTab(value);
-                  setSummaryCollapsed(value === "unit-distribution");
-                }}
+                onValueChange={setActiveTab}
                 className="gap-4"
               >
                 <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b border-[#1980C0] bg-transparent px-1 pt-1">
@@ -274,7 +252,7 @@ export default function ProjectDetailPage() {
                         </h3>
                         {facilities.length === 0 ? (
                           <p className="text-xs text-[#6b6b6b]">
-                            No facilities match your search.
+                            Belum ada fasilitas.
                           </p>
                         ) : (
                           <ul className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-flow-col sm:grid-cols-3 sm:grid-rows-4">
@@ -296,25 +274,6 @@ export default function ProjectDetailPage() {
                     </div>
 
                     <div className="space-y-3">
-                      <InfoCard title="Detail Property">
-                        <dl className="space-y-2 text-[11px]">
-                          {[
-                            ["Code:", project.code],
-                            ["Status:", statusOf(project.isActive)],
-                            ["Total Units:", String(project.totalSlots)],
-                          ].map(([label, value]) => (
-                            <div
-                              key={label}
-                              className="flex items-center justify-between gap-2"
-                            >
-                              <dt className="text-[#6b6b6b]">{label}</dt>
-                              <dd className="font-medium text-[#1f1f1f]">
-                                {value}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </InfoCard>
                       <InfoCard title="Location Detail">
                         <p className="flex items-start gap-2 text-[11px] leading-4 text-[#6b6b6b]">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
@@ -339,7 +298,7 @@ export default function ProjectDetailPage() {
                                 {/* Klik di dalam iframe akan membuka maps.google.com di frame dan diblokir Google;
                                     lapisan ini membuka Google Maps di tab baru. */}
                                 <a
-                                  href={map.preview.embedUrl.replace("&output=embed", "")}
+                                  href={mapsLink(map.preview, fullAddress(project))}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   aria-label="Buka lokasi di Google Maps"
@@ -347,7 +306,7 @@ export default function ProjectDetailPage() {
                                 />
                               </div>
                               <a
-                                href={map.preview.embedUrl.replace("&output=embed", "")}
+                                href={mapsLink(map.preview, fullAddress(project))}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1980C0] hover:underline"
@@ -371,7 +330,9 @@ export default function ProjectDetailPage() {
                     t.value !== "overview" && t.value !== "unit-distribution",
                 ).map(({ value, label }) => (
                   <TabsContent key={value} value={value}>
-                    {value === "siteplan" && project.category.siteplanImg ? (
+                    {value === "media" ? (
+                      <MediaTab project={project} />
+                    ) : value === "siteplan" && project.category.siteplanImg ? (
                       <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F8FAFC] p-3">
                         <img src={project.category.siteplanImg} alt={`Siteplan ${project.name}`} className="mx-auto max-h-[70vh] w-full object-contain" />
                       </div>
@@ -391,12 +352,12 @@ export default function ProjectDetailPage() {
                     onSuccess: () => router.push("/projects"),
                   });
                 }}
-                title={`Hapus project “${project.name}”?`}
-                description="Tindakan ini permanen dan tidak dapat dibatalkan. Project yang masih memiliki unit harus dinonaktifkan terlebih dahulu."
+                title={`Hapus product “${project.name}”?`}
+                description="Tindakan ini permanen dan tidak dapat dibatalkan. Product yang masih memiliki unit harus dinonaktifkan terlebih dahulu."
                 loading={deleteProject.isPending}
                 confirmDisabled={deleteConfirmation.trim().toLowerCase() !== "delete"}
                 cancelLabel="Batal"
-                confirmLabel="Hapus project"
+                confirmLabel="Hapus product"
               >
                 <div className="space-y-1.5 py-2">
                   <label htmlFor="delete-project-confirmation" className="text-xs font-medium text-[#344054]">

@@ -1,14 +1,17 @@
 export interface CreateViewingDTO {
   tenantId: string;
-  slotId?: string;
+  /** Internal context from Detail Lead; this is not persisted on Viewing. */
   leadId?: string;
+  slotId?: string;
+  customerId: string;
   locationId?: string;
-  productUnitId?: string;
   sourceId?: string;
+  unitId?: string;
   statusId?: string;
   name?: string;
   email?: string;
   scheduledAt: Date;
+  durationMinutes?: number;
   actorId?: string;
   notes?: string;
 }
@@ -16,13 +19,15 @@ export interface CreateViewingDTO {
 export interface UpdateViewingDTO {
   slotId?: string;
   leadId?: string;
+  customerId?: string;
   locationId?: string;
-  productUnitId?: string;
   sourceId?: string;
+  unitId?: string;
   statusId?: string;
   name?: string;
   email?: string;
   scheduledAt?: Date;
+  durationMinutes?: number;
   actorId?: string;
   notes?: string;
 }

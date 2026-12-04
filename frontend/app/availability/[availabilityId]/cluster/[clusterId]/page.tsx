@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   CalendarDays,
   ChevronRight,
   House,
@@ -13,7 +14,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
+import { AppSidebar } from "@/components/Sidebar";
+import { PageHeader } from "@/components/PageHeader";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityIntegrityWarning } from "@/components/availability/availability-integrity-warning";
 import { AvailabilityState } from "@/components/availability/availability-state";
@@ -75,9 +77,10 @@ export default function ClusterDetailPage() {
       <AppSidebar />
 
       <SidebarInset className="min-w-0 bg-white">
-        <header className="flex shrink-0 items-center px-4 pt-3 lg:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <PageHeader
+          title="Cluster"
+          breadcrumbs={["Availability & Reservation", "Availability", "Cluster"]}
+        />
 
         <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
           {availability.isLoading ? (
@@ -147,10 +150,19 @@ export default function ClusterDetailPage() {
                           {availability.data.project.name}
                         </span>
                       </div>
-                      {availability.data.project.location && (
-                        <p className="flex items-start gap-1.5 text-xs leading-5 text-[#475467]">
+                      {(availability.data.project.location || availability.data.project.companyName) && (
+                        <p className="flex flex-wrap items-start gap-x-2 gap-y-1 text-xs leading-5 text-[#475467]">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                          <span className="line-clamp-2" title={availability.data.project.location}>{availability.data.project.location}</span>
+                          <span>{availability.data.project.location || "Lokasi belum diatur"}</span>
+                          {availability.data.project.companyName && (
+                            <>
+                              <span aria-hidden className="h-4 border-l border-[#98A2B3]" />
+                              <span className="inline-flex items-center gap-1.5">
+                                <BriefcaseBusiness className="size-3.5 shrink-0 text-[#557391]" />
+                                <span>{availability.data.project.companyName}</span>
+                              </span>
+                            </>
+                          )}
                         </p>
                       )}
                     </div>
@@ -285,19 +297,6 @@ export default function ClusterDetailPage() {
             />
           )}
         </main>
-
-        <style jsx global>{`
-                    .unit-sold-pattern {
-                        background-color: #fafafa;
-                        background-image: repeating-linear-gradient(
-                            -45deg,
-                            rgba(17, 24, 39, 0.045) 0,
-                            rgba(17, 24, 39, 0.045) 4px,
-                            transparent 4px,
-                            transparent 9px
-                        );
-                    }
-                `}</style>
       </SidebarInset>
     </SidebarProvider>
   );

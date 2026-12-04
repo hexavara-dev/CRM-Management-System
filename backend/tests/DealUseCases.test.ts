@@ -47,7 +47,7 @@ class MockRepository implements IRepository<any> {
 }
 
 describe('DealUseCases.updateDeal', () => {
-  it('moves a deal to another stage without resetting its amount', async () => {
+  it('rejects stage changes that bypass the transition workflow', async () => {
     const dealRepo = new MockRepository([
       { id: 'deal-1', tenantId: 'tenant-1', stageId: 'stage-1', amount: 750000 },
     ]);
@@ -62,14 +62,12 @@ describe('DealUseCases.updateDeal', () => {
       stageRepo
     );
 
-    const result = await useCases.updateDeal(
+    await expect(useCases.updateDeal(
       'deal-1',
       { stageId: 'stage-2' },
       'tenant-1'
-    );
-
-    expect(result.stageId).toBe('stage-2');
-    expect(result.amount).toBe(750000);
+    )).rejects.toThrow(/stage transition workflow/i);
+    expect(dealRepo.items[0]?.amount).toBe(750000);
   });
 
   it('rejects a stage owned by another tenant', async () => {
@@ -93,45 +91,60 @@ describe('DealUseCases.updateDeal', () => {
   });
 });
 
-describe('DealUseCases.createDeal', () => {
-  it('creates the deal and its initial activity in one transaction', async () => {
-    const dealRepo = new MockRepository();
-    const activityRepo = new MockRepository();
-    const dealCreate = jest.fn().mockResolvedValue({
-      id: 'deal-1',
-      tenantId: 'tenant-1',
-      refCode: 'DEAL-001',
-    });
-    const activityCreate = jest.fn().mockResolvedValue({ id: 'activity-1' });
+describe('DealUseCases.deleteDeal', () => {
+  it('never deletes a deal from another tenant', async () => {
+    const repository = new MockRepository([{ id: 'deal-1', tenantId: 'tenant-a' }]);
+    const useCases = new DealUseCases(repository);
+    await expect(useCases.deleteDeal('deal-1', 'tenant-b')).rejects.toThrow('Deal not found');
+  });
+
+  it('removes tenant-owned child data while preserving inventory history', async () => {
+    const recordUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const attachmentDeleteMany = jest.fn().mockResolvedValue({ count: 2 });
+    const dealDeleteMany = jest.fn().mockResolvedValue({ count: 1 });
     const transaction = jest.fn(async (callback: (tx: any) => Promise<any>) =>
       callback({
-        deal: { create: dealCreate },
-        dealActivity: { create: activityCreate },
+        record: { updateMany: recordUpdateMany },
+        attachment: { deleteMany: attachmentDeleteMany },
+        deal: {
+          deleteMany: dealDeleteMany,
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findFirst: jest.fn().mockResolvedValue({ unitId: null, unitClaimed: false, leadId: null }),
+        },
       })
     );
+    const prisma = {
+      deal: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'deal-1',
+          tenantId: 'tenant-1',
+          payments: [],
+        }),
+      },
+      $transaction: transaction,
+    } as any;
     const useCases = new DealUseCases(
-      dealRepo,
-      activityRepo,
+      new MockRepository(),
       undefined,
       undefined,
       undefined,
       undefined,
-      { $transaction: transaction } as any
+      undefined,
+      prisma
     );
 
-    const result = await useCases.createDeal({
-      tenantId: 'tenant-1',
-      refCode: 'DEAL-001',
-      expectedAmount: 1000000,
-    });
+    const result = await useCases.deleteDeal('deal-1', 'tenant-1');
 
-    expect(transaction).toHaveBeenCalledTimes(1);
-    expect(dealCreate).toHaveBeenCalledTimes(1);
-    expect(activityCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({ activityType: 'deal_created' }),
+    expect(recordUpdateMany).toHaveBeenCalledWith({
+      where: { dealId: 'deal-1', deal: { tenantId: 'tenant-1' } },
+      data: { dealId: null },
+    });
+    expect(attachmentDeleteMany).toHaveBeenCalledWith({
+      where: { dealId: 'deal-1', tenantId: 'tenant-1' },
+    });
+    expect(dealDeleteMany).toHaveBeenCalledWith({
+      where: { id: 'deal-1', tenantId: 'tenant-1' },
     });
     expect(result.id).toBe('deal-1');
-    expect(dealRepo.items).toHaveLength(0);
-    expect(activityRepo.items).toHaveLength(0);
   });
 });

@@ -10,8 +10,15 @@ export const unitRules: Record<string, FieldRule> = {
   typeVariantIndex: { type: 'number', integer: true, min: 0 },
   locationKey: { type: 'string', max: 64 },
   status: { type: 'string', values: UNIT_STATUSES },
-  isHook: { type: 'boolean' },
 };
+
+export function parseUnitPhotoFilters(query: Record<string, unknown>) {
+  const filters: { variantId?: string; typeVariantId?: string } = {};
+  for (const key of ['variantId', 'typeVariantId'] as const) {
+    if (typeof query[key] === 'string' && query[key]) filters[key] = query[key] as string;
+  }
+  return filters;
+}
 
 export function parseUnitFilters(query: Record<string, unknown>) {
   const filters: {

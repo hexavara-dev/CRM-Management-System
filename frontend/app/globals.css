@@ -79,7 +79,7 @@
   --card-foreground: #102d55;
   --popover: #ffffff;
   --popover-foreground: #102d55;
-  --primary: #0b7fe8;
+  --primary: #1980c0;
   --primary-foreground: #ffffff;
   --secondary: #f5f9fd;
   --secondary-foreground: #102d55;
@@ -183,4 +183,16 @@
   font-size: 12px;
   line-height: 18px;
   font-weight: 400;
+}
+
+/* Kartu unit berstatus Sold: latar bergaris diagonal (dipakai kartu di halaman project & cluster). */
+.unit-sold-pattern {
+  background-color: #fafafa;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(17, 24, 39, 0.045) 0,
+    rgba(17, 24, 39, 0.045) 4px,
+    transparent 4px,
+    transparent 9px
+  );
 }

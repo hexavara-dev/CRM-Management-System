@@ -1,9 +1,17 @@
 "use client";
 
-import { useAuth } from "@/components/auth/auth-provider";
 import { AppSidebar } from "@/components/Sidebar";
+import { useAuth } from "@/components/auth/auth-provider";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import {
   Dialog,
@@ -18,137 +26,210 @@ import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { FormTextarea } from "@/components/ui/form-textarea";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { useLeads } from "@/hooks/use-leads";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useLocations } from "@/hooks/use-locations";
-import { useSources } from "@/hooks/use-sources";
+import { useCustomers } from "@/hooks/use-customers";
+import { useDealUnits } from "@/hooks/use-deals";
+import { useProjects } from "@/hooks/use-projects";
 import { useStatuses } from "@/hooks/use-statuses";
 import { useUsers } from "@/hooks/use-users";
 import { useViewings } from "@/hooks/use-viewings";
+import { cn } from "@/lib/utils";
 import { ViewingFormData, viewingFormSchema } from "@/schemas/viewing.schema";
 import { Viewing } from "@/types/viewing";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  CalendarDays,
+  Calendar as CalendarIcon,
+  List,
+  Plus,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { ViewingsCalendar } from "./components/viewings-calendar";
-import { ViewingsTable } from "./components/viewings-table";
+import {
+  ViewingSortField,
+  ViewingSortOrder,
+  ViewingsTable,
+} from "./components/viewings-table";
+import {
+  ALL_FILTER_VALUE,
+  ViewingsToolbar,
+} from "./components/viewings-toolbar";
 
-type DateFilter = "all" | "today" | "week" | "month" | "upcoming" | "past";
+type ViewMode = "calendar" | "table";
 
-function buildDateParams(
-  filter: DateFilter,
-): Record<string, string> {
-  if (filter === "all") return {};
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+const TABLE_PAGE_SIZE = 10;
+const CALENDAR_PAGE_SIZE = 100;
+const DEFAULT_DURATION = "60";
+const DURATION_PRESETS = [30, 45, 60, 90, 120, 180];
+const FALLBACK_STATUS_COLORS = [
+  "#2563EB",
+  "#16A34A",
+  "#7C3AED",
+  "#DC2626",
+  "#EA580C",
+  "#0891B2",
+];
 
-  if (filter === "today") {
-    return { startDate: startOfDay.toISOString(), endDate: endOfDay.toISOString() };
-  }
-  if (filter === "week") {
-    const dayOffset = (startOfDay.getDay() + 6) % 7;
-    const weekStart = new Date(startOfDay);
-    weekStart.setDate(weekStart.getDate() - dayOffset);
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-    weekEnd.setHours(23, 59, 59, 999);
-    return { startDate: weekStart.toISOString(), endDate: weekEnd.toISOString() };
-  }
-  if (filter === "month") {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(),
-      endDate: new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString(),
-    };
-  }
-  if (filter === "upcoming") return { startDate: startOfDay.toISOString() };
-  if (filter === "past") return { endDate: new Date(startOfDay.getTime() - 1).toISOString() };
-  return {};
+function getVisibleCalendarRange(monthDate: Date) {
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const endOffset = (7 - ((lastDay.getDay() + 6) % 7) - 1 + 7) % 7;
+
+  return {
+    startDate: new Date(year, month, 1 - startOffset, 0, 0, 0, 0),
+    endDate: new Date(year, month + 1, endOffset, 23, 59, 59, 999),
+  };
+}
+
+const EMPTY_FORM: ViewingFormData = {
+  customerId: "",
+  actorId: "",
+  statusId: "",
+  projectId: "",
+  unitId: "",
+  visitDate: "",
+  visitTime: "",
+  durationMinutes: DEFAULT_DURATION,
+  notes: "",
+};
+
+function toLocalDateAndTime(value: string | Date) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { visitDate: "", visitTime: "" };
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return {
+    visitDate: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    visitTime: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
+}
+
+function ViewModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: ViewMode;
+  onChange: (mode: ViewMode) => void;
+}) {
+  const options: Array<{ value: ViewMode; label: string; icon: typeof List }> =
+    [
+      { value: "calendar", label: "Calendar", icon: CalendarDays },
+      { value: "table", label: "Table", icon: List },
+    ];
+  return (
+    <div
+      className="flex items-center gap-2"
+      role="group"
+      aria-label="Mode tampilan"
+    >
+      {options.map(({ value, label, icon: Icon }) => (
+        <Button
+          key={value}
+          type="button"
+          variant="outline"
+          aria-pressed={mode === value}
+          onClick={() => onChange(value)}
+          className={cn(
+            "h-10 bg-white px-3",
+            mode === value &&
+              "border-slate-900 bg-slate-900 text-white hover:bg-slate-900 hover:text-white",
+          )}
+        >
+          <Icon className="mr-2 h-4 w-4" />
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
 }
 
 export default function ViewingsPage() {
   const { user } = useAuth();
-  const { locations } = useLocations();
-  const [leadSearch, setLeadSearch] = useState("");
-  const debouncedLeadSearch = useDebouncedValue(leadSearch);
-  const { leads, isFetching: isSearchingLeads } = useLeads({
-    getAll: true,
-    useServerPagination: true,
+  const [customerSearch, setCustomerSearch] = useState("");
+  const debouncedCustomerSearch = useDebouncedValue(customerSearch);
+  const { customers: customerResponse, isLoading: isCustomersLoading } =
+    useCustomers();
+  const customers = customerResponse?.data ?? [];
+  const { users, isLoading: isUsersLoading } = useUsers();
+  const { data: projectList, isLoading: isProjectsLoading } = useProjects({
     page: 1,
-    limit: 20,
-    additionalParams: debouncedLeadSearch
-      ? { search: debouncedLeadSearch }
-      : undefined,
+    limit: 100,
+    isActive: true,
   });
-  const { users } = useUsers();
-  const { sources: viewingSources } = useSources({
-    additionalParams: { type: "viewing" },
-  });
-  const { statuses: viewingStatuses } = useStatuses({
-    additionalParams: { type: "viewing" },
-  });
+  const { statuses: viewingStatuses, isLoading: isStatusesLoading } =
+    useStatuses({
+      additionalParams: { type: "viewing" },
+    });
 
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedViewing, setSelectedViewing] = useState<Viewing | null>(null);
-  const [viewMode, setViewMode] = useState<"calendar" | "table">("calendar");
+
+  const [viewMode, setViewMode] = useState<ViewMode>("calendar");
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
+  const [salesId, setSalesId] = useState(ALL_FILTER_VALUE);
+  const [projectId, setProjectId] = useState(ALL_FILTER_VALUE);
+  const [statusId, setStatusId] = useState(ALL_FILTER_VALUE);
+  const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState<ViewingSortField>("scheduledAt");
+  const [sortOrder, setSortOrder] = useState<ViewingSortOrder>("asc");
 
-  // Table filter state (server-side)
-  const [tableSourceId, setTableSourceId] = useState<string>("all");
-  const [tableStatusId, setTableStatusId] = useState<string>("all");
-  const [tableDateFilter, setTableDateFilter] = useState<DateFilter>("all");
+  const withPageReset =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value);
+      setPage(1);
+    };
 
-  // Calendar query: filter by current visible month
-  const calendarParams = useMemo(
-    () => ({
-      startDate: new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth(),
-        1,
-        0, 0, 0,
-      ).toISOString(),
-      endDate: new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth() + 1,
-        0,
-        23, 59, 59, 999,
-      ).toISOString(),
-    }),
-    [currentMonth],
+  const handleSortChange = (field: ViewingSortField) => {
+    if (field === sortBy) {
+      setSortOrder((current) => (current === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortOrder("asc");
+    }
+    setPage(1);
+  };
+
+  const filterParams = useMemo(() => {
+    const trimmedSearch = debouncedSearch.trim();
+    const calendarRange = getVisibleCalendarRange(currentMonth);
+    return {
+      // Fetch the complete visible grid so adjacent-month days (for example,
+      // 1 Dec on November's final row) render their scheduled visits too.
+      startDate: calendarRange.startDate.toISOString(),
+      endDate: calendarRange.endDate.toISOString(),
+      ...(trimmedSearch ? { search: trimmedSearch } : {}),
+      ...(salesId !== ALL_FILTER_VALUE ? { assignedUserId: salesId } : {}),
+      ...(projectId !== ALL_FILTER_VALUE ? { projectId } : {}),
+      ...(statusId !== ALL_FILTER_VALUE ? { statusId } : {}),
+    };
+  }, [currentMonth, debouncedSearch, salesId, projectId, statusId]);
+
+  const isCalendar = viewMode === "calendar";
+  const tableParams = useMemo(
+    () => ({ ...filterParams, sortBy, sortOrder }),
+    [filterParams, sortBy, sortOrder],
   );
-
-  // Table query: server-side select filters
-  const tableServerParams = useMemo(() => {
-    const params: Record<string, unknown> = {};
-    if (tableSourceId !== "all") params.sourceId = tableSourceId;
-    if (tableStatusId !== "all") params.statusId = tableStatusId;
-    Object.assign(params, buildDateParams(tableDateFilter));
-    return params;
-  }, [tableSourceId, tableStatusId, tableDateFilter]);
-
-  const activeQueryParams =
-    viewMode === "calendar" ? calendarParams : tableServerParams;
 
   const {
     viewings,
+    meta,
     isLoading,
+    isError,
     createViewing,
     updateViewing,
     deleteViewing,
@@ -156,112 +237,147 @@ export default function ViewingsPage() {
     isUpdating,
     isDeleting,
   } = useViewings({
-    additionalParams: activeQueryParams,
-    limit: 100,
-    fetchAllPages: viewMode === "calendar",
+    page: isCalendar ? 1 : page,
+    limit: isCalendar ? CALENDAR_PAGE_SIZE : TABLE_PAGE_SIZE,
+    additionalParams: isCalendar ? filterParams : tableParams,
+    fetchAllPages: isCalendar,
   });
 
+  // After deleting the last row of the last page, fall back to the new last page.
+  useEffect(() => {
+    if (meta && meta.totalPages > 0 && page > meta.totalPages) {
+      setPage(meta.totalPages);
+    }
+  }, [meta, page]);
 
-  const leadOptions = useMemo(
-    () => {
-      const options = leads.map((lead) => ({
-        value: lead.id,
-        label:
-          `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim(),
+  const customerOptions = useMemo(() => {
+    const query = debouncedCustomerSearch.trim().toLocaleLowerCase();
+    return customers
+      .filter((customer) => {
+        if (!query) return true;
+        return `${customer.firstName} ${customer.lastName ?? ""} ${customer.phoneNumber ?? ""}`
+          .toLocaleLowerCase()
+          .includes(query);
+      })
+      .map((customer) => ({
+        value: customer.id,
+        label: `${customer.firstName} ${customer.lastName || ""}`.trim(),
       }));
-      const selectedLead = selectedViewing?.lead;
-      if (selectedLead?.customer && !options.some((option) => option.value === selectedLead.id)) {
-        options.unshift({
-          value: selectedLead.id,
-          label: `${selectedLead.customer.firstName} ${selectedLead.customer.lastName || ""}`.trim(),
-        });
-      }
-      return options;
-    },
-    [leads, selectedViewing],
-  );
+  }, [customers, debouncedCustomerSearch]);
 
   const salesOptions = useMemo(
     () =>
-      (users || []).map((user) => ({
-        value: user.id,
-        label: user.name || user.email,
-      })),
+      users.map((item) => ({ value: item.id, label: item.name || item.email })),
     [users],
+  );
+
+  const projectOptions = useMemo(
+    () =>
+      (projectList?.data ?? []).map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    [projectList],
   );
 
   const statusOptions = useMemo(
     () =>
-      viewingStatuses.map((status) => ({
+      viewingStatuses.map((status, index) => ({
         value: status.id,
         label: status.name,
+        isClosingStatus: status.isClosingStatus,
+        isFailedStatus: status.isFailedStatus,
+        color:
+          status.color ||
+          FALLBACK_STATUS_COLORS[index % FALLBACK_STATUS_COLORS.length],
       })),
     [viewingStatuses],
   );
 
-  const unitsOptions = useMemo(
+  const editableStatusOptions = useMemo(
     () =>
-      locations.map((location) => ({
-        value: location.id,
-        label: location.name,
-      })),
-    [locations],
+      statusOptions.filter(
+        (status) => !status.isClosingStatus && !status.isFailedStatus,
+      ),
+    [statusOptions],
   );
 
-  const sourceOptions = useMemo(
-    () =>
-      viewingSources.map((source) => ({
-        value: source.id,
-        label: source.name,
-      })),
-    [viewingSources],
+  const selectedViewingStatus = viewingStatuses.find(
+    (status) => status.id === selectedViewing?.statusId,
   );
+  const isSelectedViewingFinal = Boolean(
+    selectedViewingStatus?.isClosingStatus || selectedViewingStatus?.isFailedStatus,
+  );
+  const editStatusOptions = useMemo(() => {
+    if (!selectedViewingStatus || !isSelectedViewingFinal) {
+      return editableStatusOptions;
+    }
+    return [
+      {
+        value: selectedViewingStatus.id,
+        label: selectedViewingStatus.name,
+        color: selectedViewingStatus.color,
+        isClosingStatus: selectedViewingStatus.isClosingStatus,
+        isFailedStatus: selectedViewingStatus.isFailedStatus,
+      },
+      ...editableStatusOptions,
+    ];
+  }, [editableStatusOptions, isSelectedViewingFinal, selectedViewingStatus]);
+
+  const durationOptions = useMemo(() => {
+    const minutes = new Set(DURATION_PRESETS);
+    if (selectedViewing?.durationMinutes)
+      minutes.add(selectedViewing.durationMinutes);
+    return [...minutes]
+      .sort((a, b) => a - b)
+      .map((value) => ({ value: String(value), label: `${value} menit` }));
+  }, [selectedViewing]);
 
   const addForm = useForm<ViewingFormData>({
     resolver: zodResolver(viewingFormSchema),
-    defaultValues: {
-      leadId: "",
-      actorId: "",
-      statusId: "",
-      sourceId: "",
-      scheduledAt: "",
-      notes: "",
-      locationId: "",
-    },
+    defaultValues: EMPTY_FORM,
   });
 
   const editForm = useForm<ViewingFormData>({
     resolver: zodResolver(viewingFormSchema),
-    defaultValues: {
-      leadId: "",
-      actorId: "",
-      statusId: "",
-      sourceId: "",
-      scheduledAt: "",
-      notes: "",
-      locationId: "",
-    },
+    defaultValues: EMPTY_FORM,
   });
+
+  const addProjectId = addForm.watch("projectId");
+  const editProjectId = editForm.watch("projectId");
+  const { data: addUnits = [], isLoading: isAddUnitsLoading } =
+    useDealUnits(addProjectId);
+  const { data: editUnits = [], isLoading: isEditUnitsLoading } =
+    useDealUnits(editProjectId);
+  const unitOptions = (units: typeof addUnits) =>
+    units.map((unit) => ({
+      value: unit.id,
+      label: `${unit.code} (${unit.variant.name}) - ${unit.typeVariant.name}`,
+    }));
+
+  const buildPayload = (data: ViewingFormData) => {
+    const customer = customers.find((item) => item.id === data.customerId);
+    return {
+      customerId: data.customerId,
+      actorId: data.actorId || undefined,
+      statusId: data.statusId || undefined,
+      unitId: data.unitId,
+      scheduledAt: new Date(
+        `${data.visitDate}T${data.visitTime}`,
+      ).toISOString(),
+      durationMinutes: Number(data.durationMinutes),
+      name: customer
+        ? `${customer.firstName} ${customer.lastName || ""}`.trim()
+        : undefined,
+      email: customer?.email || undefined,
+      notes: data.notes,
+    };
+  };
 
   const onSubmitAdd = async (data: ViewingFormData) => {
     try {
-      const lead = leads.find((item) => item.id === data.leadId);
-
-      await createViewing({
-        leadId: data.leadId,
-        actorId: data.actorId || undefined,
-        statusId: data.statusId || undefined,
-        sourceId: data.sourceId || undefined,
-        scheduledAt: new Date(data.scheduledAt).toISOString(),
-        name: lead
-          ? `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim()
-          : undefined,
-        email: lead?.customer?.email || undefined,
-        notes: data.notes,
-        locationId: data.locationId,
-      });
-
-      addForm.reset();
+      await createViewing(buildPayload(data));
+      addForm.reset(EMPTY_FORM);
       setIsAddDialogOpen(false);
     } catch (error) {
       console.error("Failed to add visit:", error);
@@ -272,26 +388,16 @@ export default function ViewingsPage() {
     if (!selectedViewing) return;
 
     try {
-      const lead = leads.find((item) => item.id === data.leadId);
-
+      const payload = buildPayload(data);
+      const { statusId: _statusId, ...payloadWithoutStatus } = payload;
       await updateViewing({
         id: selectedViewing.id,
-        data: {
-          leadId: data.leadId,
-          actorId: data.actorId || undefined,
-          statusId: data.statusId || undefined,
-          sourceId: data.sourceId || undefined,
-          scheduledAt: new Date(data.scheduledAt).toISOString(),
-          name: lead
-            ? `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim()
-            : undefined,
-          email: lead?.customer?.email || undefined,
-          notes: data.notes,
-          locationId: data.locationId,
-        },
+        data:
+          data.statusId === selectedViewing.statusId
+            ? payloadWithoutStatus
+            : payload,
       });
-
-      editForm.reset();
+      editForm.reset(EMPTY_FORM);
       setIsEditDialogOpen(false);
       setSelectedViewing(null);
     } catch (error) {
@@ -300,17 +406,16 @@ export default function ViewingsPage() {
   };
 
   const openEditDialog = (viewing: Viewing) => {
-    const scheduledAt = viewing.scheduledAt
-      ? new Date(viewing.scheduledAt).toISOString().split("T")[0]
-      : "";
-
     setSelectedViewing(viewing);
     editForm.reset({
-      leadId: viewing.leadId || "",
+      customerId: viewing.customerId,
       actorId: viewing.actorId || "",
       statusId: viewing.statusId || "",
-      sourceId: viewing.sourceId || "",
-      scheduledAt,
+      projectId:
+        viewing.unit?.variant.product.id || "",
+      unitId: viewing.unitId || "",
+      ...toLocalDateAndTime(viewing.scheduledAt),
+      durationMinutes: String(viewing.durationMinutes ?? DEFAULT_DURATION),
       notes: viewing.notes || "",
     });
     setIsEditDialogOpen(true);
@@ -319,6 +424,14 @@ export default function ViewingsPage() {
   const handleDelete = (viewing: Viewing) => {
     setSelectedViewing(viewing);
     setIsDeleteDialogOpen(true);
+  };
+
+  const openAddDialog = (visitDate?: string) => {
+    addForm.reset({
+      ...EMPTY_FORM,
+      ...(visitDate ? { visitDate } : {}),
+    });
+    setIsAddDialogOpen(true);
   };
 
   const onConfirmDelete = async () => {
@@ -333,51 +446,113 @@ export default function ViewingsPage() {
     }
   };
 
-  const handleCalendarMonthChange = (direction: "prev" | "next") => {
-    setCurrentMonth((prev) => {
-      const diff = direction === "prev" ? -1 : 1;
-      return new Date(prev.getFullYear(), prev.getMonth() + diff, 1);
-    });
-  };
+  const toolbar = (
+    <ViewingsToolbar
+      mode={viewMode}
+      search={search}
+      onSearchChange={withPageReset(setSearch)}
+      month={currentMonth}
+      onMonthChange={withPageReset(setCurrentMonth)}
+      salesId={salesId}
+      onSalesChange={withPageReset(setSalesId)}
+      projectId={projectId}
+      onProjectChange={withPageReset(setProjectId)}
+      statusId={statusId}
+      onStatusChange={withPageReset(setStatusId)}
+      salesOptions={salesOptions}
+      projectOptions={projectOptions}
+      statusOptions={statusOptions}
+      isSalesLoading={isUsersLoading}
+      isProjectLoading={isProjectsLoading}
+      isStatusLoading={isStatusesLoading}
+    />
+  );
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="overflow-hidden">
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="w-0 min-w-0">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
           <div className="flex flex-1 items-center justify-between">
-            <h1 className="text-lg font-semibold">Viewing / Visit</h1>
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbLink href="/leads">Leads</BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>Visit Schedule Leads</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
-                <Button onClick={() => addForm.reset()}>
+                <Button
+                  className="bg-blue-600 text-white hover:bg-blue-700"
+                  onClick={() => openAddDialog()}
+                >
                   <Plus className="mr-2 h-4 w-4" />
                   Add Visit
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-2xl">
-                <DialogHeader>
+              <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                <DialogHeader className="shrink-0 border-b px-6 py-4">
                   <DialogTitle>Add Visit Schedule</DialogTitle>
                   <DialogDescription>
-                    Create a visit plan from existing leads.
+                    Buat jadwal visit untuk customer.
                   </DialogDescription>
                 </DialogHeader>
                 <FormProvider {...addForm}>
-                  <form
-                    onSubmit={addForm.handleSubmit(onSubmitAdd)}
-                    className="grid grid-cols-2 gap-4"
-                  >
+                  <form onSubmit={addForm.handleSubmit(onSubmitAdd)} className="flex min-h-0 flex-1 flex-col">
+                    <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
                     <FormSelect
-                      name="leadId"
-                      label="Nama User"
-                      placeholder="Select lead"
-                      options={leadOptions}
+                      name="customerId"
+                      label="Nama Customer"
+                      required
+                      placeholder="Pilih customer"
+                      options={customerOptions}
                       className="col-span-2"
                       searchable
-                      searchValue={leadSearch}
-                      searchPlaceholder="Search lead name, email, or phone..."
-                      onSearchChange={setLeadSearch}
-                      isLoading={isSearchingLeads}
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      searchValue={customerSearch}
+                      searchPlaceholder="Cari nama atau nomor HP customer..."
+                      onSearchChange={setCustomerSearch}
+                      isLoading={isCustomersLoading}
+                    />
+                    <FormSelect
+                      name="projectId"
+                      label="Proyek"
+                      required
+                      placeholder="Pilih proyek"
+                      options={projectOptions}
+                      className="col-span-1"
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      disabled={
+                        isProjectsLoading || projectOptions.length === 0
+                      }
+                      onValueChange={() => addForm.setValue("unitId", "")}
+                    />
+                    <FormSelect
+                      name="unitId"
+                      label="Unit"
+                      required
+                      placeholder={
+                        addProjectId
+                          ? "Pilih unit"
+                          : "Pilih proyek terlebih dahulu"
+                      }
+                      options={unitOptions(addUnits)}
+                      className="col-span-1"
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      disabled={!addProjectId || isAddUnitsLoading}
+                      isLoading={isAddUnitsLoading}
                     />
                     <FormSelect
                       name="actorId"
@@ -385,36 +560,51 @@ export default function ViewingsPage() {
                       placeholder="Select sales"
                       options={salesOptions}
                       className="col-span-1"
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
                     />
                     <FormInput
-                      name="scheduledAt"
+                      name="visitDate"
                       label="Tanggal Visit"
+                      required
                       type="date"
+                      className="col-span-1"
+                    />
+                    <FormInput
+                      name="visitTime"
+                      label="Jam Visit"
+                      required
+                      type="time"
+                      className="col-span-1"
+                    />
+                    <FormSelect
+                      name="durationMinutes"
+                      label="Durasi"
+                      required
+                      placeholder="Select duration"
+                      options={durationOptions}
                       className="col-span-1"
                     />
                     <FormSelect
                       name="statusId"
                       label="Status"
                       placeholder="Select viewing status"
-                      options={statusOptions}
+                      options={editableStatusOptions}
+                      renderOption={(option) => (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate">{option.label}</span>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {option.color || "#64748B"}
+                          </span>
+                          <span
+                            className="size-3 shrink-0 rounded-full border border-black/10"
+                            style={{ backgroundColor: option.color || "#64748B" }}
+                          />
+                        </span>
+                      )}
                       className="col-span-1"
-                      disabled={statusOptions.length === 0}
-                    />
-                    <FormSelect
-                      name="locationId"
-                      label="Units"
-                      placeholder="Select units"
-                      options={unitsOptions}
-                      className="col-span-1"
-                      disabled={unitsOptions.length === 0}
-                    />
-                    <FormSelect
-                      name="sourceId"
-                      label="Source"
-                      placeholder="Select source"
-                      options={sourceOptions}
-                      className="col-span-1"
-                      disabled={sourceOptions.length === 0}
+                      disabled={editableStatusOptions.length === 0}
                     />
                     <div className="col-span-2">
                       <FormTextarea
@@ -424,20 +614,19 @@ export default function ViewingsPage() {
                         rows={4}
                       />
                     </div>
-                    <div className="col-span-2">
-                      <DialogFooter>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setIsAddDialogOpen(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button type="submit" disabled={isCreating}>
-                          {isCreating ? "Saving..." : "Save Visit"}
-                        </Button>
-                      </DialogFooter>
                     </div>
+                    <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsAddDialogOpen(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={isCreating}>
+                        {isCreating ? "Saving..." : "Save Visit"}
+                      </Button>
+                    </DialogFooter>
                   </form>
                 </FormProvider>
               </DialogContent>
@@ -445,169 +634,172 @@ export default function ViewingsPage() {
           </div>
         </header>
 
-        <div className="p-4">
-          <Card className="overflow-hidden border-0 shadow-sm">
-            <CardHeader className="border-b bg-linear-to-r from-slate-50 to-white">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <CardTitle>Visit Schedule Management</CardTitle>
-                <div className="flex items-center gap-2 self-end md:self-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setViewMode("calendar")}
-                    className={
-                      viewMode === "calendar" ? "bg-slate-900 text-white" : ""
-                    }
-                  >
-                    Calendar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setViewMode("table")}
-                    className={
-                      viewMode === "table" ? "bg-slate-900 text-white" : ""
-                    }
-                  >
-                    Table
-                  </Button>
-                </div>
+        <div className="space-y-3 p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+          {isCalendar ? (
+            <div className="space-y-3 rounded-xl border bg-slate-50/60 p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-base font-semibold">
+                  Visit Schedule Management
+                </h1>
+                <ViewModeToggle mode={viewMode} onChange={setViewMode} />
               </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="p-4">
-                {viewMode === "calendar" ? (
-                  <ViewingsCalendar
-                    viewings={viewings}
-                    isLoading={isLoading}
-                    currentMonth={currentMonth}
-                    onChangeMonth={handleCalendarMonthChange}
-                    onEdit={openEditDialog}
-                    onDelete={handleDelete}
-                  />
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-                      <Select
-                        value={tableDateFilter}
-                        onValueChange={(v) =>
-                          setTableDateFilter(v as DateFilter)
-                        }
-                      >
-                        <SelectTrigger className="w-full sm:w-40">
-                          <SelectValue placeholder="Visit Date" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All dates</SelectItem>
-                          <SelectItem value="today">Today</SelectItem>
-                          <SelectItem value="week">This week</SelectItem>
-                          <SelectItem value="month">This month</SelectItem>
-                          <SelectItem value="upcoming">Upcoming</SelectItem>
-                          <SelectItem value="past">Past</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Select
-                        value={tableSourceId}
-                        onValueChange={setTableSourceId}
-                      >
-                        <SelectTrigger className="w-full sm:w-44">
-                          <SelectValue placeholder="Source" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All sources</SelectItem>
-                          {sourceOptions.map((s) => (
-                            <SelectItem key={s.value} value={s.value}>
-                              {s.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Select
-                        value={tableStatusId}
-                        onValueChange={setTableStatusId}
-                      >
-                        <SelectTrigger className="w-full sm:w-44">
-                          <SelectValue placeholder="Status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All statuses</SelectItem>
-                          {statusOptions.map((s) => (
-                            <SelectItem key={s.value} value={s.value}>
-                              {s.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <ViewingsTable
-                      viewings={viewings}
-                      isLoading={isLoading}
-                      onEdit={openEditDialog}
-                      onDelete={handleDelete}
-                    />
+              {toolbar}
+              <ViewingsCalendar
+                viewings={viewings}
+                isLoading={isLoading}
+                isError={isError}
+                currentMonth={currentMonth}
+                onAdd={openAddDialog}
+                onEdit={openEditDialog}
+                onDelete={handleDelete}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <CalendarIcon className="size-6" />
+                  </span>
+                  <div>
+                    <h1 className="text-xl font-bold tracking-tight">
+                      Visit Schedule Management
+                    </h1>
+                    <p className="text-sm text-muted-foreground">
+                      Kelola jadwal kunjungan customer dan pantau agenda visit
+                      tim sales secara terpusat.
+                    </p>
                   </div>
-                )}
+                </div>
+                <ViewModeToggle mode={viewMode} onChange={setViewMode} />
               </div>
-            </CardContent>
-          </Card>
+              {toolbar}
+              <ViewingsTable
+                viewings={viewings}
+                isLoading={isLoading}
+                isError={isError}
+                meta={meta}
+                page={page}
+                limit={TABLE_PAGE_SIZE}
+                onPageChange={setPage}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={handleSortChange}
+                onEdit={openEditDialog}
+                onDelete={handleDelete}
+              />
+            </>
+          )}
         </div>
       </SidebarInset>
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <DialogHeader className="shrink-0 border-b px-6 py-4">
             <DialogTitle>Edit Visit Schedule</DialogTitle>
             <DialogDescription>
               Update visit information and follow-up progress.
             </DialogDescription>
           </DialogHeader>
           <FormProvider {...editForm}>
-            <form
-              onSubmit={editForm.handleSubmit(onSubmitEdit)}
-              className="grid grid-cols-2 gap-4"
-            >
+            <form onSubmit={editForm.handleSubmit(onSubmitEdit)} className="flex min-h-0 flex-1 flex-col">
+              <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
               {user?.role === "owner" && (
                 <FormSelect
-                  name="leadId"
-                  label="Lead Name"
-                  placeholder="Select lead"
-                  options={leadOptions}
+                  name="customerId"
+                  label="Nama Customer"
+                  required
+                  placeholder="Pilih customer"
+                  options={customerOptions}
                   className="col-span-2"
                   searchable
-                  searchValue={leadSearch}
-                  searchPlaceholder="Search lead name, email, or phone..."
-                  onSearchChange={setLeadSearch}
-                  isLoading={isSearchingLeads}
+                  filterOptionsBySearch
+                  portalInsideDialog
+                  searchValue={customerSearch}
+                  searchPlaceholder="Cari nama atau nomor HP customer..."
+                  onSearchChange={setCustomerSearch}
+                  isLoading={isCustomersLoading}
                 />
               )}
+              <FormSelect
+                name="projectId"
+                label="Proyek"
+                required
+                placeholder="Pilih proyek"
+                options={projectOptions}
+                className="col-span-1"
+                searchable
+                filterOptionsBySearch
+                portalInsideDialog
+                disabled={isProjectsLoading || projectOptions.length === 0}
+                onValueChange={() => editForm.setValue("unitId", "")}
+              />
+              <FormSelect
+                name="unitId"
+                label="Unit"
+                required
+                placeholder={
+                  editProjectId ? "Pilih unit" : "Pilih proyek terlebih dahulu"
+                }
+                options={unitOptions(editUnits)}
+                className="col-span-1"
+                searchable
+                filterOptionsBySearch
+                portalInsideDialog
+                disabled={!editProjectId || isEditUnitsLoading}
+                isLoading={isEditUnitsLoading}
+              />
               <FormSelect
                 name="actorId"
                 label="PIC Visit"
                 placeholder="Select sales"
                 options={salesOptions}
                 className="col-span-1"
+                searchable
+                filterOptionsBySearch
+                portalInsideDialog
               />
               <FormInput
-                name="scheduledAt"
+                name="visitDate"
                 label="Tanggal Visit"
+                required
                 type="date"
+                className="col-span-1"
+              />
+              <FormInput
+                name="visitTime"
+                label="Jam Visit"
+                required
+                type="time"
+                className="col-span-1"
+              />
+              <FormSelect
+                name="durationMinutes"
+                label="Durasi"
+                required
+                placeholder="Select duration"
+                options={durationOptions}
                 className="col-span-1"
               />
               <FormSelect
                 name="statusId"
                 label="Status"
                 placeholder="Select viewing status"
-                options={statusOptions}
+                options={editStatusOptions}
+                renderOption={(option) => (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{option.label}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {option.color || "#64748B"}
+                    </span>
+                    <span
+                      className="size-3 shrink-0 rounded-full border border-black/10"
+                      style={{ backgroundColor: option.color || "#64748B" }}
+                    />
+                  </span>
+                )}
                 className="col-span-1"
-                disabled={statusOptions.length === 0}
-              />
-              <FormSelect
-                name="sourceId"
-                label="Source"
-                placeholder="Select source"
-                options={sourceOptions}
-                className="col-span-1"
-                disabled={sourceOptions.length === 0}
+                disabled={isSelectedViewingFinal || editStatusOptions.length === 0}
               />
               <div className="col-span-2">
                 <FormTextarea
@@ -617,20 +809,19 @@ export default function ViewingsPage() {
                   rows={4}
                 />
               </div>
-              <div className="col-span-2">
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsEditDialogOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isUpdating}>
-                    {isUpdating ? "Saving..." : "Save Changes"}
-                  </Button>
-                </DialogFooter>
               </div>
+              <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isUpdating}>
+                  {isUpdating ? "Saving..." : "Save Changes"}
+                </Button>
+              </DialogFooter>
             </form>
           </FormProvider>
         </DialogContent>

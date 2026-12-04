@@ -6,7 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { CreateReservationDialog } from "@/app/reservation/create-reservation-dialog";
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
+import { AppSidebar } from "@/components/Sidebar";
+import { PageHeader } from "@/components/PageHeader";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityState } from "@/components/availability/availability-state";
 import { clusterPath } from "@/components/availability/routes";
@@ -40,9 +41,15 @@ export default function UnitDetailPage() {
     <SidebarProvider className="overflow-hidden bg-[#f8fafc]">
       <AppSidebar />
       <SidebarInset className="min-w-0 bg-white">
-        <header className="flex shrink-0 items-center px-4 pt-3 lg:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <PageHeader
+          title="Unit"
+          breadcrumbs={[
+            "Availability & Reservation",
+            "Availability",
+            "Cluster",
+            "Unit",
+          ]}
+        />
         <main className="min-h-screen px-4 pb-8 pt-4 lg:px-5">
           {unit.isLoading ? (
             <AvailabilityState loading message="Memuat detail unit..." />
@@ -53,19 +60,9 @@ export default function UnitDetailPage() {
           ) : unit.data ? (
             <>
               <div className="flex items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                  <span className="text-[#3967fb]">
-                    Availability & Reservation
-                  </span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#3967fb]">Availability Overview</span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#3967fb]">{unit.data.cluster}</span>
-                  <span className="text-[#98a2b3]">›</span>
-                  <span className="text-[#344054]">
-                    Unit {unit.data.number}
-                  </span>
-                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#101828]">
+                  Detail Unit
+                </h1>
                 <Button
                   asChild
                   variant="outline"
@@ -82,9 +79,6 @@ export default function UnitDetailPage() {
                   </Link>
                 </Button>
               </div>
-              <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#101828]">
-                Detail Unit
-              </h1>
               <section className="mt-4 grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_1fr]">
                 <div className="space-y-4">
                   <UnitGallery unit={unit.data} />
@@ -116,7 +110,6 @@ export default function UnitDetailPage() {
                     unitId: unit.data.id,
                     unitLabel: unit.data.number,
                     price: unit.data.finalPrice,
-                    basePrice: unit.data.basePrice,
                   }}
                 />
               )}

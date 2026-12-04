@@ -24,6 +24,7 @@ export const RELATION_FIELD_TYPES = [
   'USER',
   'LEAD_LABEL',
   'GENDER',
+  'STAGE',
 ] as const;
 
 /** Pengelompok field; tidak menyimpan data. */
@@ -77,7 +78,11 @@ export const SYSTEM_FIELDS = {
   lead_budget: { label: 'Budget Pembelian', type: 'CURRENCY' },
   lead_notes: { label: 'Catatan Kebutuhan / Preferensi', type: 'TEXTAREA' },
   lead_campaign: { label: 'Campaign', type: 'CAMPAIGN', requires: 'lead_source' },
-  lead_temperature: { label: 'Status Lead', type: 'LEAD_LABEL' },
+  /** Beberapa label aktif; maksimal satu Temperature. */
+  lead_temperature: { label: 'Status Qualified', type: 'LEAD_LABEL' },
+  customer_age: { label: 'Umur', type: 'NUMBER' },
+  /** Kosong = tahapan default Lead. */
+  lead_stage: { label: 'Tahapan Pipeline', type: 'STAGE' },
 } as const satisfies Record<string, SystemDefinition>;
 
 export type SystemFieldKey = keyof typeof SYSTEM_FIELDS;
@@ -133,6 +138,7 @@ export type FormTemplateInput = {
   color?: string;
   isActive?: boolean;
   isDefault?: boolean;
+  showDealCreationOption?: boolean;
   fields?: FormFieldInput[];
 };
 
@@ -290,6 +296,7 @@ export class LeadFormTemplateUseCase {
         color: row.color,
         isDefault: row.isDefault,
         isActive: row.isActive,
+        showDealCreationOption: row.showDealCreationOption,
         version: current?.version ?? 1,
         // Termasuk field standar/sistem; section tidak dihitung.
         fieldCount: (current?.fields ?? withStandardFields([])).filter(isDataField).length,
@@ -323,6 +330,7 @@ export class LeadFormTemplateUseCase {
       color: template.color,
       isDefault: template.isDefault,
       isActive: template.isActive,
+      showDealCreationOption: template.showDealCreationOption,
       version: current?.version ?? 1,
       versionLocked: current?.isLocked ?? false,
       fields: current?.fields ?? [],
@@ -366,6 +374,7 @@ export class LeadFormTemplateUseCase {
           color: (input.color as string).toUpperCase(),
           isActive: isDefault ? true : (input.isActive ?? true),
           isDefault,
+          showDealCreationOption: input.showDealCreationOption ?? false,
           defaultGuard: isDefault ? DEFAULT_GUARD : null,
           updatedById: actor.userId,
         },
@@ -403,6 +412,7 @@ export class LeadFormTemplateUseCase {
     if (input.icon !== undefined) data.icon = input.icon;
     if (input.color !== undefined) data.color = input.color.toUpperCase();
     if (input.isActive !== undefined) data.isActive = input.isActive;
+    if (input.showDealCreationOption !== undefined) data.showDealCreationOption = input.showDealCreationOption;
     if (input.isDefault && !template.isDefault) {
       data.isDefault = true;
       data.defaultGuard = DEFAULT_GUARD;

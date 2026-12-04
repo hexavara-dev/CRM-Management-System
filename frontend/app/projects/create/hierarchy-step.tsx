@@ -1,30 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpDown, Folder, Layers, LayoutGrid, MoreVertical, Pencil, Plus, Trash2, Boxes } from "lucide-react";
+import { ArrowUpDown, ChevronRight, Folder, Layers, LayoutGrid, MoreVertical, Pencil, Plus, Trash2, Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isManualUnitStatus, UnitStatusSelect } from "@/components/projects/unit-status-select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { cn } from "@/lib/utils";
 import type { UnitType } from "./unit-type-step";
 import { FIELD_LABEL, INPUT } from "./form-styles";
 import { AddUnitDialog } from "./add-unit-dialog";
 import { DetailStat } from "./detail-stat";
 import { TreeRow } from "./tree-row";
-import { UnitImageThumbs } from "./unit-image-thumbs";
 import { toast } from "sonner";
 
 /** Flat list; parentId "root" = langsung di bawah proyek. */
 export type LocationNode = { id: string; persistedId?: string; parentId: string; name: string; level: string };
 /** Unit fisik; dimiliki oleh lokasi terbawah (block) melalui locationId. */
-export type UnitItem = { id: string; persistedId?: string; locationId: string; code: string; type: string; typeVariantKey: string; typeVariantName: string; hook: string; status: string; images?: File[]; imageUrls?: string[] };
+/** locked: unit punya reservasi/deal, status mengikuti transaksi dan tidak bisa ditandai terjual manual. */
+export type UnitItem = { id: string; persistedId?: string; locationId: string; code: string; type: string; typeVariantKey: string; typeVariantName: string; status: string; locked?: boolean };
 
 const ROOT = "root";
 const LEVEL_SUGGESTIONS = ["Cluster", "Zone", "Block", "Tower", "Floor"];
+/** Kolom status di daftar sublokasi; Booked dihitung sebagai Reserved. */
+const CHILD_STATUSES = [
+  { label: "Available", statuses: ["Available"], className: "bg-[#E7F8EC] text-[#12833B]" },
+  { label: "Reserved", statuses: ["Reserved", "Booked"], className: "bg-[#FFF4DB] text-[#B54708]" },
+  { label: "Sold", statuses: ["Sold"], className: "bg-[#FDECEC] text-[#D64545]" },
+  { label: "Blocked", statuses: ["Blocked"], className: "bg-[#F2F4F7] text-[#667085]" },
+];
 const UNIT_CODE_SORTER = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 
 type Draft = { id: string | null; parentId: string; name: string; level: string };
@@ -51,7 +60,8 @@ export function HierarchyStep({
   const [pendingDelete, setPendingDelete] = useState<LocationNode | null>(null);
 
   const rootName = projectName || "Project";
-  const kids = (pid: string) => nodes.filter((n) => n.parentId === pid);
+  const kids = (pid: string) =>
+    nodes.filter((n) => n.parentId === pid).sort((a, b) => UNIT_CODE_SORTER.compare(a.name, b.name));
   const descendants = (id: string): LocationNode[] => kids(id).flatMap((k) => [k, ...descendants(k.id)]);
   const unitCount = (id: string) => units.filter((u) => u.locationId === id).length;
   const totalUnits = (id: string) => [id, ...descendants(id).map((d) => d.id)].reduce((s, x) => s + unitCount(x), 0);
@@ -84,6 +94,22 @@ export function HierarchyStep({
   };
   const desc = descendants(selected.id);
   const leaves = desc.filter((n) => kids(n.id).length === 0);
+  const childRows = children.map((child) => {
+    const ids = new Set([child.id, ...descendants(child.id).map((node) => node.id)]);
+    const childUnits = units.filter((unit) => ids.has(unit.locationId));
+    const sub = kids(child.id);
+    return {
+      node: child,
+      sub: sub.length ? `${sub.length} ${sub[0].level}` : "-",
+      total: childUnits.length,
+      counts: CHILD_STATUSES.map(({ statuses }) => childUnits.filter((unit) => statuses.includes(unit.status)).length),
+    };
+  });
+  // Buka lokasi dan induknya di pohon agar pilihan terlihat.
+  const openChild = (id: string) => {
+    setExpanded((current) => new Set([...current, selected.id, id]));
+    setSelectedId(id);
+  };
 
   const toggle = (id: string) =>
     setExpanded((s) => {
@@ -93,7 +119,10 @@ export function HierarchyStep({
       return n;
     });
 
-  const openAdd = (parentId: string) => setDraft({ id: null, parentId, name: "", level: "" });
+  // Lokasi yang sudah berisi unit tidak boleh diberi sub-lokasi; unit hanya ada di lokasi paling bawah.
+  const holdsUnits = (id: string) => id !== ROOT && unitCount(id) > 0;
+  const openAdd = (parentId: string) =>
+    setDraft({ id: null, parentId: holdsUnits(parentId) ? selected.parentId : parentId, name: "", level: "" });
   const openEdit = (n: LocationNode) => setDraft({ id: n.id, parentId: n.parentId, name: n.name, level: n.level });
 
   const remove = (id: string) => {
@@ -111,8 +140,13 @@ export function HierarchyStep({
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
+    const name = draft.name.trim();
+    if (nodes.some((item) => item.id !== draft.id && item.parentId === draft.parentId && item.name.trim().toLowerCase() === name.toLowerCase())) {
+      toast.error(`Lokasi "${name}" sudah ada di parent yang sama. Gunakan nama lain.`);
+      return;
+    }
     const previous = nodes.find((item) => item.id === draft.id);
-    const node: LocationNode = { id: draft.id ?? crypto.randomUUID(), ...(previous?.persistedId ? { persistedId: previous.persistedId } : {}), parentId: draft.parentId, name: draft.name.trim(), level: draft.level.trim() };
+    const node: LocationNode = { id: draft.id ?? crypto.randomUUID(), ...(previous?.persistedId ? { persistedId: previous.persistedId } : {}), parentId: draft.parentId, name, level: draft.level.trim() };
     onChange(draft.id ? nodes.map((n) => (n.id === draft.id ? node : n)) : [...nodes, node]);
     if (!draft.id) setExpanded((s) => new Set(s).add(draft.parentId));
     setDraft(null);
@@ -151,7 +185,8 @@ export function HierarchyStep({
 
   // Saat edit, parent tidak boleh diri sendiri atau turunannya (mencegah siklus).
   const blocked = new Set(draft?.id ? [draft.id, ...descendants(draft.id).map((d) => d.id)] : []);
-  const parentOptions = [{ id: ROOT, name: rootName, level: "Project" }, ...nodes.filter((n) => !blocked.has(n.id))];
+  const currentParentId = nodes.find((n) => n.id === draft?.id)?.parentId;
+  const parentOptions = [{ id: ROOT, name: rootName, level: "Project" }, ...nodes.filter((n) => !blocked.has(n.id) && (!holdsUnits(n.id) || n.id === currentParentId))];
 
   return (
     <section className="space-y-4">
@@ -213,27 +248,75 @@ export function HierarchyStep({
             </div>
           </div>
 
-          {isLeaf && (
+          {children.length > 0 && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
+              <div className="flex shrink-0 items-baseline justify-between gap-3">
+                <h4 className="text-sm font-semibold text-[#1f1f1f]">Daftar {children[0].level}</h4>
+                <p className="text-xs text-[#667085]">
+                  {totalUnits(selected.id)} unit dibuat
+                  {selectedUnits.length > 0 && `, ${selectedUnits.length} langsung di ${selected.name}`}
+                </p>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-[#E4E4E7]">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-surface text-[#1f1f1f]">
+                    <tr>
+                      {["Lokasi", "Sublokasi", "Unit", ...CHILD_STATUSES.map(({ label }) => label), ""].map((heading, index) => (
+                        <th key={heading || index} className={cn("h-10 whitespace-nowrap px-3 font-medium", index > 1 && "text-center")}>{heading}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {childRows.map(({ node, sub, total, counts }) => (
+                      <tr key={node.id} onClick={() => openChild(node.id)} className="cursor-pointer border-t border-[#EDEDED] hover:bg-[#F8FAFC]">
+                        <td className="px-3 py-2.5">
+                          <button type="button" className="flex cursor-pointer items-center gap-2 text-left font-medium text-[#1f1f1f] hover:text-[#1980C0]">
+                            <Folder className="size-4 shrink-0 text-[#1980C0]" />
+                            <span>
+                              {node.name}
+                              <span className="block text-[11px] font-normal text-[#667085]">{node.level}</span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-[#475467]">{sub}</td>
+                        <td className="px-3 py-2.5 text-center font-semibold text-[#1f1f1f]">{total}</td>
+                        {CHILD_STATUSES.map(({ label, className }, index) => (
+                          <td key={label} className="px-3 py-2.5 text-center">
+                            <span className={cn("inline-block min-w-9 rounded-md px-2 py-0.5 font-medium", className)}>{counts[index]}</span>
+                          </td>
+                        ))}
+                        <td className="px-3 py-2.5 text-right"><ChevronRight className="ml-auto size-4 text-[#667085]" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {(isLeaf || selectedUnits.length > 0) && (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               <div className="flex shrink-0 items-center justify-between gap-3">
-                <h4 className="text-sm font-semibold text-[#1f1f1f]">Daftar Unit</h4>
+                <h4 className="text-sm font-semibold text-[#1f1f1f]">
+                  {isLeaf ? "Daftar Unit" : `Unit langsung di ${selected.name}`}
+                </h4>
                 <div className="flex items-center gap-2">
                   <Button type="button" variant="outline" onClick={sortSelectedUnits} disabled={selectedUnits.length < 2 || isUnitOrderSorted} className="h-8 gap-1 rounded-lg px-3 text-xs">
                     <ArrowUpDown className="size-3.5" />
                     Sort Unit
                   </Button>
-                  <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+                  {isLeaf && <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
                     <Plus className="size-3.5" />
                     Add Unit
-                  </Button>
+                  </Button>}
                 </div>
               </div>
               <ScrollArea className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]">
                 <div className="min-w-[560px] overflow-x-auto">
                 <Table className="text-xs">
-                  <TableHeader className="sticky top-0 z-10 bg-white">
+                  <TableHeader className="sticky top-0 z-10">
                     <TableRow>
-                      {["No Unit", "Type", "Gambar", "Status Unit", "Action"].map((h) => (
+                      {["No Unit", "Type", "Status Unit", "Action"].map((h) => (
                         <TableHead key={h} className="h-10 whitespace-nowrap text-xs font-medium text-[#1f1f1f]">{h}</TableHead>
                       ))}
                     </TableRow>
@@ -241,17 +324,25 @@ export function HierarchyStep({
                   <TableBody>
                     {selectedUnits.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="h-20 text-center text-[#9CA3AF]">Belum ada unit di lokasi ini.</TableCell>
+                        <TableCell colSpan={4} className="h-20 text-center text-[#9CA3AF]">Belum ada unit di lokasi ini.</TableCell>
                       </TableRow>
                     ) : (
                       selectedUnits.map((u) => (
                         <TableRow key={u.id}>
                           <TableCell className="whitespace-nowrap">{u.code}</TableCell>
-                          <TableCell>{u.type}</TableCell>
+                          <TableCell>{u.type}{u.typeVariantName && ` (${u.typeVariantName})`}</TableCell>
                           <TableCell>
-                            <UnitImageThumbs files={u.images} urls={u.imageUrls} label={u.code} placeholder />
+                            {/* Unit tanpa reservasi/deal: status bisa diatur (Available, Sold, Blocked). */}
+                            {!u.locked && isManualUnitStatus(u.status) ? (
+                              <UnitStatusSelect
+                                value={u.status}
+                                onChange={(status) => onUnitsChange(units.map((x) => (x.id === u.id ? { ...x, status } : x)))}
+                                label={`Status unit ${u.code}`}
+                              />
+                            ) : (
+                              <span title={u.locked ? "Status mengikuti reservasi atau deal." : undefined}>{u.status}</span>
+                            )}
                           </TableCell>
-                          <TableCell>{u.status}</TableCell>
                           <TableCell>
                             <button type="button" aria-label="Delete unit" onClick={() => onUnitsChange(units.filter((x) => x.id !== u.id))} className="cursor-pointer rounded p-1 text-[#D64545] hover:bg-[#FDECEC]">
                               <Trash2 className="size-3.5" />
@@ -314,29 +405,28 @@ export function HierarchyStep({
               </div>
               <div>
                 <label className={FIELD_LABEL}>Level</label>
-                <Select value={draft.level} onValueChange={(v) => setDraft({ ...draft, level: v })}>
-                  <SelectTrigger className="h-9 w-full text-xs">
-                    <SelectValue placeholder="Pilih level" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LEVEL_SUGGESTIONS.map((l) => (
-                      <SelectItem key={l} value={l} className="text-xs">{l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  triggerClassName="h-11 rounded-lg text-sm"
+                  value={draft.level || undefined}
+                  onChange={(v) => setDraft({ ...draft, level: v ?? "" })}
+                  placeholder="Pilih level"
+                  searchPlaceholder="Cari level"
+                  options={LEVEL_SUGGESTIONS.map((l) => ({ value: l, label: l }))}
+                  clearable={false}
+                />
               </div>
               <div>
                 <label className={FIELD_LABEL}>Parent</label>
-                <Select value={draft.parentId} onValueChange={(v) => setDraft({ ...draft, parentId: v })}>
-                  <SelectTrigger className="h-9 w-full text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {parentOptions.map((p) => (
-                      <SelectItem key={p.id} value={p.id} className="text-xs">{`${p.name} (${p.level})`}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  triggerClassName="h-11 rounded-lg text-sm"
+                  value={draft.parentId}
+                  onChange={(v) => setDraft({ ...draft, parentId: v ?? ROOT })}
+                  placeholder="Pilih parent"
+                  searchPlaceholder="Cari nama atau lokasi induk"
+                  // Nama lokasi bisa sama (mis. Lantai 1 di tiap tower), jadi induknya ikut ditampilkan dan dicari.
+                  options={parentOptions.map((p) => ({ value: p.id, label: `${p.name} (${p.level})`, hint: pathOf(p.id) || undefined }))}
+                  clearable={false}
+                />
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDraft(null)} className="h-9 text-xs">Cancel</Button>

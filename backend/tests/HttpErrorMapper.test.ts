@@ -1,4 +1,5 @@
-import { mapHttpError } from '../src/infrastructure/utils/HttpErrorMapper.js';
+import { jest } from '@jest/globals';
+import { mapHttpError, respondWithError } from '../src/infrastructure/utils/HttpErrorMapper.js';
 
 describe('mapHttpError', () => {
   it.each([
@@ -58,11 +59,11 @@ describe('mapHttpError', () => {
       },
     });
 
-    it('tells the user a unit code is already used, and that codes are unique across projects', () => {
-      const mapped = mapHttpError(duplicate('ProductUnit', 'product_units_company_id_code_key'));
+    it('tells the user a unit code is already used, in the same location', () => {
+      const mapped = mapHttpError(duplicate('ProductUnit', 'product_units_category_id_code_key'));
       expect(mapped.status).toBe(409);
       expect(mapped.message).toMatch(/kode unit/i);
-      expect(mapped.message).toMatch(/proyek lain|semua proyek/i);
+      expect(mapped.message).toMatch(/lokasi yang sama/i);
     });
 
     it('tells the user the project/location code is already used', () => {
@@ -72,7 +73,7 @@ describe('mapHttpError', () => {
     });
 
     it('never leaks the duplicated value or tenant id', () => {
-      const text = JSON.stringify(mapHttpError(duplicate('ProductUnit', 'product_units_company_id_code_key')));
+      const text = JSON.stringify(mapHttpError(duplicate('ProductUnit', 'product_units_category_id_code_key')));
       expect(text).not.toMatch(/tenant-secret-id|CODE-1/);
     });
 
@@ -88,5 +89,47 @@ describe('mapHttpError', () => {
     expect(
       mapHttpError({ message: 'Invalid `prisma.product.create()`\nForeign key constraint violated on the fields: (`category_id`)' })
     ).toEqual({ status: 409, message: 'Data terkait tidak ditemukan atau masih dipakai di tempat lain.' });
+  });
+
+  it('returns a visit-outcome instruction without HTTP details or request metadata', () => {
+    const response = {
+      locals: { requestId: '36b69a5e-b765-4ba0-99f9-3d1819dd03d3' },
+      status: jest.fn(),
+      json: jest.fn(),
+    };
+    response.status.mockReturnValue(response);
+
+    respondWithError(
+      response as never,
+      new Error('Cannot manually set viewing to a final status. Please use the visit outcome flow.'),
+    );
+
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(response.json).toHaveBeenCalledWith({
+      error:
+        'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.',
+    });
+  });
+
+  it('returns a clear message when a used specification cannot be deleted', () => {
+    const response = {
+      locals: {},
+      status: jest.fn(),
+      json: jest.fn(),
+    };
+    response.status.mockReturnValue(response);
+
+    respondWithError(
+      response as never,
+      new Error(
+        'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi. (conflict)'
+      )
+    );
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith({
+      error:
+        'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi.',
+    });
   });
 });

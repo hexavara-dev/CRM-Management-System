@@ -2,7 +2,15 @@ import { jest } from '@jest/globals';
 import { ProductUseCase } from '../src/usecases/product/ProductUseCase.js';
 import { ProductCategoryUseCase } from '../src/usecases/product/ProductCategoryUseCase.js';
 import { ProductMediaUseCase } from '../src/usecases/product/ProductMediaUseCase.js';
-import { parseCategoryFilters, validateAttribute, validateAttributeDefinition, validateCategory, validateProduct, validateUploadFields } from '../src/presentation/validation/ProductRequestValidation.js';
+import { AttributeUseCase } from '../src/usecases/product/AttributeUseCase.js';
+import {
+  parseCategoryFilters,
+  validateAttribute,
+  validateAttributeDefinition,
+  validateCategory,
+  validateProduct,
+  validateUploadFields,
+} from '../src/presentation/validation/ProductRequestValidation.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
 const fn = (value?: unknown): Mock => jest.fn<(...args: any[]) => any>().mockResolvedValue(value);
@@ -33,6 +41,22 @@ describe('ProductUseCase', () => {
     );
   });
 
+  it('rejects duplicate housing-type names before writing the project', async () => {
+    const prisma = productPrisma();
+    const useCase = new ProductUseCase(prisma as never);
+
+    await expect(
+      useCase.create('t-1', {
+        ...baseProduct,
+        variants: [
+          { name: 'Type 36', basePrice: 350000000 },
+          { name: ' type 36 ', basePrice: 400000000 },
+        ],
+      })
+    ).rejects.toThrow(/Nama tipe rumah tidak boleh kosong atau duplikat/i);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('looks up the category inside the authenticated tenant only', async () => {
     const prisma = productPrisma({ productCategory: { findFirst: fn(null) } });
     const useCase = new ProductUseCase(prisma as never);
@@ -43,7 +67,12 @@ describe('ProductUseCase', () => {
   });
 
   it('creates the product and its variants in one transaction', async () => {
-    const tx = { product: { findFirst: fn(null), create: fn({ id: 'p-1' }) }, productCategory: { findFirst: fn(null) }, productVariant: { create: fn({ id: 'v-1' }) }, productTypeVariant: { create: fn({ id: 'tv-1' }) } };
+    const tx = {
+      product: { findFirst: fn(null), create: fn({ id: 'p-1' }) },
+      productCategory: { findFirst: fn(null) },
+      productVariant: { create: fn({ id: 'v-1' }) },
+      productTypeVariant: { create: fn({ id: 'tv-1' }) },
+    };
     const prisma = productPrisma({ tx, product: { findFirst: fn({ id: 'p-1', media: [] }) } });
     const useCase = new ProductUseCase(prisma as never);
     await useCase.create('t-1', baseProduct);
@@ -54,14 +83,19 @@ describe('ProductUseCase', () => {
         productId: 'p-1',
       }),
     });
-    expect(tx.productTypeVariant.create).toHaveBeenCalledWith({ data: expect.objectContaining({ basePrice: 350000000, currentPrice: 350000000, stock: 0 }) });
+    expect(tx.productTypeVariant.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ basePrice: 350000000, currentPrice: 350000000, stock: 0 }),
+    });
   });
 
-  it('adds a numeric suffix when the requested project code already exists', async () => {
+  it('generates a unique lowercase project code from the product name', async () => {
     const tx = {
       product: {
-        findFirst: jest.fn<(...args: any[]) => any>().mockImplementation(async ({ where }) =>
-          where.code === 'GREEN' ? { id: 'existing' } : null),
+        findFirst: jest
+          .fn<(...args: any[]) => any>()
+          .mockImplementation(async ({ where }) =>
+            where.code === 'perumahan-green' ? { id: 'existing' } : null
+          ),
         create: fn({ id: 'p-1' }),
       },
       productCategory: { findFirst: fn(null) },
@@ -70,25 +104,60 @@ describe('ProductUseCase', () => {
     };
     const prisma = productPrisma({ tx, product: { findFirst: fn({ id: 'p-1', media: [] }) } });
     await new ProductUseCase(prisma as never).create('t-1', baseProduct);
-    expect(tx.product.create.mock.calls[0][0].data.code).toBe('GREEN-1');
+    expect(tx.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ code: 'perumahan-green-1' }) })
+    );
+  });
+
+  it('ignores a client-supplied project code', async () => {
+    const tx = {
+      product: { findFirst: fn(null), create: fn({ id: 'p-1' }) },
+      productCategory: { findFirst: fn(null) },
+      productVariant: { create: fn({ id: 'v-1' }) },
+      productTypeVariant: { create: fn({ id: 'tv-1' }) },
+    };
+    const prisma = productPrisma({ tx, product: { findFirst: fn({ id: 'p-1', media: [] }) } });
+    const payload = validateProduct({ ...baseProduct, code: 'manual-code' });
+
+    await new ProductUseCase(prisma as never).create('t-1', payload);
+
+    expect(tx.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ code: 'perumahan-green' }) })
+    );
   });
 
   it('keeps at least one variant', async () => {
-    const prisma = productPrisma({ productVariant: { findFirst: fn({ id: 'v-1' }), count: fn(1) } });
+    const prisma = productPrisma({
+      productVariant: { findFirst: fn({ id: 'v-1' }), count: fn(1) },
+    });
     const useCase = new ProductUseCase(prisma as never);
-    await expect(useCase.removeVariant('p-1', 'v-1', 't-1')).rejects.toThrow(/at least one variant/);
+    await expect(useCase.removeVariant('p-1', 'v-1', 't-1')).rejects.toThrow(
+      /at least one variant/
+    );
   });
 
-  it('rejects an attribute for a variant of another product', async () => {
-    const prisma = productPrisma({ product: { findFirst: fn({ id: 'p-1', media: [] }) } });
+  it('rejects a specification for a type variant of another product', async () => {
+    const prisma = productPrisma({
+      product: { findFirst: fn({ id: 'p-1', media: [] }) },
+      productTypeVariant: { findFirst: fn(null) },
+    });
     const useCase = new ProductUseCase(prisma as never);
     await expect(
       useCase.addAttribute('p-1', 't-1', {
-        variantId: 'v-other',
+        typeVariantId: 'tv-other',
         attributeId: 'a-1',
         value: 72,
       })
-    ).rejects.toThrow('Variant not found');
+    ).rejects.toThrow('Type variant not found');
+    expect(prisma.productTypeVariant.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'tv-other',
+          tenantId: 't-1',
+          productVariant: { productId: 'p-1', tenantId: 't-1' },
+        },
+      })
+    );
   });
 });
 
@@ -99,9 +168,11 @@ describe('attribute request validation', () => {
     expect(validateAttribute(attribute)).toEqual(attribute);
   });
 
-  it('rejects a non-integer value and definition fields on the pivot', () => {
-    expect(() => validateAttribute({ ...attribute, value: 'abc' })).toThrow(/value must be a finite number/);
-    expect(() => validateAttribute({ ...attribute, value: 1.5 })).toThrow(/integer/);
+  it('accepts decimals but rejects other values and definition fields on the pivot', () => {
+    expect(() => validateAttribute({ ...attribute, value: 'abc' })).toThrow(
+      /value must be a finite number/
+    );
+    expect(validateAttribute({ ...attribute, value: 1.5 }).value).toBe(1.5);
     expect(() => validateAttribute({ ...attribute, code: 'LT' })).toThrow(/Unsupported field/);
   });
 
@@ -111,6 +182,99 @@ describe('attribute request validation', () => {
     expect(() => validateAttributeDefinition({ ...definition, dataType: 'BOOLEAN' })).toThrow(
       /dataType must be one of/
     );
+  });
+});
+
+describe('AttributeUseCase master specifications', () => {
+  const input = { name: 'Luas Bangunan', code: 'manual_code', dataType: 'NUMBER' as const };
+
+  it('generates code from the name instead of accepting client code', async () => {
+    const db = {
+      attribute: {
+        findFirst: fn(null),
+        create: jest.fn(async ({ data }: { data: unknown }) => data),
+      },
+    };
+    const result = await new AttributeUseCase(db as never).create('t-1', input);
+    expect(result).toMatchObject({
+      name: 'Luas Bangunan',
+      code: 'luas_bangunan',
+    });
+  });
+
+  it('rejects a duplicate name or generated code', async () => {
+    const db = { attribute: { findFirst: fn({ id: 'existing' }) } };
+    await expect(new AttributeUseCase(db as never).create('t-1', input)).rejects.toThrow(
+      'Nama spesifikasi sudah digunakan'
+    );
+  });
+
+  it('updates the active status of a specification', async () => {
+    const db = {
+      attribute: {
+        findFirst: fn({ id: 'a-1', dataType: 'NUMBER' }),
+        update: fn({ id: 'a-1', isActive: false }),
+      },
+    };
+    await new AttributeUseCase(db as never).update('a-1', 't-1', { isActive: false });
+    expect(db.attribute.update).toHaveBeenCalledWith({
+      where: { id: 'a-1' },
+      data: { isActive: false },
+    });
+  });
+
+  it('returns the usage count for each specification', async () => {
+    const db = {
+      attribute: {
+        findMany: fn([
+          {
+            id: 'a-1',
+            name: 'Kamar Tidur',
+            _count: { values: 3 },
+          },
+        ]),
+      },
+    };
+    await expect(new AttributeUseCase(db as never).list('t-1')).resolves.toEqual({
+      data: [
+        {
+          id: 'a-1',
+          name: 'Kamar Tidur',
+          usageCount: 3,
+        },
+      ],
+    });
+    expect(db.attribute.findMany).toHaveBeenCalledWith({
+      where: { tenantId: 't-1', code: { not: { startsWith: 'facility_' } } },
+      include: { _count: { select: { values: true } } },
+      orderBy: { name: 'asc' },
+    });
+  });
+
+  it('does not delete a specification that is still used by a unit type', async () => {
+    const db = {
+      attribute: {
+        findFirst: fn({ id: 'a-1' }),
+        delete: fn(),
+      },
+      productAttribute: { count: fn(2) },
+    };
+    await expect(new AttributeUseCase(db as never).remove('a-1', 't-1')).rejects.toThrow(
+      'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit'
+    );
+    expect(db.attribute.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unused specification', async () => {
+    const db = {
+      attribute: {
+        findFirst: fn({ id: 'a-1' }),
+        delete: fn(),
+      },
+      productAttribute: { count: fn(0) },
+    };
+    await new AttributeUseCase(db as never).remove('a-1', 't-1');
+    expect(db.attribute.delete).toHaveBeenCalledWith({ where: { id: 'a-1' } });
   });
 });
 
@@ -127,7 +291,9 @@ describe('ProductUseCase.list cover image', () => {
   it('only picks project-level images (not unit-type or unit images) as the cover', async () => {
     const prisma = listPrisma([]);
     await new ProductUseCase(prisma as never).list('t-1', filters as never);
-    const args = prisma.product.findMany.mock.calls[0]?.[0] as { include: { media: { where: unknown } } };
+    const args = prisma.product.findMany.mock.calls[0]?.[0] as {
+      include: { media: { where: unknown } };
+    };
     expect(args.include.media.where).toEqual({ mediaType: 'IMAGE', variantId: null, unitId: null });
   });
 
@@ -229,8 +395,15 @@ describe('ProductMediaUseCase', () => {
   it('rejects unsupported file types before storing anything', async () => {
     const storage = { upload: fn(), getPublicUrl: jest.fn(), remove: fn() };
     const useCase = new ProductMediaUseCase(prisma as never, storage as never);
-    const file = { mimetype: 'text/plain', originalname: 'a.txt', buffer: Buffer.from(''), size: 1 };
-    await expect(useCase.upload('p-1', 't-1', file as never, {})).rejects.toThrow('Unsupported file type');
+    const file = {
+      mimetype: 'text/plain',
+      originalname: 'a.txt',
+      buffer: Buffer.from(''),
+      size: 1,
+    };
+    await expect(useCase.upload('p-1', 't-1', file as never, {})).rejects.toThrow(
+      'Unsupported file type'
+    );
     expect(storage.upload).not.toHaveBeenCalled();
   });
 });
@@ -245,13 +418,20 @@ describe('category request validation', () => {
     for (const type of ['PROJECT', 'CLUSTER', 'ZONE', 'BLOCK', 'TOWER', 'FLOOR']) {
       expect(() => validateCategory({ name: 'A', code: 'A', type })).not.toThrow();
     }
-    expect(() => validateCategory({ name: 'A', code: 'A', type: 'ROOM' })).toThrow(/type must be one of/);
+    expect(() => validateCategory({ name: 'A', code: 'A', type: 'ROOM' })).toThrow(
+      /type must be one of/
+    );
   });
 });
 
 describe('product request validation', () => {
   it('accepts Google Maps https links and an empty mapsUrl', () => {
-    for (const mapsUrl of ['https://www.google.com/maps?q=Malang', 'https://maps.google.co.id/maps/place/X', 'https://www.google.com/maps/embed?pb=!1m18', '']) {
+    for (const mapsUrl of [
+      'https://www.google.com/maps?q=Malang',
+      'https://maps.google.co.id/maps/place/X',
+      'https://www.google.com/maps/embed?pb=!1m18',
+      '',
+    ]) {
       expect(validateProduct({ mapsUrl }, true).mapsUrl).toBe(mapsUrl);
     }
   });
@@ -269,7 +449,6 @@ describe('product request validation', () => {
     }
   });
 
-
   it('accepts variants on a partial update for the edit wizard', () => {
     expect(validateProduct({ variants: [] }, true).variants).toEqual([]);
   });
@@ -285,13 +464,20 @@ describe('product request validation', () => {
       validateProduct({ ...baseProduct, variants: [{ name: 'A', basePrice: 3500000000 }] })
     ).not.toThrow();
     expect(() =>
-      validateProduct({ ...baseProduct, variants: [{ name: 'A', basePrice: Number.MAX_SAFE_INTEGER + 2 }] })
+      validateProduct({
+        ...baseProduct,
+        variants: [{ name: 'A', basePrice: Number.MAX_SAFE_INTEGER + 2 }],
+      })
     ).toThrow(/basePrice must be at most/);
   });
 
   it('no longer accepts the removed tracking, project, slug and variant code fields', () => {
-    expect(() => validateProduct({ ...baseProduct, trackingType: 'UNIT' })).toThrow(/Unsupported field/);
-    expect(() => validateProduct({ ...baseProduct, projectCategoryId: 'p' })).toThrow(/Unsupported field/);
+    expect(() => validateProduct({ ...baseProduct, trackingType: 'UNIT' })).toThrow(
+      /Unsupported field/
+    );
+    expect(() => validateProduct({ ...baseProduct, projectCategoryId: 'p' })).toThrow(
+      /Unsupported field/
+    );
     expect(() =>
       validateProduct({ ...baseProduct, variants: [{ name: 'A', code: 'A', basePrice: 1 }] })
     ).toThrow(/Unsupported field/);

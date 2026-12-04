@@ -3,18 +3,25 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Box, MapPin, Sparkles } from "lucide-react";
+import { Box, ImagePlus, MapPin, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateProject, useUpdateProject } from "@/hooks/use-projects";
+import { useAttributeDefinitions } from "@/hooks/use-attribute-definitions";
+import type { UnitSpecification } from "@/lib/unit-specs";
 import { buildProjectPayload } from "./build-payload";
 import { PageHeading } from "@/components/PageHeading";
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
+import { AppSidebar } from "@/components/Sidebar";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { compressImage } from "@/lib/compress-image";
+import { newPhotoFiles } from "@/lib/photos";
 import { cn } from "@/lib/utils";
+import type { ProjectPresentation } from "@/lib/presentation";
 import { CoverGuide, CoverUpload } from "./cover-upload";
 import { LocationPicker } from "./location-picker";
+import { PresentationUpload } from "./presentation-upload";
 import { RegionFields } from "./region-fields";
 import {
   HierarchyStep,
@@ -38,6 +45,7 @@ export type WizardInitial = {
   units: UnitItem[];
   facilityAttributeIds: string[];
   media: { id: string; fileUrl: string; isPrimary: boolean }[];
+  presentation?: ProjectPresentation | null;
 };
 
 export function ProjectWizard({
@@ -57,6 +65,8 @@ export function ProjectWizard({
   const [newCoverUrls, setNewCoverUrls] = useState<string[]>([]);
   const [coverFiles, setCoverFiles] = useState<File[]>([]);
   const [siteplanFile, setSiteplanFile] = useState<File>();
+  const [presentationFile, setPresentationFile] = useState<File>();
+  const [savedPresentation, setSavedPresentation] = useState(initial?.presentation ?? null);
   const [siteplanPreviewUrl, setSiteplanPreviewUrl] = useState(initial?.info.siteplanImg ?? "");
   const [units, setUnits] = useState<UnitItem[]>(initial?.units ?? []);
   const [facilityAttributeIds, setFacilityAttributeIds] = useState<string[]>(
@@ -66,6 +76,10 @@ export function ProjectWizard({
   const router = useRouter();
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
+  const attributes = useAttributeDefinitions();
+  const specifications: UnitSpecification[] = (attributes.data ?? [])
+    .filter((attribute) => attribute.isActive)
+    .map(({ code, name, dataType, unit }) => ({ code, name, dataType, unit }));
   const coverUrls = [
     ...existingMedia.map((media) => media.fileUrl),
     ...newCoverUrls,
@@ -88,6 +102,9 @@ export function ProjectWizard({
     });
   };
 
+  // Berkas tersimpan yang dihapus user dan tidak diganti berkas baru.
+  const removePresentation = !!initial?.presentation && !savedPresentation && !presentationFile;
+
   const readInfo = (): ProjectInfo | null => {
     if (!formRef.current) return null;
     if (!formRef.current.reportValidity()) return null;
@@ -98,13 +115,24 @@ export function ProjectWizard({
       return null;
     }
     const nextInfo = {
-      code: get("code"), name: get("name"), status: get("status"), description: get("description"),
+      name: get("name"), status: get("status"), description: get("description"),
       province: get("province"), city: get("city"), subdistrict: get("subdistrict"), village: get("village"),
       address: get("address"), postalCode: get("postalCode"), mapsUrl: get("mapsUrl"), siteplanImg: siteplanPreviewUrl,
     } satisfies ProjectInfo;
     setInfo(nextInfo);
     return nextInfo;
   };
+
+  const typePhotoUploads = () => ({
+    typeImages: unitTypes.flatMap((type, variantIndex) =>
+      newPhotoFiles(type.photos).map((file) => ({ variantIndex, file })),
+    ),
+    typeVariantImages: unitTypes.flatMap((type, variantIndex) =>
+      type.variants.flatMap((variant, typeVariantIndex) =>
+        newPhotoFiles(variant.photos).map((file) => ({ variantIndex, typeVariantIndex, file })),
+      ),
+    ),
+  });
 
   const buildPayload = (infoOverride: ProjectInfo = info) => {
     let payload;
@@ -115,33 +143,39 @@ export function ProjectWizard({
         nodes: locations,
         units,
         facilityAttributeIds,
+        specifications,
         includeEmpty: !!projectId,
       });
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Data proyek belum valid.",
+                error instanceof Error ? error.message : "Data product belum valid.",
       );
       return null;
     }
     return payload;
   };
 
+  // mutateAsync: redirect tetap jalan walau wizard dilepas saat data edit dimuat ulang.
+  const saveUpdate = async (input: Parameters<typeof updateProject.mutateAsync>[0]) => {
+    try {
+      await updateProject.mutateAsync(input);
+      router.push(`/projects/${input.id}`);
+    } catch {
+      // Pesan error sudah ditampilkan oleh useUpdateProject.
+    }
+  };
+
   const save = () => {
     const payload = buildPayload();
     if (!payload) return;
-    const typeImages = unitTypes.flatMap((type, variantIndex) =>
-      type.image ? [{ variantIndex, file: type.image }] : [],
-    );
-    const unitImages = units.flatMap((unit, unitIndex) =>
-      (unit.images ?? []).map((file) => ({ unitIndex, file })),
-    );
     if (projectId) {
-      updateProject.mutate(
+      void saveUpdate(
         {
           id: projectId,
           payload: {
             ...payload,
             removeMediaIds: removedMediaIds,
+            ...(removePresentation ? { removePresentation: true } : {}),
             ...(existingMedia.find((media) => media.isPrimary)
               ? {
                   primaryMediaId: existingMedia.find((media) => media.isPrimary)
@@ -150,15 +184,14 @@ export function ProjectWizard({
               : {}),
           },
           covers: coverFiles,
-          typeImages,
+          ...typePhotoUploads(),
           siteplan: siteplanFile,
-          unitImages,
+          presentation: presentationFile,
         },
-        { onSuccess: () => router.push(`/projects/${projectId}`) },
       );
     } else {
       createProject.mutate(
-        { payload, covers: coverFiles, typeImages, siteplan: siteplanFile, unitImages },
+        { payload, covers: coverFiles, ...typePhotoUploads(), siteplan: siteplanFile, presentation: presentationFile },
         { onSuccess: (project) => router.push(`/projects/${project.id}`) },
       );
     }
@@ -170,17 +203,26 @@ export function ProjectWizard({
     if (!currentInfo) return false;
     const payload = buildPayload(currentInfo);
     if (!payload) return false;
-    const stepPayload = stepToSave === 0
-      ? { name: payload.name, code: payload.code, description: payload.description, province: payload.province, city: payload.city, subdistrict: payload.subdistrict, village: payload.village, address: payload.address, postalCode: payload.postalCode, mapsUrl: payload.mapsUrl, isActive: payload.isActive, facilityAttributeIds: payload.facilityAttributeIds, removeMediaIds: removedMediaIds, ...(existingMedia.find((media) => media.isPrimary) ? { primaryMediaId: existingMedia.find((media) => media.isPrimary)?.id } : {}) }
-      : stepToSave === 1 ? { variants: payload.variants } : { locations: payload.locations, units: payload.units };
-    updateProject.mutate({
-      id: projectId,
-      payload: stepPayload,
-      covers: stepToSave === 0 ? coverFiles : [],
-      typeImages: stepToSave === 1 ? unitTypes.flatMap((type, variantIndex) => type.image ? [{ variantIndex, file: type.image }] : []) : [],
-      siteplan: stepToSave === 0 ? siteplanFile : undefined,
-      unitImages: stepToSave === 2 ? units.flatMap((unit, unitIndex) => (unit.images ?? []).map((file) => ({ unitIndex, file }))) : [],
-    });
+    // Setelah simpan pengguna meninggalkan wizard, jadi perubahan di step lain ikut dikirim.
+    const typesChanged = unitTypes !== initial?.unitTypes;
+    const structureChanged = locations !== initial?.locations || units !== initial?.units;
+    const primaryMediaId = existingMedia.find((media) => media.isPrimary)?.id;
+    void saveUpdate(
+      {
+        id: projectId,
+        payload: {
+          name: payload.name, description: payload.description, province: payload.province, city: payload.city, subdistrict: payload.subdistrict, village: payload.village, address: payload.address, postalCode: payload.postalCode, mapsUrl: payload.mapsUrl, isActive: payload.isActive, facilityAttributeIds: payload.facilityAttributeIds, removeMediaIds: removedMediaIds,
+          ...(removePresentation ? { removePresentation: true } : {}),
+          ...(primaryMediaId ? { primaryMediaId } : {}),
+          ...(typesChanged ? { variants: payload.variants } : {}),
+          ...(structureChanged ? { locations: payload.locations, units: payload.units } : {}),
+        },
+        covers: coverFiles,
+        ...(typesChanged ? typePhotoUploads() : { typeImages: [], typeVariantImages: [] }),
+        siteplan: siteplanFile,
+        presentation: presentationFile,
+      },
+    );
     return true;
   };
 
@@ -198,13 +240,11 @@ export function ProjectWizard({
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <header className="flex shrink-0 items-center gap-2 px-4 pt-3 empty:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <PageHeader title={projectId ? "Edit Product" : "Create Product"} breadcrumbs={["Product Management", "Products", projectId ? "Edit Product" : "Create Product"]} />
         <div className="space-y-4 p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <PageHeading
-              title={projectId ? "Edit Project" : "Create Project"}
+              title={projectId ? "Edit Product" : "Create Product"}
             />
             <Stepper current={step} clickable={!!projectId} onStepChange={goToStep} />
           </div>
@@ -220,6 +260,7 @@ export function ProjectWizard({
               items={unitTypes}
               units={units}
               onChange={setUnitTypes}
+              specifications={specifications}
               onRename={(oldName, newName) =>
                 setUnits((current) =>
                   current.map((unit) =>
@@ -275,51 +316,52 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <Box className="size-5" />
-                Informasi Proyek
+                Informasi Product
               </h3>
               <div className="grid items-start gap-x-6 gap-y-4 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                <Field label="Kode Proyek" required>
-                  <Input
-                    name="code"
-                    placeholder="Masukkan kode proyek"
-                    defaultValue={initial?.info.code}
-                    required
-                    className={INPUT}
-                  />
-                </Field>
-                <Field label="Nama Proyek" required>
+                <Field label="Nama Product" required>
                   <Input
                     name="name"
-                    placeholder="Masukkan nama proyek"
+                    placeholder="Masukkan nama product"
                     defaultValue={initial?.info.name}
                     required
                     className={INPUT}
                   />
                 </Field>
-                <Field label="Deskripsi Proyek (Opsional)">
+                <Field label="Deskripsi Product (Opsional)">
                   <MiniRichTextEditor
                     name="description"
                     initialValue={initial?.info.description}
                     className="min-h-48"
                   />
                 </Field>
-                </div>
-                <div className="min-w-0 space-y-4">
-                <Field label="Status Proyek" required>
+                <Field label="Presentasi Product (Opsional)">
+                  <PresentationUpload
+                    file={presentationFile}
+                    existingName={savedPresentation?.name}
+                    onSelect={setPresentationFile}
+                    onClear={() => {
+                      setPresentationFile(undefined);
+                      setSavedPresentation(null);
+                    }}
+                  />
+                </Field>
+                <Field label="Status Product" required>
                   <SelectField
                     name="status"
                     placeholder="Pilih status"
                     initialValue={initial?.info.status}
                     options={[
                       { value: "Active", label: "Aktif" },
-                      { value: "In Development", label: "Dalam Pengembangan" },
                       { value: "Inactive", label: "Tidak Aktif" },
                     ]}
                     required
                   />
                 </Field>
-                  <Field label="Sampul Proyek (Opsional)" action={<CoverGuide />}>
+                </div>
+                <div className="min-w-0 space-y-4">
+                  <Field label="Sampul Product (Opsional)" action={<CoverGuide />}>
                     <CoverUpload
                     name="cover"
                     existing={existingMedia}
@@ -331,30 +373,44 @@ export function ProjectWizard({
                   </Field>
                 <Field label="Siteplan (Opsional)">
                   <div className="space-y-2">
-                    <label className="group relative flex h-36 w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-[#1980C0] bg-[#F6FAFD] transition hover:bg-[#EAF5FC] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
+                    <label className="group relative flex aspect-square w-full max-w-[280px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-dashed border-[#9CA3AF] bg-white text-xs text-[#6B6B6B] transition hover:border-[#1980C0] hover:text-[#1980C0] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
                       {siteplanPreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element -- object URL lokal atau URL storage.
                         <img src={siteplanPreviewUrl} alt="Preview siteplan" className="size-full object-contain" />
                       ) : (
-                        <span className="text-xs text-[#667085]">Klik untuk memilih siteplan</span>
+                        <>
+                          <ImagePlus className="size-12 text-[#D0D5DD]" strokeWidth={1.5} />
+                          <span>Tambah Baru</span>
+                        </>
                       )}
-                      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-3 py-1.5 text-center text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
-                        {siteplanPreviewUrl ? "Klik untuk mengganti siteplan" : "Pilih gambar siteplan"}
-                      </span>
+                      {siteplanPreviewUrl && (
+                        <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/45 px-3 py-1.5 text-center text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+                          Klik untuk mengganti siteplan
+                        </span>
+                      )}
                       <Input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
                         className="sr-only"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
+                        onChange={async (event) => {
+                          const input = event.target;
+                          const file = input.files?.[0];
                           if (!file) return;
                           if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) {
                             toast.error("Gunakan JPEG, PNG, atau WebP maksimal 10 MB.");
-                            event.target.value = "";
+                            input.value = "";
                             return;
                           }
-                          setSiteplanFile(file);
-                          setSiteplanPreviewUrl(URL.createObjectURL(file));
+                          try {
+                            // Siteplan tidak dipotong; resolusi dijaga cukup besar agar teks denah terbaca.
+                            const compressed = await compressImage(file, 2560);
+                            setSiteplanFile(compressed);
+                            setSiteplanPreviewUrl(URL.createObjectURL(compressed));
+                          } catch {
+                            toast.error("Gambar siteplan tidak dapat diproses. Pilih berkas lain.");
+                          } finally {
+                            input.value = "";
+                          }
                         }}
                       />
                     </label>
@@ -370,10 +426,11 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <Sparkles className="size-5" />
-                Fasilitas Proyek
+                Fasilitas Product
               </h3>
               <FacilityPicker
                 selected={facilityAttributeIds}
+                saved={initial?.facilityAttributeIds}
                 onChange={setFacilityAttributeIds}
               />
             </section>
@@ -381,7 +438,7 @@ export function ProjectWizard({
             <section className="space-y-4">
               <h3 className={SECTION_TITLE}>
                 <MapPin className="size-5" />
-                Alamat Proyek
+                Alamat Product
               </h3>
               <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
                 <RegionFields

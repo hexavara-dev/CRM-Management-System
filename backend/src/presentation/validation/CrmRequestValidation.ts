@@ -74,7 +74,7 @@ const leadUpdateRules: Record<string, FieldRule> = {
 };
 
 const dealRules: Record<string, FieldRule> = {
-  leadId: id(true),
+  customerId: id(),
   assignedUserId: id(true),
   stageId: id(true),
   statusId: id(true),
@@ -87,19 +87,26 @@ const dealRules: Record<string, FieldRule> = {
   closingDate: { type: 'date', nullable: true },
   lostReason: optionalText(500, true),
   lostNotes: optionalText(10000, true),
+  unitId: id(true),
+  paymentMethod: { type: 'string', values: ['CASH', 'KPR', 'KPR_SHARIA'] },
+  bankName: optionalText(150, true),
+  notes: optionalText(10000, true),
+  financingBankId: id(true),
 };
 
 const viewingRules: Record<string, FieldRule> = {
   slotId: id(true),
   leadId: id(true),
+  customerId: { ...id(), required: true, allowEmpty: false },
   locationId: id(true),
-  productUnitId: id(true),
   sourceId: id(true),
+  unitId: id(true),
   statusId: id(true),
   actorId: id(true),
   name: optionalText(150, true),
   email: optionalText(255, true),
   scheduledAt: { type: 'date', nullable: false },
+  durationMinutes: { type: 'number', integer: true, min: 15, max: 480 },
   notes: optionalText(10000, true),
 };
 
@@ -217,12 +224,6 @@ export const validateNoteUpdate = (body: unknown) =>
   validateBody(body, noteRules, { partial: true });
 export const validateAccountUpdate = (body: unknown) =>
   validateBody(body, accountUpdateRules);
-
-export const validateLeadConversion = (body: unknown) =>
-  validateBody(body, {
-    expectedAmount: { type: 'number', min: 0 },
-    currency: { type: 'string', min: 3, max: 3 },
-  });
 
 export const validateRequiredName = (body: unknown, field: 'statusName' | 'stageName') =>
   validateBody(body, { [field]: { type: 'string', required: true, max: 100 } });

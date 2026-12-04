@@ -4,7 +4,6 @@ import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js'
 import { extractFilters } from '../../infrastructure/utils/QueryHelper.js';
 import { parsePagination, parseSearch } from '../../infrastructure/utils/RequestValidation.js';
 import {
-  validateLeadConversion,
   validateLeadCreate,
   validateLeadStageChange,
   validateLeadUpdate,
@@ -17,7 +16,7 @@ export class LeadController {
   async create(req: Request, res: Response) {
     try {
       const { userId: currentUserId, tenantId } = (req as any).user || {};
-      if (!tenantId) return res.status(401).json({ error: 'Tenant context missing' });
+      if (!tenantId) return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       const body = validateLeadCreate(req.body);
       const result = await this.leadUseCases.createLead(
         { ...body, tenantId, sourceUserId: currentUserId } as any,
@@ -72,7 +71,7 @@ export class LeadController {
     try {
       const { tenantId, role, userId } = (req as any).user || {};
       if (!tenantId) {
-        return res.status(401).json({ error: 'Tenant context missing' });
+        return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
 
       const { page, limit } = parsePagination(req.query as Record<string, unknown>);
@@ -94,28 +93,11 @@ export class LeadController {
     }
   }
 
-  async convert(req: Request, res: Response) {
-    try {
-      const { tenantId, role, userId } = (req as any).user || {};
-      const body = validateLeadConversion(req.body);
-      const result = await this.leadUseCases.convertLeadToDeal(
-        req.params.id as string,
-        body,
-        tenantId,
-        role,
-        userId
-      );
-      return res.status(200).json(result);
-    } catch (error: any) {
-      return respondWithError(res, error);
-    }
-  }
-
   async setStatus(req: Request, res: Response) {
     try {
       const { tenantId, role, userId } = (req as any).user || {};
       if (!tenantId) {
-        return res.status(401).json({ error: 'Tenant context missing' });
+        return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
       const body = validateRequiredName(req.body, 'statusName');
       const result = await this.leadUseCases.setStatus(
@@ -135,7 +117,7 @@ export class LeadController {
     try {
       const { tenantId, role, userId } = (req as any).user || {};
       if (!tenantId) {
-        return res.status(401).json({ error: 'Tenant context missing' });
+        return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
       const body = validateLeadStageChange(req.body);
       const evidenceAttachmentIds = body.evidenceAttachmentIds ?? [];

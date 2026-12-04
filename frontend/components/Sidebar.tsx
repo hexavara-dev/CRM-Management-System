@@ -17,7 +17,6 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
-  SidebarInput,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -37,6 +36,8 @@ import {
   Handshake,
   ListChecks,
   Settings2,
+  Shapes,
+  Sparkles,
   Tag,
   Users,
   Building,
@@ -53,22 +54,18 @@ import {
   FileText,
   LogOut,
   MapPinned,
-  Search,
   Target,
   TextAlignStart,
   User2,
+  UserCog,
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
 import { Collapsible } from "radix-ui";
 import * as React from "react";
-import { useForm } from "react-hook-form";
 import { useAuth } from "./auth/auth-provider";
 import { isAdmin } from "@/lib/helper";
-
-interface SearchFormData {
-  query: string;
-}
+import { SUPER_ADMIN } from "@/lib/roles";
 
 export type MenuItem = {
   title: string;
@@ -102,10 +99,6 @@ export type AppSidebarProps = {
   logo?: React.ReactNode;
   /** Logo text to display */
   logoText?: string;
-  /** Enable search functionality */
-  enableSearch?: boolean;
-  /** Search placeholder text */
-  searchPlaceholder?: string;
   /** Additional header content */
   headerContent?: React.ReactNode;
   /** Additional footer content */
@@ -125,10 +118,10 @@ const defaultUser: SidebarUser = {
 
 
 const NAV_BUTTON_CLASS =
-  "h-[31px] whitespace-nowrap rounded-md pl-5 pr-3 text-sm font-medium text-[#4f4f4f] hover:bg-[#e9e8ec] hover:text-[#4f4f4f] data-[active=true]:!bg-[#1980c0] data-[active=true]:!text-white [&>svg]:size-4";
+  "h-[31px] whitespace-nowrap rounded-md pl-5 pr-3 text-sm font-medium text-[#4f4f4f] hover:bg-[#e9e8ec] hover:text-[#4f4f4f] data-[active=true]:!bg-[#1980c0] data-[active=true]:!text-white data-[active=true]:[&>svg]:!text-white [&>svg]:size-4";
 
 const NAV_SUB_BUTTON_CLASS =
-  "h-[31px] whitespace-nowrap rounded-md pl-[44px] pr-3 text-sm font-medium text-[#4f4f4f] hover:bg-[#e9e8ec] hover:text-[#4f4f4f] data-[active=true]:!bg-[#1980c0] data-[active=true]:!text-white [&>svg]:size-4";
+  "h-[31px] whitespace-nowrap rounded-md pl-[44px] pr-3 text-sm font-medium text-[#4f4f4f] hover:bg-[#e9e8ec] hover:text-[#4f4f4f] data-[active=true]:!bg-[#1980c0] data-[active=true]:!text-white data-[active=true]:[&>svg]:!text-white [&>svg]:size-4";
 
 function isPathActive(pathname: string, url: string) {
   return url === "/" ? pathname === "/" : pathname.startsWith(url);
@@ -153,11 +146,12 @@ function NavParentItem({
     <Collapsible.Root open={open} onOpenChange={setOpen} asChild>
       <SidebarMenuItem>
         <Collapsible.Trigger asChild>
-          <SidebarMenuButton className={NAV_BUTTON_CLASS}>
+          {/* Judul menu panjang turun baris, tidak terpotong. */}
+          <SidebarMenuButton className={`${NAV_BUTTON_CLASS} h-auto min-h-[31px] whitespace-normal py-1`}>
             <item.icon />
             <span>{item.title}</span>
             <ChevronRight
-              className={`ml-auto transition-transform ${open ? "rotate-90" : ""}`}
+              className={`ml-auto shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
             />
           </SidebarMenuButton>
         </Collapsible.Trigger>
@@ -184,6 +178,18 @@ function NavParentItem({
   );
 }
 
+/** Super admin hanya mengelola company dan user, tanpa menu CRM. */
+export const SUPER_ADMIN_MENU: MenuSection[] = [
+  {
+    // Grup pertama tanpa label, sama seperti sidebar user lain.
+    visible: true,
+    items: [
+      { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
+      { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
+    ],
+  },
+];
+
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
 export function buildMenuSections(admin: boolean): MenuSection[] {
   return [
@@ -202,7 +208,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           icon: CreditCard,
           visible: true,
           children: [
-            { title: "Projects", url: "/projects", icon: TextAlignStart },
+            { title: "Products", url: "/projects", icon: TextAlignStart },
             { title: "Types", url: "/types", icon: Barcode },
             {
               title: "Specifications & Media",
@@ -210,6 +216,9 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
               icon: ClipboardList,
             },
             { title: "Siteplans", url: "/siteplans", icon: MapPinned },
+            ...(admin
+              ? [{ title: "Konfigurasi Fasilitas", url: "/product-configuration/facilities", icon: Sparkles }]
+              : []),
           ],
         },
         {
@@ -257,10 +266,6 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           url: "/deals",
           icon: Handshake,
           visible: true,
-          children: [
-            { title: "Daftar Deals", url: "/deals", icon: DollarSign },
-            { title: "Deals Pipeline", url: "/pipeline", icon: Columns3 },
-          ],
         },
         {
           title: "CRM Configuration",
@@ -274,6 +279,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
             { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch },
             { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target },
             { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays },
+            { title: "Konfigurasi Spesifikasi Unit", url: "/crm-configuration/unit-types", icon: Shapes },
           ],
         },
       ],
@@ -299,31 +305,21 @@ export function AppSidebar({
   user,
   logo,
   logoText = "Hexavara",
-  enableSearch = true,
-  searchPlaceholder = "Search CRM...",
   headerContent,
   footerContent,
   variant = "sidebar",
   side = "left",
   collapsible = "offcanvas",
 }: AppSidebarProps) {
-  const { user: authUser, logout } = useAuth();
+  const { user: authUser, logout, actingCompany, leaveCompany } = useAuth();
   const pathname = usePathname();
   const sidebarUser: SidebarUser = user || {
     name: authUser?.name || defaultUser.name,
     email: authUser?.email || defaultUser.email,
   };
 
-  const menuSections = buildMenuSections(isAdmin());
-
-  const { register, handleSubmit } = useForm<SearchFormData>({
-    defaultValues: {
-      query: "",
-    },
-  });
-
-  //TODO: Implement search functionality
-  const handleSearchSubmit = () => undefined;
+  const admin = isAdmin();
+  const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin);
 
   const handleLogout = () => {
     logout();
@@ -333,7 +329,7 @@ export function AppSidebar({
     <Sidebar variant={variant} side={side} collapsible={collapsible}>
       <SidebarHeader>
         <SidebarMenu>
-          <SidebarMenuItem className="flex items-center gap-1">
+          <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="min-w-0 flex-1">
               <Link href="/">
                 <div className="flex items-center gap-2">
@@ -349,30 +345,10 @@ export function AppSidebar({
                 </div>
               </Link>
             </SidebarMenuButton>
-            <SidebarTrigger className="size-7 shrink-0 border border-[#E4E4E7] bg-white" />
           </SidebarMenuItem>
         </SidebarMenu>
 
         {headerContent}
-
-        {enableSearch && (
-          <form onSubmit={handleSubmit(handleSearchSubmit)}>
-            <SidebarGroup className="py-0">
-              <SidebarGroupContent className="relative">
-                <label htmlFor="search" className="sr-only">
-                  {searchPlaceholder}
-                </label>
-                <SidebarInput
-                  id="search"
-                  placeholder={searchPlaceholder}
-                  className="pl-8"
-                  {...register("query")}
-                />
-                <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 opacity-50 select-none" />
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </form>
-        )}
       </SidebarHeader>
 
       <SidebarContent>
@@ -425,6 +401,21 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter>
+        {actingCompany && (
+          // Super admin sedang membuka company lain: jalan pintas kembali ke Kelola Company.
+          <div className="rounded-lg border border-[#B2DDFF] bg-[#EFF8FF] p-2.5">
+            <p className="text-xs text-[#475467]">Sedang membuka</p>
+            <p className="mb-2 break-words text-sm font-semibold text-[#1f1f1f]">{actingCompany.name || "Company"}</p>
+            <button
+              type="button"
+              onClick={leaveCompany}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-[#1980C0] bg-white px-3 py-1.5 text-sm font-medium text-[#1980C0] hover:bg-[#E5F1FA]"
+            >
+              <LogOut className="size-4" />
+              Keluar dari Company
+            </button>
+          </div>
+        )}
         {footerContent || (
           <SidebarMenu>
             <SidebarMenuItem>

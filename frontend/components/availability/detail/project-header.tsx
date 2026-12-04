@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, ChevronRight, MapPin } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, Building2, ChevronRight, MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -61,9 +61,18 @@ export function ProjectAvailabilityHeader({
             {project.name}
           </h2>
 
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-[#1e3a8a]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#1e3a8a]">
             <MapPin className="size-3.5 shrink-0" />
-            {project.location}
+            <span>{project.location || "Lokasi belum diatur"}</span>
+            {project.companyName && (
+              <>
+                <span aria-hidden className="h-4 border-l border-[#98A2B3]" />
+                <span className="inline-flex items-center gap-1.5">
+                  <BriefcaseBusiness className="size-3.5 shrink-0" />
+                  <span>{project.companyName}</span>
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

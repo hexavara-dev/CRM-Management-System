@@ -27,7 +27,7 @@ import { FormProvider, useForm } from "react-hook-form";
 import { z } from "zod";
 
 const surveyFormSchema = z.object({
-  productUnitId: z.string().min(1, "Unit wajib dipilih"),
+  unitId: z.string().min(1, "Unit wajib dipilih"),
   actorId: z.string().min(1, "PIC Visit/Sales wajib dipilih"),
   statusId: z.string().min(1, "Status wajib dipilih"),
   scheduledAt: z.string().min(1, "Tanggal dan jam survey wajib diisi"),
@@ -122,7 +122,7 @@ export function ScheduleSurveyDialog({
   const form = useForm<SurveyFormData>({
     resolver: zodResolver(surveyFormSchema),
     defaultValues: {
-      productUnitId: "",
+      unitId: "",
       actorId: lead.assignedUser?.id ?? "",
       statusId: "",
       scheduledAt: toDateTimeLocal(new Date()),
@@ -134,7 +134,7 @@ export function ScheduleSurveyDialog({
     if (!open) return;
     setUnitSearch("");
     form.reset({
-      productUnitId: "",
+      unitId: "",
       actorId: lead.assignedUser?.id ?? "",
       statusId: defaultStatusId,
       scheduledAt: toDateTimeLocal(new Date()),
@@ -160,7 +160,8 @@ export function ScheduleSurveyDialog({
     if (!projectId) return;
     await createViewing({
       leadId: lead.id,
-      productUnitId: data.productUnitId,
+      customerId: lead.customer.id,
+      unitId: data.unitId,
       actorId: data.actorId,
       statusId: data.statusId,
       scheduledAt: new Date(data.scheduledAt).toISOString(),
@@ -198,7 +199,7 @@ export function ScheduleSurveyDialog({
                 <Input value={lead.project?.name ?? ""} readOnly className="bg-muted" placeholder="Lead belum memiliki proyek" />
               </div>
               <FormSelect
-                name="productUnitId"
+                name="unitId"
                 label="Unit"
                 placeholder={projectId ? "Pilih unit" : "Lead belum memiliki proyek"}
                 options={unitOptions}

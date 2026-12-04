@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { invalidateProductData } from "@/lib/product-cache";
 
 // Proyek adalah product di backend: `products` (nama, kode, deskripsi, status) + akar `product_categories`.
 
@@ -50,6 +51,10 @@ export interface ProjectDetail extends ProjectLocation {
   code: string;
   description: string | null;
   isActive: boolean;
+  /** Berkas presentasi; null bila belum diunggah. */
+  presentationUrl: string | null;
+  presentationName: string | null;
+  presentationType: string | null;
   category: { id: string; name: string; type: string; siteplanImg: string | null };
   variants: {
     id: string;
@@ -76,15 +81,18 @@ export interface ProjectDetail extends ProjectLocation {
     mediaType: string;
     isPrimary: boolean;
     variantId: string | null;
+    typeVariantId: string | null;
     unitId: string | null;
   }[];
   unitSummary?: UnitSummary;
   attributes: {
     id: string;
     variantId: string | null;
+    typeVariantId: string | null;
     value: number;
     attribute: ProjectAttribute;
   }[];
+  facilities: ProjectFacility[];
 }
 
 export interface ProjectEditData extends ProjectDetail {
@@ -102,7 +110,8 @@ export interface ProjectEditData extends ProjectDetail {
     typeVariantId: string;
     code: string;
     status: string;
-    isHook: boolean;
+    /** Punya reservasi/deal: status mengikuti transaksi, tidak bisa ditandai terjual manual. */
+    hasTransactions: boolean;
     media: { id: string; fileUrl: string; isPrimary: boolean; sortOrder: number }[];
   }[];
 }
@@ -111,27 +120,21 @@ export interface ProjectAttribute {
   id: string;
   name: string;
   code: string;
-  source: "PROJECT" | "UNIT_TYPE";
   iconKey: string | null;
+  isActive: boolean;
 }
 
-export function useProjectFacilities() {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["project-facilities", user?.tenantId],
-    queryFn: async () => {
-      const response = await api.get<{ data: ProjectAttribute[] }>(
-        "/api/attributes",
-      );
-      return response.data.data.filter((item) => item.source === "PROJECT");
-    },
-    enabled: !!user,
-  });
+export interface ProjectFacility {
+  id: string;
+  name: string;
+  code: string;
+  iconKey: string | null;
+  description: string | null;
+  isActive: boolean;
 }
 
 export interface CreateProjectPayload {
   name: string;
-  code: string;
   description?: string;
   province?: string;
   city?: string;
@@ -145,19 +148,21 @@ export interface CreateProjectPayload {
   variants: {
     id?: string;
     name: string;
+    mediaOrder: string[];
     typeVariants: {
+      mediaOrder: string[];
       id?: string;
       name: string;
       code?: string;
       basePrice: number;
       stock: number;
-    }[];
-    attributes: {
-      name: string;
-      code: string;
-      dataType: "NUMBER" | "STRING";
-      value: number;
-      unit?: string;
+      attributes: {
+        name: string;
+        code: string;
+        dataType: "NUMBER" | "STRING";
+        value: number;
+        unit?: string;
+      }[];
     }[];
   }[];
   locations: {
@@ -173,18 +178,20 @@ export interface CreateProjectPayload {
     variantIndex: number;
     typeVariantIndex: number;
     locationKey?: string;
-    status?: "AVAILABLE" | "RESERVED" | "BOOKED" | "BLOCKED" | "SOLD";
-    isHook?: boolean;
+    /** Hanya status yang boleh diatur dari hierarki. */
+    status?: "AVAILABLE" | "SOLD" | "BLOCKED";
   }[];
 }
 
 export type UpdateProjectPayload = Partial<CreateProjectPayload> & {
   removeMediaIds?: string[];
+  /** Kosongkan presentasi tersimpan (diabaikan bila berkas baru dikirim). */
+  removePresentation?: boolean;
   primaryMediaId?: string;
 };
 
 type TypeImageUpload = { variantIndex: number; file: File };
-type UnitImageUpload = { unitIndex: number; file: File };
+type TypeVariantImageUpload = { variantIndex: number; typeVariantIndex: number; file: File };
 
 export interface ProjectFilters {
   page: number;
@@ -262,6 +269,8 @@ export function useProjectEditData(id: string | undefined) {
     enabled: !!user && !!id,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
+    // Muat ulang melepas wizard dan menghilangkan isian yang belum disimpan.
+    refetchOnReconnect: false,
   });
 }
 
@@ -273,16 +282,18 @@ export function useCreateProject() {
       payload,
       covers,
       typeImages,
+      typeVariantImages,
       siteplan,
-      unitImages,
+      presentation,
     }: {
       payload: CreateProjectPayload;
       covers: File[];
       typeImages: TypeImageUpload[];
+      typeVariantImages: TypeVariantImageUpload[];
       siteplan?: File;
-      unitImages?: UnitImageUpload[];
+      presentation?: File;
     }) => {
-      if (covers.length === 0 && typeImages.length === 0 && !siteplan && !unitImages?.length)
+      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan && !presentation)
         return (await api.post<ProjectDetail>("/api/products", payload)).data;
       const form = new FormData();
       form.append("payload", JSON.stringify(payload));
@@ -290,19 +301,21 @@ export function useCreateProject() {
         "typeImageIndexes",
         JSON.stringify(typeImages.map((image) => image.variantIndex)),
       );
-      form.append("unitImageIndexes", JSON.stringify((unitImages ?? []).map((image) => image.unitIndex)));
-      form.append("unitCount", String(payload.units.length));
       for (const file of covers) {
         form.append("covers", file);
       }
       for (const image of typeImages) form.append("typeImages", image.file);
+      form.append(
+        "typeVariantImageIndexes",
+        JSON.stringify(typeVariantImages.map((image) => [image.variantIndex, image.typeVariantIndex])),
+      );
+      for (const image of typeVariantImages) form.append("typeVariantImages", image.file);
       if (siteplan) form.append("siteplan", siteplan);
-      for (const image of unitImages ?? []) form.append("unitImages", image.file);
+      if (presentation) form.append("presentation", presentation);
       return (await api.post<ProjectDetail>("/api/products", form)).data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
-      queryClient.invalidateQueries({ queryKey: ["project-types"] });
+      invalidateProductData(queryClient);
       toast.success("Proyek berhasil disimpan.");
     },
     onError: (error) =>
@@ -318,17 +331,19 @@ export function useUpdateProject() {
       payload,
       covers,
       typeImages,
+      typeVariantImages,
       siteplan,
-      unitImages,
+      presentation,
     }: {
       id: string;
       payload: UpdateProjectPayload;
       covers: File[];
       typeImages: TypeImageUpload[];
+      typeVariantImages: TypeVariantImageUpload[];
       siteplan?: File;
-      unitImages?: UnitImageUpload[];
+      presentation?: File;
     }) => {
-      if (covers.length === 0 && typeImages.length === 0 && !siteplan && !unitImages?.length)
+      if (covers.length === 0 && typeImages.length === 0 && typeVariantImages.length === 0 && !siteplan && !presentation)
         return (await api.put<ProjectDetail>(`/api/products/${id}`, payload))
           .data;
       const form = new FormData();
@@ -337,20 +352,19 @@ export function useUpdateProject() {
         "typeImageIndexes",
         JSON.stringify(typeImages.map((image) => image.variantIndex)),
       );
-      form.append("unitImageIndexes", JSON.stringify((unitImages ?? []).map((image) => image.unitIndex)));
-      form.append("unitCount", String(payload.units?.length ?? 0));
       for (const file of covers) form.append("covers", file);
       for (const image of typeImages) form.append("typeImages", image.file);
+      form.append(
+        "typeVariantImageIndexes",
+        JSON.stringify(typeVariantImages.map((image) => [image.variantIndex, image.typeVariantIndex])),
+      );
+      for (const image of typeVariantImages) form.append("typeVariantImages", image.file);
       if (siteplan) form.append("siteplan", siteplan);
-      for (const image of unitImages ?? []) form.append("unitImages", image.file);
+      if (presentation) form.append("presentation", presentation);
       return (await api.put<ProjectDetail>(`/api/products/${id}`, form)).data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
-      queryClient.invalidateQueries({ queryKey: ["project"] });
-      queryClient.invalidateQueries({ queryKey: ["project-edit"] });
-      queryClient.invalidateQueries({ queryKey: ["project-types"] });
-      queryClient.invalidateQueries({ queryKey: ["availability-project"] });
+      invalidateProductData(queryClient);
       toast.success("Proyek diperbarui.");
     },
     onError: (error) =>
@@ -365,7 +379,7 @@ export function useDeleteProject() {
       await api.delete(`/api/products/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      invalidateProductData(queryClient, { deleted: true });
       toast.success("Proyek dihapus.");
     },
     onError: (error) =>
@@ -384,7 +398,7 @@ export function useProjectMediaAction() {
         await api.patch(`/api/media/${mediaId}`, { isPrimary: true });
       else await api.delete(`/api/media/${mediaId}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project"] }),
+    onSuccess: () => invalidateProductData(queryClient),
     onError: (error) =>
       toast.error(errorMessage(error, "Gagal memperbarui gambar.")),
   });

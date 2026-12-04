@@ -1,15 +1,18 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Breadcrumb,
   BreadcrumbItem,
+  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { buildMenuSections } from "@/components/Sidebar";
+import { buildMenuSections, SUPER_ADMIN_MENU } from "@/components/Sidebar";
+import { breadcrumbHref } from "@/lib/breadcrumbs";
 
 const matches = (pathname: string, url: string) =>
   url === "/" ? pathname === "/" : pathname === url || pathname.startsWith(`${url}/`);
@@ -23,7 +26,7 @@ export function getBreadcrumbTrail(pathname: string): string[] {
     }
   };
 
-  for (const section of buildMenuSections(true)) {
+  for (const section of [...buildMenuSections(true), ...SUPER_ADMIN_MENU]) {
     for (const item of section.items) {
       if (item.children) {
         for (const child of item.children) {
@@ -67,6 +70,10 @@ export function PageHeading({ title, extraCrumb, actions }: PageHeadingProps) {
                         <BreadcrumbPage className="text-xs font-medium text-[#1f1f1f]">
                           {crumb}
                         </BreadcrumbPage>
+                      ) : breadcrumbHref(crumb) ? (
+                        <BreadcrumbLink asChild>
+                          <Link href={breadcrumbHref(crumb)}>{crumb}</Link>
+                        </BreadcrumbLink>
                       ) : (
                         <span>{crumb}</span>
                       )}

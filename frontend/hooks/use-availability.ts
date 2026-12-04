@@ -27,11 +27,18 @@ export interface ProjectAvailabilityResponse {
   hierarchyGroups: ClusterAvailability[];
   clusters: ClusterAvailability[];
   units: ClusterUnit[];
+  allUnits: ClusterUnit[];
   integrity?: AvailabilityIntegrity;
 }
 
 export interface ClusterAvailabilityResponse {
-  project: { id: string; code: string; name: string; location: string };
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    location: string;
+    companyName: string;
+  };
   cluster: { id: string; code: string; name: string; level: string };
   summary: Omit<AvailabilitySummary, "blocked">;
   blocks: string[];

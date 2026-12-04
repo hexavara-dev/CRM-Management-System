@@ -1,4 +1,6 @@
 import type { Prisma, PrismaClient, ProductCategoryType, ProductUnitStatus } from '@prisma/client';
+import { unitSellingPrices } from '../pricing/unitPrices.js';
+import { byLocationName } from '../product/catalogStructure.js';
 import { expireOverdueReservations } from '../reservation/reservationStatus.js';
 import {
   availabilityIntegrity,
@@ -13,14 +15,20 @@ const unitInclude = (tenantId: string) =>
       select: {
         id: true,
         name: true,
-        attributes: {
-          where: { tenantId, attribute: { tenantId } },
-          include: { attribute: { select: { code: true, name: true, unit: true } } },
-        },
       },
     },
     typeVariant: {
-      select: { id: true, name: true, basePrice: true, currentPrice: true },
+      select: {
+        id: true,
+        name: true,
+        basePrice: true,
+        currentPrice: true,
+        attributes: {
+          // Spesifikasi yang dinonaktifkan di Konfigurasi Spesifikasi Unit tidak ditampilkan.
+          where: { tenantId, attribute: { tenantId, isActive: true } },
+          include: { attribute: { select: { code: true, name: true, unit: true, dataType: true } } },
+        },
+      },
     },
     media: {
       where: { tenantId, mediaType: 'IMAGE' as const },
@@ -35,7 +43,10 @@ const unitInclude = (tenantId: string) =>
     },
   }) satisfies Prisma.ProductUnitInclude;
 
-type AvailabilityUnit = Prisma.ProductUnitGetPayload<{ include: ReturnType<typeof unitInclude> }>;
+type AvailabilityUnit = Prisma.ProductUnitGetPayload<{ include: ReturnType<typeof unitInclude> }> & {
+  /** Harga jual hari ini, sama dengan Pricing. */
+  sellingPrice: number;
+};
 type Summary = {
   total: number;
   available: number;
@@ -69,6 +80,9 @@ function byCodeOrLegacyId<T extends { id: string; code: string }>(
   );
 }
 
+const formatSpec = (value: unknown) =>
+  new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(value));
+
 function statusKey(status: ProductUnitStatus): keyof Omit<Summary, 'total'> {
   switch (status) {
     case 'AVAILABLE':
@@ -101,20 +115,13 @@ function summarize(units: readonly Pick<AvailabilityUnit, 'status' | 'reservatio
 }
 
 function locationOf(product: {
-  address: string | null;
   village: string | null;
   subdistrict: string | null;
   city: string | null;
-  province: string | null;
 }) {
-  return [product.address, product.village, product.subdistrict, product.city, product.province]
+  return [product.village, product.subdistrict, product.city]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(', ');
-}
-
-function priceOf(unit: AvailabilityUnit) {
-  const legacyVariant = unit.variant as typeof unit.variant & { currentPrice?: bigint };
-  return Number(unit.typeVariant?.currentPrice ?? legacyVariant.currentPrice ?? 0);
 }
 
 function ancestorsOf(categoryId: string, categories: Map<string, AvailabilityCategory>) {
@@ -175,22 +182,25 @@ export class AvailabilityUseCase {
   async overview(tenantId: string, projectId?: string) {
     await expireOverdueReservations(this.prisma, tenantId);
     const products = await this.prisma.product.findMany({
-      where: { tenantId, ...(projectId ? { id: projectId } : {}) },
+      // Proyek nonaktif tidak dijual, jadi tidak tampil di Availability.
+      where: { tenantId, isActive: true, ...(projectId ? { id: projectId } : {}) },
       orderBy: { name: 'asc' },
       select: {
         id: true,
         code: true,
         categoryId: true,
         name: true,
-        address: true,
         village: true,
         subdistrict: true,
         city: true,
-        province: true,
+        tenant: { select: { name: true } },
         variants: {
           select: {
             id: true,
-            typeVariants: { select: { stock: true } },
+            typeVariants: {
+              where: { tenantId, isActive: true },
+              select: { stock: true, currentPrice: true },
+            },
           },
         },
         media: {
@@ -215,7 +225,7 @@ export class AvailabilityUseCase {
     const hierarchyByProduct = new Map(
       products.map((product) => [
         product.id,
-        buildSafeAvailabilityHierarchy(product.categoryId, categoryRows),
+        buildSafeAvailabilityHierarchy(product.categoryId, [...categoryRows].sort(byLocationName)),
       ])
     );
     const ignoredUnitsByProduct = new Map(products.map((product) => [product.id, 0]));
@@ -263,6 +273,9 @@ export class AvailabilityUseCase {
     const summary = emptySummary();
     const projectRows = products.map((product) => {
       const projectSummary = counts.get(product.id) ?? emptySummary();
+      const prices = product.variants
+        .flatMap((variant) => variant.typeVariants.map((typeVariant) => Number(typeVariant.currentPrice)))
+        .filter(Number.isFinite);
       for (const key of Object.keys(summary) as (keyof Summary)[]) {
         summary[key] += projectSummary[key];
       }
@@ -271,7 +284,11 @@ export class AvailabilityUseCase {
         code: product.code,
         name: product.name,
         location: locationOf(product),
+        companyName: product.tenant?.name ?? '',
         image: product.media[0]?.fileUrl ?? null,
+        minPrice: prices.length ? Math.min(...prices) : null,
+        maxPrice: prices.length ? Math.max(...prices) : null,
+        typeCount: product.variants.length,
         ...projectSummary,
         total: projectSummary.total,
         integrity: availabilityIntegrity(
@@ -291,19 +308,28 @@ export class AvailabilityUseCase {
       code: true,
       categoryId: true,
       name: true,
-      address: true,
+      description: true,
+      presentationUrl: true,
+      presentationName: true,
+      presentationType: true,
       village: true,
       subdistrict: true,
       city: true,
-      province: true,
+      tenant: { select: { name: true } },
+      category: { select: { siteplanImg: true } },
+      isActive: true,
       variants: {
         select: { typeVariants: { select: { stock: true } } },
       },
       media: {
         where: { tenantId, mediaType: 'IMAGE' as const, variantId: null, unitId: null },
         orderBy: [{ isPrimary: 'desc' as const }, { sortOrder: 'asc' as const }],
-        take: 1,
         select: { fileUrl: true },
+      },
+      facilityAssignments: {
+        where: { tenantId },
+        orderBy: { facility: { name: 'asc' } },
+        select: { facility: { select: { id: true, name: true, iconKey: true } } },
       },
     } satisfies Prisma.ProductSelect;
     const product =
@@ -323,7 +349,8 @@ export class AvailabilityUseCase {
       where: { tenantId },
       select: { id: true, code: true, parentId: true, name: true, type: true },
     });
-    const hierarchy = buildSafeAvailabilityHierarchy(product.categoryId, categoryRows);
+    // Urutan di sini menentukan urutan lokasi di semua halaman Availability dan Unit Distribution.
+    const hierarchy = buildSafeAvailabilityHierarchy(product.categoryId, [...categoryRows].sort(byLocationName));
     if (!hierarchy) return null;
 
     const projectUnits = await this.prisma.productUnit.findMany({
@@ -331,7 +358,10 @@ export class AvailabilityUseCase {
       orderBy: { code: 'asc' },
       include: unitInclude(tenantId),
     });
-    const units = projectUnits.filter((unit) => hierarchy.categories.has(unit.categoryId));
+    const prices = await unitSellingPrices(this.prisma, tenantId, projectUnits);
+    const units = projectUnits
+      .filter((unit) => hierarchy.categories.has(unit.categoryId))
+      .map((unit) => ({ ...unit, sellingPrice: Number(prices.get(unit.id) ?? 0) }));
     const integrity = availabilityIntegrity(
       projectUnits.length - units.length,
       hierarchy.skippedCycleEdges
@@ -354,6 +384,7 @@ export class AvailabilityUseCase {
       return {
         id: group.id,
         code: group.code,
+        parentId: group.parentId,
         name: group.name,
         level: group.type,
         units: unitSummary.total,
@@ -384,7 +415,19 @@ export class AvailabilityUseCase {
         code: data.product.code,
         name: data.product.name,
         location,
+        companyName: data.product.tenant?.name ?? '',
         image: data.product.media[0]?.fileUrl ?? null,
+        images: data.product.media.map((media) => media.fileUrl),
+        siteplanImage: data.product.category?.siteplanImg ?? null,
+        description: data.product.description ?? null,
+        presentation: data.product.presentationUrl
+          ? {
+              url: data.product.presentationUrl,
+              name: data.product.presentationName ?? 'Presentasi',
+              mimeType: data.product.presentationType ?? null,
+            }
+          : null,
+        facilities: (data.product.facilityAssignments ?? []).map((item) => item.facility),
         totalUnits: summary.total,
         available: summary.available,
         processing: summary.processing,
@@ -402,28 +445,56 @@ export class AvailabilityUseCase {
       // Alias sementara agar consumer lama tetap kompatibel selama route hierarchy dimigrasikan.
       clusters: groupRows,
       units: directUnits,
+      // Daftar lengkap dipakai oleh filter lokasi maupun tipe di detail Availability.
+      allUnits: this.mapUnits(data.units, data.categories),
       integrity: data.integrity,
     };
+  }
+
+  /** Foto pengganti unit tanpa foto: foto varian, lalu foto tipe, lalu sampul proyek. */
+  private async fallbackImages(tenantId: string, productId: string, variantId: string, typeVariantId: string) {
+    const media = await this.prisma.productMedia.findMany({
+      where: {
+        tenantId, productId, unitId: null, mediaType: 'IMAGE',
+        OR: [{ typeVariantId }, { variantId, typeVariantId: null }, { variantId: null, typeVariantId: null }],
+      },
+      orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { fileUrl: true, variantId: true, typeVariantId: true },
+    });
+    const groups = [
+      media.filter((item) => item.typeVariantId),
+      media.filter((item) => item.variantId && !item.typeVariantId),
+      media.filter((item) => !item.variantId),
+    ];
+    return (groups.find((group) => group.length) ?? []).map((item) => item.fileUrl);
   }
 
   private mapUnits(units: AvailabilityUnit[], categories: Map<string, AvailabilityCategory>) {
     return units.map((unit) => {
       const location = categories.get(unit.categoryId);
       const block = nearestCategory(unit.categoryId, 'BLOCK', categories);
+      const cluster = nearestCategory(unit.categoryId, 'CLUSTER', categories);
       const status = unitStatusKey(unit);
+      const specification = (code: string) => {
+        const item = unit.typeVariant?.attributes?.find(({ attribute }) => attribute.code === code);
+        if (!item || item.attribute.dataType === 'STRING') return '—';
+        return `${formatSpec(item.value)}${item.attribute.unit ? ` ${item.attribute.unit}` : ''}`;
+      };
       return {
         id: unit.id,
         code: unit.code,
-        isHook: unit.isHook,
         type: unit.variant.name,
         variant: unit.typeVariant?.name ?? 'Default',
-        price: priceOf(unit),
+        price: unit.sellingPrice,
         basePrice: Number(unit.typeVariant?.basePrice ?? 0),
         location: location?.name ?? '—',
         locationLevel: location?.type ?? 'CATEGORY',
         locationPathIds: ancestorsOf(unit.categoryId, categories).map((category) => category.id),
         // Dipertahankan untuk kompatibilitas tampilan lama; hierarchy baru memakai location.
         block: block?.name ?? location?.name ?? '—',
+        cluster: cluster?.name ?? '—',
+        buildingArea: specification('building_area'),
+        landArea: specification('surface_area'),
         image: unit.media[0]?.fileUrl ?? null,
         status,
         customer:
@@ -448,6 +519,7 @@ export class AvailabilityUseCase {
       return {
         id: child.id,
         code: child.code,
+        parentId: child.parentId,
         name: child.name,
         level: child.type,
         units: childSummary.total,
@@ -473,7 +545,6 @@ export class AvailabilityUseCase {
     const siblings = node.parentId
       ? childCategories(node.parentId, data.categories)
           .map((item) => ({ code: item.code, name: item.name }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }))
       : [];
     const blocks = [
       ...new Set(
@@ -481,7 +552,7 @@ export class AvailabilityUseCase {
           .map((unit) => nearestCategory(unit.categoryId, 'BLOCK', data.categories)?.name)
           .filter((name): name is string => Boolean(name))
       ),
-    ];
+    ].sort((a, b) => byLocationName({ name: a }, { name: b }));
 
     return {
       project: {
@@ -489,6 +560,7 @@ export class AvailabilityUseCase {
         code: data.product.code,
         name: data.product.name,
         location: locationOf(data.product),
+        companyName: data.product.tenant?.name ?? '',
       },
       node: {
         id: node.id,
@@ -540,19 +612,27 @@ export class AvailabilityUseCase {
     if (!unit) return null;
 
     const block = nearestCategory(unit.categoryId, 'BLOCK', data.categories);
+    // Spesifikasi mengikuti varian unit, bukan tipenya.
+    const unitAttributes = unit.typeVariant?.attributes ?? [];
     const attributes = new Map(
-      unit.variant.attributes.map(({ attribute, value }) => [attribute.code, { attribute, value }])
+      unitAttributes.map(({ attribute, value }) => [attribute.code, { attribute, value }])
     );
     const attributeLabel = (code: string) => {
       const item = attributes.get(code);
-      if (!item) return null;
+      if (!item || item.attribute.dataType === 'STRING') return null;
       const suffix = item.attribute.unit ? ` ${item.attribute.unit}` : '';
-      return `${item.value}${suffix}`;
+      return `${formatSpec(item.value)}${suffix}`;
     };
-    const price = priceOf(unit);
-    const specifications = unit.variant.attributes.map(({ attribute, value }) => ({
+    const price = unit.sellingPrice;
+    const images = unit.media.length
+      ? unit.media.map((media) => media.fileUrl)
+      : await this.fallbackImages(tenantId, data.product.id, unit.variantId, unit.typeVariantId);
+    const specifications = unitAttributes.map(({ attribute, value }) => ({
       key: attribute.code,
-      label: `${attribute.name}: ${value}${attribute.unit ? ` ${attribute.unit}` : ''}`,
+      // STRING is a presence flag; its decimal value is deliberately never displayed.
+      label: attribute.dataType === 'STRING'
+        ? attribute.name
+        : `${attribute.name}: ${formatSpec(value)}${attribute.unit ? ` ${attribute.unit}` : ''}`,
     }));
 
     return {
@@ -560,6 +640,7 @@ export class AvailabilityUseCase {
       code: unit.code,
       projectId: data.product.id,
       projectCode: data.product.code,
+      projectActive: data.product.isActive,
       clusterCode: cluster.code,
       number: unit.name ?? unit.code,
       status: unitStatusKey(unit) === 'processing' ? 'Processing' : displayStatus(unit.status),
@@ -576,7 +657,7 @@ export class AvailabilityUseCase {
       basePrice: Number(unit.typeVariant?.basePrice ?? 0),
       promo: 0,
       finalPrice: price,
-      images: unit.media.map((media) => media.fileUrl),
+      images,
       floorPlan: null,
       specifications,
     };

@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { PrismaClient } from '@prisma/client';
 import type { IRepository } from '../../domain/repositories/IRepository.js';
-import { defaultLeadActivityTypes } from '../crm/LeadActivityTypeUseCase.js';
+import { createTenantDefaults, DEFAULT_STATUSES } from './tenantDefaults.js';
 
 // Masa berlaku sesi: token JWT dan cookie memakai nilai yang sama (365 hari).
 export const SESSION_DAYS = 365;
@@ -59,25 +59,7 @@ export class AuthUseCases {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const defaultStatuses = [
-        {
-          name: 'Terjadwal',
-          type: 'viewing',
-          isDefaultStatus: true,
-          isSystemStatus: true,
-          priority: 1,
-        },
-        { name: 'belum dikerjakan', type: 'viewing', isSystemStatus: true, priority: 2 },
-        { name: 'Reschedule', type: 'viewing', isSystemStatus: true, priority: 3 },
-        {
-          name: 'Selesai',
-          type: 'viewing',
-          isClosingStatus: true,
-          isSystemStatus: true,
-          priority: 4,
-        },
-        { name: 'Dibatalkan', type: 'viewing', isFailedStatus: true, isSystemStatus: true, priority: 5 },
-    ];
+    const defaultStatuses = DEFAULT_STATUSES.map((status) => ({ isDefaultStatus: false, ...status }));
 
     let newTenant: any;
     let newUser: any;
@@ -94,15 +76,7 @@ export class AuthUseCases {
             role: 'owner',
           },
         });
-        await tx.status.createMany({
-          data: defaultStatuses.map((status) => ({
-            ...status,
-            tenantId: tenant.id,
-            defaultGuard: status.isDefaultStatus ? status.type : null,
-            closingGuard: null,
-          })),
-        });
-        await tx.leadActivityType.createMany({ data: defaultLeadActivityTypes(tenant.id) });
+        await createTenantDefaults(tx, tenant.id);
         return { tenant, user };
       });
       newTenant = result.tenant;
@@ -166,6 +140,12 @@ export class AuthUseCases {
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) throw new Error('Invalid email or password');
+    // Dicek setelah password benar agar status akun tidak bocor ke orang yang tidak tahu password-nya.
+    if (user.isActive === false) throw new Error('Akun Anda tidak aktif. Hubungi administrator.');
+    if (this.prisma && user.role !== 'super_admin') {
+      const company = await this.prisma.company.findUnique({ where: { id: user.tenantId }, select: { isActive: true } });
+      if (company && !company.isActive) throw new Error('Company Anda tidak aktif. Hubungi administrator.');
+    }
 
     const token = jwt.sign(
       { userId: user.id, tenantId: user.tenantId, role: user.role },
@@ -211,6 +191,22 @@ export class AuthUseCases {
     const user = await this.userRepository.findById(userId);
     if (!user) throw new Error('User not found');
     return this.publicUser(user);
+  }
+
+  /** Semua role bisa mengganti password sendiri dengan menyertakan password lama. */
+  async changeOwnPassword(userId: string, currentPassword: unknown, newPassword: unknown) {
+    if (typeof currentPassword !== 'string' || !currentPassword) throw new Error('Current password is required');
+    this.validatePassword(newPassword);
+    const user = await this.userRepository.findById(userId);
+    if (!user) throw new Error('User not found');
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      throw new Error('Invalid current password: password lama tidak sesuai');
+    }
+    if (await bcrypt.compare(newPassword as string, user.password)) {
+      throw new Error('Invalid new password: password baru harus berbeda dari password lama');
+    }
+    await this.userRepository.update(userId, { password: await bcrypt.hash(newPassword as string, 10) });
+    return { message: 'Password updated' };
   }
 
   async updateAccount(

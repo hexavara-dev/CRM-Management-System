@@ -70,7 +70,6 @@ export type ReservationUnitSelection = {
   unitId: string;
   unitLabel: string;
   price: number;
-  basePrice: number;
 };
 
 export function CreateReservationDialog({
@@ -130,11 +129,12 @@ export function CreateReservationDialog({
   const handleSubmit = form.handleSubmit(async (values) => {
     try {
       const selectedUnit = unitsQuery.data?.find((unit) => unit.id === values.unitId);
-      const basePrice = initialSelection?.basePrice ?? selectedUnit?.typeVariant.basePrice ?? 0;
-      if (Number(values.price) < basePrice) {
+      // Sama dengan backend: minimal harga jual resmi dari Pricing.
+      const minimum = initialSelection?.price ?? selectedUnit?.typeVariant.currentPrice ?? 0;
+      if (Number(values.price) < minimum) {
         form.setError("price", {
           type: "min",
-          message: `Harga jual tidak boleh lebih rendah dari harga dasar ${new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(basePrice)}.`,
+          message: `Harga jual tidak boleh lebih rendah dari harga jual resmi ${new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(minimum)}.`,
         });
         return;
       }
@@ -174,8 +174,8 @@ export function CreateReservationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="overflow-visible sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>Buat Reservasi</DialogTitle>
           <DialogDescription>
             {initialSelection
@@ -185,8 +185,9 @@ export function CreateReservationDialog({
         </DialogHeader>
 
         <FormProvider {...form}>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+              <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <LabelText htmlFor="reservation-project">Project</LabelText>
                 {initialSelection ? (
@@ -283,11 +284,11 @@ export function CreateReservationDialog({
                               ? "Memuat unit..."
                               : "Pilih unit"
                         }
-                        searchPlaceholder="Cari kode unit atau tipe..."
+                        searchPlaceholder="Cari kode unit atau lokasi..."
                         loading={unitsQuery.isLoading}
                         options={(unitsQuery.data ?? []).map((unit) => ({
                           value: unit.id,
-                          label: `${unit.code} · ${unit.category.name}`,
+                          label: `${unit.code} · ${unit.category.path || unit.category.name}`,
                         }))}
                         disabled={
                           !projectId || unitsQuery.isLoading || !!unitError
@@ -360,7 +361,7 @@ export function CreateReservationDialog({
               <ReservationPriceInput />
 
               <p className="-mt-2 text-[11px] text-muted-foreground sm:col-span-2">
-                Harga jual minimum mengikuti harga dasar varian unit yang dipilih.
+                Harga minimum mengikuti harga jual resmi di Pricing. Untuk harga lebih rendah, ubah dulu lewat Pricing.
               </p>
 
               <Controller
@@ -410,16 +411,17 @@ export function CreateReservationDialog({
               </div>
             </div>
 
-            {mutationError && (
-              <div
-                role="alert"
-                className="rounded-md bg-destructive/10 px-3 py-2"
-              >
-                <ErrorText>{mutationError}</ErrorText>
-              </div>
-            )}
+              {mutationError && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-md bg-destructive/10 px-3 py-2"
+                >
+                  <ErrorText>{mutationError}</ErrorText>
+                </div>
+              )}
+            </div>
 
-            <DialogFooter>
+            <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
               <Button
                 type="button"
                 variant="outline"

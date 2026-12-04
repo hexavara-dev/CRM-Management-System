@@ -8,7 +8,7 @@ export class UploadController {
   async uploadCustomerDocument(req: Request, res: Response) {
     try {
       if (!req.file) {
-        return res.status(400).json({ error: 'No file uploaded' });
+        return res.status(400).json({ error: 'Pilih file terlebih dahulu.' });
       }
 
       const tenantId = (req as any).user.tenantId;
@@ -27,15 +27,21 @@ export class UploadController {
   async uploadAttachment(req: Request, res: Response, entityType: 'lead' | 'deal') {
     try {
       if (!req.file) {
-        return res.status(400).json({ error: 'No file uploaded' });
+        return res.status(400).json({ error: 'Pilih file terlebih dahulu.' });
       }
 
-      const tenantId = (req as any).user.tenantId;
+      const { tenantId, userId } = (req as any).user;
+      const activityId =
+        typeof req.body?.activityId === 'string' && req.body.activityId.trim()
+          ? req.body.activityId.trim()
+          : undefined;
       const result = await this.uploadUseCases.uploadAttachment(
         req.params.id as string,
         entityType,
         req.file,
-        tenantId
+        tenantId,
+        userId,
+        activityId
       );
 
       return res.status(200).json(result);
@@ -47,7 +53,7 @@ export class UploadController {
   async deleteAttachment(req: Request, res: Response) {
     try {
       const tenantId = (req as any).user?.tenantId;
-      if (!tenantId) return res.status(401).json({ error: 'Tenant context missing' });
+      if (!tenantId) return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       const result = await this.uploadUseCases.deleteAttachment(
         req.params.id as string,
         tenantId

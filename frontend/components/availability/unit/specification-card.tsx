@@ -41,19 +41,25 @@ export function SpecificationCard({ unit }: { unit: UnitDetail }) {
             <p className="mb-4 text-base font-bold text-[#101828]">
               Spesifikasi Bangunan
             </p>
-            <div className="space-y-3.5">
-              {unit.specifications.map((item) => {
-                const Icon = icons[item.key as keyof typeof icons] ?? House;
-                return (
-                  <div key={item.label} className="flex items-center gap-3">
-                    <Icon className="size-5 text-[#344054]" />
-                    <span className="text-sm font-medium text-[#344054]">
-                      {item.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            {unit.specifications.length === 0 ? (
+              <p className="text-sm text-[#667085]">
+                Belum ada spesifikasi untuk varian unit ini.
+              </p>
+            ) : (
+              <div className="space-y-3.5">
+                {unit.specifications.map((item) => {
+                  const Icon = icons[item.key as keyof typeof icons] ?? House;
+                  return (
+                    <div key={item.label} className="flex items-center gap-3">
+                      <Icon className="size-5 text-[#344054]" />
+                      <span className="text-sm font-medium text-[#344054]">
+                        {item.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </CardContent>

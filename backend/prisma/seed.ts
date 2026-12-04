@@ -4,6 +4,11 @@ import { PrismaGenericRepository } from '../src/infrastructure/repositories/Pris
 import { AuthUseCases } from '../src/usecases/auth/AuthUseCases.js';
 import { seedReservationData } from './seed/reservationSeed.js';
 import { seedAttributeCatalog } from './seed/attributeCatalog.js';
+import { seedViewingSchedule } from './seed/viewingScheduleSeed.js';
+import { seedDealForm, seedDealsData } from './seed/dealsSeed.js';
+import { seedCompleteLeadData } from './seed/completeLeadData.js';
+import { seedDashboardDemo } from './seed/dashboardDemoSeed.js';
+import { LeadFormSubmissionUseCase } from '../src/usecases/crm/LeadFormSubmissionUseCase.js';
 
 const TENANT_NAME = 'Demo Organization';
 // Hanya untuk akun demo lokal. Jangan dipakai di server yang bisa diakses orang lain.
@@ -79,7 +84,15 @@ async function main() {
   }
 
   await seedAttributeCatalog(prisma, owner!.tenantId);
+  // Form default biasanya dibuat lazy saat Add Lead pertama dibuka. Buat saat seed agar
+  // konfigurasi Form Template sudah tersedia di database demo baru.
+  await new LeadFormSubmissionUseCase(prisma).defaultForm(owner!.tenantId, owner!.id);
   await seedReservationData(prisma, owner!.tenantId, salesUsers);
+  await seedViewingSchedule(prisma, owner!.tenantId, salesUsers);
+  const dealFormSeed = await seedDealForm(prisma, owner!.tenantId);
+  await seedDealsData(prisma, owner!.tenantId, salesUsers, dealFormSeed);
+  await seedCompleteLeadData(prisma, owner!.tenantId, salesUsers);
+  await seedDashboardDemo(prisma, owner!.tenantId, salesUsers);
 }
 
 main()

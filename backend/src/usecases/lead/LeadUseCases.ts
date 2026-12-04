@@ -1,7 +1,8 @@
 import type { Lead, Deal, LeadActivity, Status, Stage, Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaGenericRepository } from '../../infrastructure/repositories/PrismaGenericRepository.js';
 import type { CreateLeadDTO, UpdateLeadDTO } from '../../presentation/dtos/LeadDTO.js';
-import { randomUUID } from 'node:crypto';
+import { grandfatheredStageIds, isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
+import { assertNoDuplicateLeadEmail, assertNoDuplicateLeadPhone } from './leadPhoneDuplicate.js';
 
 const USER_PUBLIC_FIELDS = {
   id: true,
@@ -26,18 +27,32 @@ export class LeadUseCases {
     private prisma?: PrismaClient
   ) {}
 
-  private async validateRelations(
-    dto: CreateLeadDTO | UpdateLeadDTO,
-    tenantId: string
-  ) {
+  private async validateRelations(dto: CreateLeadDTO | UpdateLeadDTO, tenantId: string) {
     if (!this.prisma) return;
 
-    const [assignedUser, sourceUser, stage, status, source, location, project, productVariant, campaign, labels] = await Promise.all([
+    const [
+      assignedUser,
+      sourceUser,
+      stage,
+      status,
+      source,
+      location,
+      project,
+      productVariant,
+      campaign,
+      labels,
+    ] = await Promise.all([
       dto.assignedUserId
-        ? this.prisma.user.findFirst({ where: { id: dto.assignedUserId, tenantId }, select: { id: true } })
+        ? this.prisma.user.findFirst({
+            where: { id: dto.assignedUserId, tenantId },
+            select: { id: true },
+          })
         : undefined,
       'sourceUserId' in dto && dto.sourceUserId
-        ? this.prisma.user.findFirst({ where: { id: dto.sourceUserId, tenantId }, select: { id: true } })
+        ? this.prisma.user.findFirst({
+            where: { id: dto.sourceUserId, tenantId },
+            select: { id: true },
+          })
         : undefined,
       'stageId' in dto && dto.stageId
         ? this.prisma.stage.findFirst({
@@ -58,7 +73,10 @@ export class LeadUseCases {
           })
         : undefined,
       dto.locationId
-        ? this.prisma.location.findFirst({ where: { id: dto.locationId, tenantId }, select: { id: true } })
+        ? this.prisma.location.findFirst({
+            where: { id: dto.locationId, tenantId },
+            select: { id: true },
+          })
         : undefined,
       dto.projectId
         ? this.prisma.product.findFirst({
@@ -157,6 +175,12 @@ export class LeadUseCases {
     }
 
     await this.validateRelations(dto, dto.tenantId);
+    if (this.prisma) {
+      await Promise.all([
+        assertNoDuplicateLeadPhone(this.prisma, dto.tenantId, dto.phone),
+        assertNoDuplicateLeadEmail(this.prisma, dto.tenantId, dto.email),
+      ]);
+    }
 
     const defaultStage = this.prisma
       ? await this.prisma.stage.findFirst({
@@ -170,23 +194,19 @@ export class LeadUseCases {
         })
       : undefined;
 
-    const createdAt = new Date();
     const assigneeId = dto.assignedUserId || currentUserId;
     const data: any = {
       tenant: { connect: { id: dto.tenantId } },
       type: dto.type,
       budget: dto.budget,
       priority: dto.priority ?? 'MEDIUM',
-      converted: dto.createDeal === true,
-      convertedDate: dto.createDeal === true ? createdAt : undefined,
+      converted: false,
       assignedUser: assigneeId ? { connect: { id: assigneeId } } : undefined,
       sourceUser: dto.sourceUserId ? { connect: { id: dto.sourceUserId } } : undefined,
       source: dto.sourceId ? { connect: { id: dto.sourceId } } : undefined,
       location: dto.locationId ? { connect: { id: dto.locationId } } : undefined,
       project: dto.projectId ? { connect: { id: dto.projectId } } : undefined,
-      productVariant: dto.productVariantId
-        ? { connect: { id: dto.productVariantId } }
-        : undefined,
+      productVariant: dto.productVariantId ? { connect: { id: dto.productVariantId } } : undefined,
       campaign: dto.campaignId ? { connect: { id: dto.campaignId } } : undefined,
       labelAssignments: dto.labelIds?.length
         ? {
@@ -243,93 +263,82 @@ export class LeadUseCases {
         : {}),
     };
 
-    if (dto.createDeal && this.prisma) {
-      return this.prisma.$transaction(async (tx) => {
-        const lead = await tx.lead.create({ data });
-        await tx.deal.create({
-          data: {
-            tenant: { connect: { id: dto.tenantId } },
-            lead: { connect: { id: lead.id } },
-            ...(assigneeId ? { assignedUser: { connect: { id: assigneeId } } } : {}),
-            ...(dto.sourceId ? { source: { connect: { id: dto.sourceId } } } : {}),
-            dealType: dto.type || 'new-lead',
-            expectedAmount: dto.budget ?? 0,
-            currency: 'IDR',
-            refCode: `DEAL-${randomUUID()}`,
-          },
-        });
-        return lead;
-      });
-    }
-
-    const lead = await this.leadRepository.create(data);
-    if (dto.createDeal) {
-      await this.dealRepository.create({
-        tenant: { connect: { id: dto.tenantId } },
-        lead: { connect: { id: (lead as any).id } },
-        assignedUser: assigneeId ? { connect: { id: assigneeId } } : undefined,
-        source: dto.sourceId ? { connect: { id: dto.sourceId } } : undefined,
-        dealType: dto.type || 'new-lead',
-        expectedAmount: dto.budget ?? 0,
-        currency: 'IDR',
-        refCode: `DEAL-${randomUUID()}`,
-      });
-    }
-    return lead;
+    return this.leadRepository.create(data);
   }
 
   async getLead(id: string, tenantId?: string, role?: string, currentUserId?: string) {
     if (!tenantId) throw new Error('Tenant context missing');
-    const lead = await this.leadRepository.findOne({ id, tenantId, isDeleted: false }, {
-      customer: {
-        include: {
-          organization: true,
-        },
-      },
-      status: true,
-      stage: true,
-      activities: {
-        include: {
-          notes: true,
-          tasks: {
-            include: {
-              assignedUser: { select: USER_PUBLIC_FIELDS },
+    const lead = await this.leadRepository.findOne(
+      { id, tenantId, isDeleted: false },
+      {
+        customer: {
+          include: {
+            organization: true,
+            // Viewing terhubung ke Customer, bukan langsung ke Lead.
+            viewings: {
+              include: {
+                status: true,
+                location: true,
+                unit: {
+                  select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                    variant: { select: { product: { select: { id: true, name: true, code: true } } } },
+                  },
+                },
+                source: true,
+                actor: { select: USER_PUBLIC_FIELDS },
+                attachments: true,
+                slot: true,
+              },
+              orderBy: { scheduledAt: 'desc' },
             },
           },
-          callLogs: true,
-          actor: { select: USER_PUBLIC_FIELDS },
         },
-      },
-      attachments: true,
-      location: true,
-      assignedUser: { select: USER_PUBLIC_FIELDS },
-      sourceUser: { select: USER_PUBLIC_FIELDS },
-      source: true,
-      project: true,
-      productVariant: true,
-      campaign: true,
-      labelAssignments: {
-        include: { label: true },
-        orderBy: { createdAt: 'asc' },
-      },
-      viewings: {
-        include: {
-          status: true,
-          location: true,
-          productUnit: {
-            include: {
-              variant: { select: { id: true, name: true } },
-              typeVariant: { select: { id: true, name: true } },
+        // Label custom field dari versi template yang dipakai saat Lead dibuat.
+        formTemplateVersion: { select: { fields: true } },
+        status: true,
+        stage: true,
+        activities: {
+          include: {
+            notes: true,
+            tasks: {
+              include: {
+                assignedUser: { select: USER_PUBLIC_FIELDS },
+              },
+            },
+            callLogs: true,
+            actor: { select: USER_PUBLIC_FIELDS },
+          },
+        },
+        attachments: {
+          include: { uploadedBy: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        location: true,
+        assignedUser: { select: USER_PUBLIC_FIELDS },
+        sourceUser: { select: USER_PUBLIC_FIELDS },
+        source: true,
+        project: true,
+        productVariant: {
+          include: {
+            // Foto tipe rumah (gambar utama) untuk Informasi Survey di Detail Lead.
+            media: {
+              where: { mediaType: 'IMAGE' },
+              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+              take: 1,
+              select: { id: true, fileUrl: true, title: true },
             },
           },
-          source: true,
-          actor: { select: USER_PUBLIC_FIELDS },
-          attachments: true,
-          slot: true,
         },
-        orderBy: { scheduledAt: 'desc' },
-      },
-    });
+        campaign: true,
+        labelAssignments: {
+          include: { label: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      }
+    );
     if (!lead) {
       throw new Error('Lead not found');
     }
@@ -349,15 +358,24 @@ export class LeadUseCases {
           },
         })
       : [];
-    const { labelAssignments, ...leadData } = lead as any;
+    const { labelAssignments, customer, ...leadData } = lead as any;
+    const { viewings, ...customerData } = customer ?? {};
     return {
       ...leadData,
+      customer: customer ? customerData : customer,
+      viewings: viewings ?? [],
       labels: (labelAssignments ?? []).map((assignment: any) => assignment.label),
       history,
     };
   }
 
-  async updateLead(id: string, dto: UpdateLeadDTO, role: string, currentUserId?: string, tenantId?: string) {
+  async updateLead(
+    id: string,
+    dto: UpdateLeadDTO,
+    role: string,
+    currentUserId?: string,
+    tenantId?: string
+  ) {
     if (role !== 'owner') {
       delete dto.assignedUserId;
     }
@@ -366,6 +384,16 @@ export class LeadUseCases {
 
     if (!tenantId) throw new Error('Tenant context missing');
     await this.validateRelations(dto, tenantId);
+    if (this.prisma) {
+      await Promise.all([
+        dto.phone !== undefined
+          ? assertNoDuplicateLeadPhone(this.prisma, tenantId, dto.phone, lead.customerId)
+          : undefined,
+        dto.email !== undefined
+          ? assertNoDuplicateLeadEmail(this.prisma, tenantId, dto.email, lead.customerId)
+          : undefined,
+      ]);
+    }
 
     const updateData: any = {};
     const auditChanges: any = {};
@@ -493,16 +521,8 @@ export class LeadUseCases {
   }
 
   async deleteLead(id: string, tenantId?: string, role?: string, currentUserId?: string) {
-    const lead: any = await this.getLead(id, tenantId, role, currentUserId);
-    const archived = await this.leadRepository.update(id, { isDeleted: true });
-    await this.logAudit({
-      tenantId: lead.tenantId,
-      entityId: id,
-      entityType: 'lead',
-      actorId: currentUserId,
-      action: 'archive',
-    });
-    return archived;
+    await this.getLead(id, tenantId, role, currentUserId);
+    throw new Error('Conflict: Lead harus diarsipkan dengan kategori melalui aksi Arsipkan Lead.');
   }
 
   async getAllLeads(
@@ -517,7 +537,10 @@ export class LeadUseCases {
     const skip = (page - 1) * limit;
     const take = limit;
     const { labelId, ...directFilters } = filters;
-    if (labelId !== undefined && (typeof labelId !== 'string' || !/^[0-9a-f-]{36}$/i.test(labelId))) {
+    if (
+      labelId !== undefined &&
+      (typeof labelId !== 'string' || !/^[0-9a-f-]{36}$/i.test(labelId))
+    ) {
       throw new Error('labelId must be a valid ID');
     }
     const where: Prisma.LeadWhereInput = {
@@ -583,28 +606,21 @@ export class LeadUseCases {
             },
             orderBy: { createdAt: 'desc' },
           },
-          viewings: {
-            select: {
-              id: true,
-              status: true,
-              scheduledAt: true,
-              location: true,
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
+          // Dipakai Kanban untuk menandai evidence fase yang sudah dipenuhi saat Lead kembali maju.
+          attachments: {
+            select: { id: true, documentName: true, documentStageId: true, fileName: true, fileUrl: true, fileType: true, fileSize: true, createdAt: true },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.leadRepository.count(where),
     ]);
 
     const mappedData = data.map((lead: any) => {
-      const { viewings, labelAssignments, ...leadData } = lead;
+      const { labelAssignments, ...leadData } = lead;
       return {
         ...leadData,
         labels: (labelAssignments ?? []).map((assignment: any) => assignment.label),
-        viewing: viewings && viewings.length > 0 ? viewings[0] : null,
       };
     });
 
@@ -617,78 +633,6 @@ export class LeadUseCases {
         totalPages: Math.ceil(total / limit),
       },
     };
-  }
-
-  async convertLeadToDeal(
-    id: string,
-    dealData: any,
-    tenantId?: string,
-    role?: string,
-    currentUserId?: string
-  ) {
-    const lead = await this.getLead(id, tenantId, role, currentUserId);
-
-    if (lead.converted) {
-      throw new Error('Lead already converted');
-    }
-
-    const dealPayload = {
-      tenant: { connect: { id: lead.tenantId } },
-      lead: { connect: { id: lead.id } },
-      dealType: lead.type,
-      expectedAmount: dealData.expectedAmount || 0,
-      currency: dealData.currency || 'USD',
-      refCode: `DEAL-${Date.now()}`,
-      closingDate: new Date(),
-    };
-
-    if (this.prisma) {
-      return this.prisma.$transaction(async (tx) => {
-        const updated = await tx.lead.updateMany({
-          where: { id, tenantId: lead.tenantId, converted: false, isDeleted: false },
-          data: { converted: true, convertedDate: new Date() },
-        });
-        if (updated.count !== 1) throw new Error('Lead already converted');
-
-        const deal = await tx.deal.create({ data: dealPayload });
-
-        if (this.leadActivityRepository) {
-          await tx.leadActivity.create({
-            data: {
-              tenant: { connect: { id: lead.tenantId } },
-              lead: { connect: { id: lead.id } },
-              activityType: 'conversion',
-              notes: { create: { content: `Lead converted to deal: ${deal.refCode}` } },
-            },
-          });
-        }
-
-        return deal;
-      });
-    }
-
-    await this.leadRepository.update(id, {
-      converted: true,
-      convertedDate: new Date(),
-    });
-
-    const deal = await this.dealRepository.create(dealPayload);
-
-    // 3. Add activity for lead conversion
-    if (this.leadActivityRepository) {
-      await this.leadActivityRepository.create({
-        tenant: { connect: { id: lead.tenantId } },
-        lead: { connect: { id: lead.id } },
-        activityType: 'conversion',
-        notes: {
-          create: {
-            content: `Lead converted to deal: ${deal.refCode}`,
-          },
-        },
-      });
-    }
-
-    return deal;
   }
 
   async setStatus(
@@ -747,7 +691,10 @@ export class LeadUseCases {
 
     const lead: any = await this.getLead(id, tenantId, role, currentUserId);
 
-    const requiredEvidence = (stage.evidences ?? []).filter(
+    const grandfatheredForStage = this.prisma
+      ? await isEvidenceGrandfathered(this.prisma, tenantId, 'lead', lead, stage)
+      : grandfatheredStageIds(lead).includes(stage.id);
+    const requiredEvidence = grandfatheredForStage ? [] : (stage.evidences ?? []).filter(
       (evidence: { isRequired: boolean }) => evidence.isRequired
     );
     if (requiredEvidence.length > 0) {
@@ -783,15 +730,34 @@ export class LeadUseCases {
           return false;
         });
       };
-      requiredEvidence.forEach((requirement: { name: string; fileTypes: unknown }, index: number) => {
-        const attachmentId = evidenceAttachmentIds[index];
-        if (!attachmentId) throw new Error(`Required evidence "${requirement.name}" is missing`);
-        const attachment = byId.get(attachmentId);
-        if (!attachment) throw new Error(`Required evidence "${requirement.name}" is missing`);
-        if (!matchesType(attachment.fileType ?? '', requirement.fileTypes)) {
-          throw new Error(`Evidence "${requirement.name}" has an unsupported file type`);
+      requiredEvidence.forEach(
+        (requirement: { name: string; fileTypes: unknown }, index: number) => {
+          const attachmentId = evidenceAttachmentIds[index];
+          if (!attachmentId) throw new Error(`Required evidence "${requirement.name}" is missing`);
+          const attachment = byId.get(attachmentId);
+          if (!attachment) throw new Error(`Required evidence "${requirement.name}" is missing`);
+          if (!matchesType(attachment.fileType ?? '', requirement.fileTypes)) {
+            throw new Error(`Evidence "${requirement.name}" has an unsupported file type`);
+          }
         }
-      });
+      );
+    }
+
+    // Jalur lama (Detail Lead) mengunggah attachment lebih dahulu. Tandai attachment
+    // tersebut sebagai evidence fase ini agar saat Lead mundur lalu maju lagi bukti
+    // yang sama dapat dipakai ulang oleh workflow pipeline baru.
+    if (this.prisma && evidenceAttachmentIds.length) {
+      await Promise.all(
+        evidenceAttachmentIds.map((attachmentId, index) =>
+          this.prisma!.attachment.updateMany({
+            where: { id: attachmentId, tenantId, leadId: id },
+            data: {
+              documentStageId: stage.id,
+              documentName: requiredEvidence[index]?.name ?? null,
+            },
+          })
+        )
+      );
     }
 
     const updated = await this.leadRepository.update(id, {

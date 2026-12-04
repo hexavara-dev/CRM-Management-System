@@ -1,27 +1,25 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError } from "axios";
 import { UninterceptedApiError } from "@/types/api";
+import { apiErrorMessage } from "@/lib/api-error";
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL_DEV || "http://localhost:3000",
   withCredentials: true,
 });
 
-api.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  },
-);
-
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<UninterceptedApiError>) => {
-    if (error.response?.status === 401) {
-      // Handle unauthorized (optional: logout or redirect)
-      // logout();
-      // window.location.href = '/login';
+    const message = apiErrorMessage(
+      error,
+      "Permintaan tidak dapat diproses. Silakan coba lagi.",
+    );
+    error.message = message;
+    if (error.response?.data && typeof error.response.data === "object") {
+      error.response.data.error = message;
+      error.response.data.message = message;
+      delete error.response.data.code;
+      delete error.response.data.requestId;
     }
     return Promise.reject(error);
   },

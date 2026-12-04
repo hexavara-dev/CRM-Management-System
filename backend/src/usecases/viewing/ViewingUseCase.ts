@@ -2,6 +2,7 @@ import type { Viewing, Status, Prisma, Attachment, PrismaClient } from '@prisma/
 import type { PrismaGenericRepository } from '../../infrastructure/repositories/PrismaGenericRepository.js';
 import type { CreateViewingDTO, UpdateViewingDTO } from '../../presentation/dtos/ViewingDTO.js';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
+import { buildViewingListQuery, type ViewingActor } from './viewingListQuery.js';
 
 export class ViewingUseCase {
   constructor(
@@ -11,44 +12,27 @@ export class ViewingUseCase {
     private prisma: PrismaClient
   ) {}
 
-  private readonly viewingInclude = {
-    status: true,
-    slot: true,
-    lead: { include: { customer: true, project: true } },
-    location: true,
-    productUnit: {
-      include: {
-        variant: { select: { id: true, name: true } },
-        typeVariant: { select: { id: true, name: true } },
-      },
-    },
-    source: true,
-    actor: {
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        createdAt: true,
-      },
-    },
-  };
-
   private async validateRelations(
     dto: CreateViewingDTO | UpdateViewingDTO,
     tenantId: string
   ) {
-    const [slot, lead, location, productUnit, source, actor, status] = await Promise.all([
+    const [slot, customer, lead, location, source, unit, actor, status] = await Promise.all([
       dto.slotId
         ? this.prisma.inventorySlot.findFirst({
             where: { id: dto.slotId, tenantId },
             select: { id: true },
           })
         : undefined,
+      dto.customerId
+        ? this.prisma.customer.findFirst({
+            where: { id: dto.customerId, tenantId },
+            select: { id: true },
+          })
+        : undefined,
       dto.leadId
         ? this.prisma.lead.findFirst({
             where: { id: dto.leadId, tenantId, isDeleted: false },
-            select: { id: true, projectId: true },
+            select: { id: true, customerId: true, projectId: true },
           })
         : undefined,
       dto.locationId
@@ -57,16 +41,16 @@ export class ViewingUseCase {
             select: { id: true },
           })
         : undefined,
-      dto.productUnitId
-        ? this.prisma.productUnit.findFirst({
-            where: { id: dto.productUnitId, tenantId },
-            select: { id: true, variant: { select: { productId: true } } },
-          })
-        : undefined,
       dto.sourceId
         ? this.prisma.source.findFirst({
             where: { id: dto.sourceId, tenantId, type: 'viewing' },
             select: { id: true },
+          })
+        : undefined,
+      dto.unitId
+        ? this.prisma.productUnit.findFirst({
+            where: { id: dto.unitId, tenantId },
+            select: { id: true, variant: { select: { productId: true } } },
           })
         : undefined,
       dto.actorId
@@ -81,13 +65,17 @@ export class ViewingUseCase {
     ]);
 
     if (dto.slotId && !slot) throw new Error('Inventory slot not found');
+    if (dto.customerId && !customer) throw new Error('Customer not found');
     if (dto.leadId && !lead) throw new Error('Lead not found');
-    if (dto.locationId && !location) throw new Error('Location not found');
-    if (dto.productUnitId && !productUnit) throw new Error('Product unit not found');
-    if (lead && productUnit && lead.projectId && productUnit.variant.productId !== lead.projectId) {
-      throw new Error('Product unit does not belong to the Lead project');
+    if (lead && dto.customerId && lead.customerId !== dto.customerId) {
+      throw new Error('Lead does not belong to the selected customer');
     }
+    if (dto.locationId && !location) throw new Error('Location not found');
     if (dto.sourceId && !source) throw new Error('Source not found');
+    if (dto.unitId && !unit) throw new Error('Project unit not found');
+    if (lead && unit && lead.projectId && unit.variant.productId !== lead.projectId) {
+      throw new Error('Project unit does not belong to the Lead project');
+    }
     if (dto.actorId && !actor) throw new Error('Actor not found');
     if (dto.statusId && !status) throw new Error('Status not found');
   }
@@ -99,6 +87,15 @@ export class ViewingUseCase {
 
     await this.validateRelations(dto, dto.tenantId);
 
+    if (dto.statusId && !dto.leadId) {
+      const status = await this.statusRepository.findById(dto.statusId);
+      if ((status?.isClosingStatus || status?.isFailedStatus) && status.type === 'viewing') {
+        throw new Error(
+          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
+        );
+      }
+    }
+
     const defaultStatus = await this.statusRepository.findOne({
       tenantId: dto.tenantId,
       type: 'viewing',
@@ -107,17 +104,18 @@ export class ViewingUseCase {
 
     const data: Prisma.ViewingCreateInput = {
       tenant: { connect: { id: dto.tenantId } },
+      customer: { connect: { id: dto.customerId } },
       scheduledAt: dto.scheduledAt,
     };
 
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.notes !== undefined) data.notes = dto.notes;
+    if (dto.durationMinutes !== undefined) data.durationMinutes = dto.durationMinutes;
     if (dto.slotId) data.slot = { connect: { id: dto.slotId } };
-    if (dto.leadId) data.lead = { connect: { id: dto.leadId } };
     if (dto.locationId) data.location = { connect: { id: dto.locationId } };
-    if (dto.productUnitId) data.productUnit = { connect: { id: dto.productUnitId } };
     if (dto.sourceId) data.source = { connect: { id: dto.sourceId } };
+    if (dto.unitId) data.unit = { connect: { id: dto.unitId } };
     if (dto.actorId) data.actor = { connect: { id: dto.actorId } };
 
     if (dto.statusId) {
@@ -126,33 +124,40 @@ export class ViewingUseCase {
       data.status = { connect: { id: defaultStatus.id } };
     }
 
+    const leadId = dto.leadId;
+    if (!leadId) return this.viewingRepository.create(data);
+
     return this.prisma.$transaction(async (tx) => {
-      const viewing = await tx.viewing.create({ data, include: this.viewingInclude });
+      const viewing = await tx.viewing.create({
+        data,
+        include: {
+          status: true,
+          customer: true,
+          unit: { select: { id: true, code: true, name: true } },
+        },
+      });
+      const unitName = viewing.unit
+        ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ''}`
+        : undefined;
+      const summary = [
+        `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleString('id-ID')}.`,
+        unitName ? `Unit: ${unitName}.` : undefined,
+        dto.notes?.trim() ? `Catatan: ${dto.notes.trim()}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ');
 
-      if (dto.leadId) {
-        const unitName = viewing.productUnit
-          ? `${viewing.productUnit.code}${viewing.productUnit.name ? ` - ${viewing.productUnit.name}` : ''}`
-          : undefined;
-        const summary = [
-          `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleString('id-ID')}.`,
-          unitName ? `Unit: ${unitName}.` : undefined,
-          dto.notes?.trim() ? `Catatan: ${dto.notes.trim()}` : undefined,
-        ]
-          .filter(Boolean)
-          .join(' ');
-
-        await tx.leadActivity.create({
-          data: {
-            tenantId: dto.tenantId,
-            leadId: dto.leadId,
-            customerId: viewing.lead?.customerId ?? null,
-            actorId: createdById ?? null,
-            activityType: 'visit',
-            notes: { create: { tenantId: dto.tenantId, title: 'Jadwal Survey', content: summary } },
-          },
-        });
-      }
-
+      await tx.leadActivity.create({
+        data: {
+          tenantId: dto.tenantId,
+          leadId,
+          customerId: dto.customerId,
+          actorId: createdById ?? null,
+          activityType: 'visit',
+          activityDate: dto.scheduledAt,
+          notes: { create: { tenantId: dto.tenantId, title: 'Jadwal Survey', content: summary } },
+        },
+      });
       return viewing;
     });
   }
@@ -160,7 +165,23 @@ export class ViewingUseCase {
   async getViewing(id: string, tenantId: string) {
     const viewing = await this.viewingRepository.findOne(
       { id, tenantId },
-      this.viewingInclude
+      {
+        status: true,
+        slot: true,
+        customer: true,
+        location: true,
+        source: true,
+        unit: { select: { id: true, code: true, name: true, variant: { select: { product: { select: { id: true, name: true, code: true } } } } } },
+        actor: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            createdAt: true,
+          },
+        },
+      }
     );
     if (!viewing) {
       throw new Error('Viewing not found');
@@ -168,30 +189,40 @@ export class ViewingUseCase {
     return viewing;
   }
 
-  async getAllViewings(tenantId: string, page: number = 1, limit: number = 10, filters: any = {}) {
+  async getAllViewings(
+    tenantId: string,
+    page: number = 1,
+    limit: number = 10,
+    query: Record<string, unknown> = {},
+    actor?: ViewingActor
+  ) {
     const skip = (page - 1) * limit;
     const take = limit;
-
-    const { startDate, endDate, ...otherFilters } = filters;
-    const where: any = { tenantId, ...otherFilters };
-
-    if (startDate || endDate) {
-      where.scheduledAt = {};
-      if (startDate) {
-        where.scheduledAt.gte = new Date(startDate);
-      }
-      if (endDate) {
-        where.scheduledAt.lte = new Date(endDate);
-      }
-    }
+    const { where, orderBy } = buildViewingListQuery(tenantId, query, actor);
 
     const [data, total] = await Promise.all([
       this.viewingRepository.findAll({
         where,
         skip,
         take,
-        include: this.viewingInclude,
-        orderBy: { scheduledAt: 'desc' },
+        include: {
+          status: true,
+          slot: true,
+          customer: true,
+          location: true,
+          source: true,
+          unit: { select: { id: true, code: true, name: true, variant: { select: { product: { select: { id: true, name: true, code: true } } } } } },
+          actor: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy,
       }),
       this.viewingRepository.count(where),
     ]);
@@ -213,9 +244,9 @@ export class ViewingUseCase {
 
     if (dto.statusId) {
       const status = await this.statusRepository.findById(dto.statusId);
-      if (status && status.isClosingStatus && status.type === 'viewing') {
+      if (status && (status.isClosingStatus || status.isFailedStatus) && status.type === 'viewing') {
         throw new Error(
-          'Cannot manually set viewing to a closing status. Please use the evidence upload flow.'
+          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
         );
       }
     }
@@ -225,21 +256,21 @@ export class ViewingUseCase {
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.scheduledAt !== undefined) data.scheduledAt = dto.scheduledAt;
     if (dto.notes !== undefined) data.notes = dto.notes;
+    if (dto.durationMinutes !== undefined) data.durationMinutes = dto.durationMinutes;
 
     if (dto.slotId) data.slot = { connect: { id: dto.slotId } };
     else if (dto.slotId === null) data.slot = { disconnect: true };
 
-    if (dto.leadId) data.lead = { connect: { id: dto.leadId } };
-    else if (dto.leadId === null) data.lead = { disconnect: true };
+    if (dto.customerId) data.customer = { connect: { id: dto.customerId } };
 
     if (dto.locationId) data.location = { connect: { id: dto.locationId } };
     else if (dto.locationId === null) data.location = { disconnect: true };
 
-    if (dto.productUnitId) data.productUnit = { connect: { id: dto.productUnitId } };
-    else if (dto.productUnitId === null) data.productUnit = { disconnect: true };
-
     if (dto.sourceId) data.source = { connect: { id: dto.sourceId } };
     else if (dto.sourceId === null) data.source = { disconnect: true };
+
+    if (dto.unitId) data.unit = { connect: { id: dto.unitId } };
+    else if (dto.unitId === null) data.unit = { disconnect: true };
 
     if (dto.actorId) data.actor = { connect: { id: dto.actorId } };
     else if (dto.actorId === null) data.actor = { disconnect: true };

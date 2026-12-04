@@ -38,8 +38,7 @@ function makeUnit(id: string, categoryId: string) {
     name: null,
     categoryId,
     status: 'AVAILABLE',
-    isHook: false,
-    variant: { name: 'Type 36', currentPrice: 400_000_000n, attributes: [] },
+    variant: { name: 'Type 36', currentPrice: 400_000_000n },
     typeVariant: {
       id: 'type-variant-1',
       name: 'Standard',
@@ -65,6 +64,8 @@ function setup(categories: Category[], units: ReturnType<typeof makeUnit>[] = []
       findMany: jest.fn().mockResolvedValue(units as never),
     },
     reservation: { findMany: jest.fn().mockResolvedValue([]) },
+    productVariantPriceLog: { findMany: jest.fn().mockResolvedValue([] as never) },
+    unitPriceAdjustment: { findMany: jest.fn().mockResolvedValue([] as never) },
   } as never);
 }
 
@@ -90,7 +91,15 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
     const useCase = new AvailabilityUseCase({
       product: {
         findMany: jest.fn().mockResolvedValue([
-          { ...project, variants: [{ id: 'variant-1', typeVariants: [{ stock: 3 }] }] },
+          {
+            ...project,
+            variants: [
+              {
+                id: 'variant-1',
+                typeVariants: [{ stock: 3, currentPrice: 480_000_000n }],
+              },
+            ],
+          },
         ] as never),
       },
       productCategory: { findMany: jest.fn().mockResolvedValue([root] as never) },
@@ -108,6 +117,9 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
         total: 2,
         available: 2,
         sold: 0,
+        minPrice: 480_000_000,
+        maxPrice: 480_000_000,
+        typeCount: 1,
         integrity: {
           status: 'degraded',
           ignoredUnitCount: 1,

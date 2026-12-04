@@ -11,9 +11,12 @@ import { LeadArchiveController } from './presentation/controllers/LeadArchiveCon
 import { LeadArchiveUseCase } from './usecases/lead/LeadArchiveUseCase.js';
 import { DealController } from './presentation/controllers/DealController.js';
 import { DealUseCases } from './usecases/deal/DealUseCases.js';
+import { CreateDealUseCase } from './usecases/deal/CreateDealUseCase.js';
+import { MAX_DEAL_DOCUMENTS } from './usecases/deal/dealDocuments.js';
+import { CreateDealController } from './presentation/controllers/CreateDealController.js';
 import { AuthController } from './presentation/controllers/AuthController.js';
 import { AuthUseCases } from './usecases/auth/AuthUseCases.js';
-import { authMiddleware, requireRole } from './presentation/middlewares/AuthMiddleware.js';
+import { authMiddleware, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
 import { requestLogMiddleware } from './presentation/middlewares/RequestLogMiddleware.js';
 import { uploadTenantAccessMiddleware } from './presentation/middlewares/UploadAccessMiddleware.js';
 import { StatisticsUseCases } from './usecases/statistics/StatisticsUseCases.js';
@@ -40,6 +43,8 @@ import { CharacteristicUseCase } from './usecases/product/CharacteristicUseCase.
 import { ProductMediaUseCase } from './usecases/product/ProductMediaUseCase.js';
 import { ProductUnitUseCase } from './usecases/product/ProductUnitUseCase.js';
 import { AttributeUseCase } from './usecases/product/AttributeUseCase.js';
+import { ProjectFacilityUseCase } from './usecases/product/ProjectFacilityUseCase.js';
+import { ProjectFacilityController } from './presentation/controllers/ProjectFacilityController.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -61,6 +66,18 @@ import { LeadFormTemplateUseCase } from './usecases/crm/LeadFormTemplateUseCase.
 import { LeadFormTemplateController } from './presentation/controllers/LeadFormTemplateController.js';
 import { AvailabilityUseCase } from './usecases/availability/AvailabilityUseCase.js';
 import { AvailabilityController } from './presentation/controllers/AvailabilityController.js';
+import { DealDetailUseCase } from './usecases/deal/DealDetailUseCase.js';
+import { DealDetailController } from './presentation/controllers/DealDetailController.js';
+import { DealStageTransitionUseCase } from './usecases/deal/DealStageTransitionUseCase.js';
+import { DealStageTransitionController } from './presentation/controllers/DealStageTransitionController.js';
+import { LeadStageTransitionUseCase } from './usecases/lead/LeadStageTransitionUseCase.js';
+import { LeadStageTransitionController } from './presentation/controllers/LeadStageTransitionController.js';
+import { CustomerProfileUseCase } from './usecases/customer/CustomerProfileUseCase.js';
+import { CustomerProfileController } from './presentation/controllers/CustomerProfileController.js';
+import { FinancingBankUseCase } from './usecases/deal/FinancingBankUseCase.js';
+import { FinancingBankController } from './presentation/controllers/FinancingBankController.js';
+import { SuperAdminController } from './presentation/controllers/SuperAdminController.js';
+import { SuperAdminUseCase } from './usecases/admin/SuperAdminUseCase.js';
 
 // Prisma returns BigInt for price columns; JSON.stringify cannot serialize it.
 // Prices stay below Number.MAX_SAFE_INTEGER (enforced by request validation).
@@ -70,7 +87,9 @@ import { AvailabilityController } from './presentation/controllers/AvailabilityC
 
 const app = express();
 app.use(requestLogMiddleware);
-app.use(express.json());
+// Proyek besar (sampai 5000 unit) mengirim struktur unit jauh di atas bawaan 100 KB.
+const MAX_PROJECT_PAYLOAD_BYTES = 2 * 1024 * 1024;
+app.use(express.json({ limit: MAX_PROJECT_PAYLOAD_BYTES }));
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3001')
   .split(',')
   .map((origin) => origin.trim());
@@ -84,8 +103,8 @@ app.use(
     index: false,
     setHeaders: (res, filePath) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      // Only raster images may render inline; everything else (e.g. stray .html) is forced to download.
-      if (!/\.(jpe?g|png|webp)$/i.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
+      // Only raster images and PDFs (presentasi project) may render inline; everything else (e.g. stray .html) is forced to download.
+      if (!/\.(jpe?g|png|webp|pdf)$/i.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
     },
   })
 );
@@ -93,7 +112,7 @@ app.use(
 // Specialized Upload Setup
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024, fieldSize: MAX_PROJECT_PAYLOAD_BYTES },
   fileFilter: (_req, file, callback) => {
     const allowed = [
       'application/pdf',
@@ -104,6 +123,8 @@ const upload = multer({
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'application/vnd.ms-excel',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
     if (!allowed.includes(file.mimetype)) {
       callback(new Error('Unsupported file type'));
@@ -123,7 +144,9 @@ const uploadUseCases = new UploadUseCases(
   customerRepoForUpload,
   attachmentRepo,
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
-  new PrismaGenericRepository((prisma as any).deal, 'deal')
+  new PrismaGenericRepository((prisma as any).deal, 'deal'),
+  undefined,
+  new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity')
 );
 const uploadController = new UploadController(uploadUseCases);
 
@@ -203,6 +226,7 @@ app.post('/api/auth/logout', (req, res) => authController.logout(req, res));
 app.post('/api/auth/register', authMiddleware, (req, res) => authController.register(req, res));
 app.post('/api/auth/onboard', (req, res) => authController.onboard(req, res));
 app.get('/api/auth/me', authMiddleware, (req, res) => authController.getMe(req, res));
+app.put('/api/auth/me/password', authMiddleware, (req, res) => authController.changeOwnPassword(req, res));
 app.put('/api/auth/update-account', authMiddleware, (req, res) =>
   authController.updateAccount(req, res)
 );
@@ -215,6 +239,17 @@ const statisticsController = new StatisticsController(statisticsUseCases);
 app.get('/api/statistics', authMiddleware, (req, res) =>
   statisticsController.getStatistics(req, res)
 );
+
+// Tambah Deal dari Lead yang ada. Didaftarkan sebelum CRUD generik agar rutenya menang.
+const createDeal = new CreateDealController(new CreateDealUseCase(prisma));
+const dealDocumentUploads = upload.array('documents', MAX_DEAL_DOCUMENTS);
+app.get('/api/lead/deal-options', authMiddleware, createDeal.leadOptions);
+app.post('/api/deal/from-lead-form', authMiddleware, dealDocumentUploads, createDeal.createFromLeadForm);
+app.post('/api/deal', authMiddleware, dealDocumentUploads, createDeal.create);
+const dealStageTransition = new DealStageTransitionController(new DealStageTransitionUseCase(prisma));
+app.post('/api/deal/:id/set-stage', authMiddleware, dealDocumentUploads, dealStageTransition.transition);
+const leadStageTransition = new LeadStageTransitionController(new LeadStageTransitionUseCase(prisma));
+app.post('/api/lead/:id/transition-stage', authMiddleware, dealDocumentUploads, leadStageTransition.transition);
 
 // Archive routes are explicit: archive state is not generic Lead CRUD.
 const leadArchiveController = new LeadArchiveController(new LeadArchiveUseCase(prisma));
@@ -285,9 +320,6 @@ models.forEach((modelName) => {
       prisma
     );
     controller = new LeadController(useCases);
-    app.post(`/api/${routeName}/:id/convert`, authMiddleware, (req, res) =>
-      controller.convert(req, res)
-    );
     app.post(`/api/${routeName}/:id/set-status`, authMiddleware, (req, res) =>
       controller.setStatus(req, res)
     );
@@ -350,6 +382,42 @@ models.forEach((modelName) => {
   app.delete(`/api/${routeName}/:id`, authMiddleware, (req, res) => controller.delete(req, res));
 });
 
+// Detail Deal domain. Pipeline stages stay configurable and are read through the
+// existing stage/pipeline endpoints; these routes only own transaction, history,
+// customer profile, and verified Lost Deal workflows.
+const dealDetail = new DealDetailController(new DealDetailUseCase(prisma));
+app.get('/api/deal/:id/history', authMiddleware, dealDetail.history);
+app.get('/api/deal/:id/payments', authMiddleware, dealDetail.payments);
+app.post('/api/deal/:id/payments', authMiddleware, dealDetail.createPayment);
+app.put('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.updatePayment);
+app.get('/api/deal/:id/lost-requests', authMiddleware, dealDetail.lostRequests);
+app.post('/api/deal/:id/lost-requests', authMiddleware, dealDetail.requestLost);
+app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, dealDetail.approveLost);
+app.post('/api/deal/:id/lost-requests/:requestId/reject', authMiddleware, dealDetail.rejectLost);
+
+const customerProfiles = new CustomerProfileController(new CustomerProfileUseCase(prisma));
+app.get('/api/customers/:id/profile', authMiddleware, customerProfiles.get);
+
+const financingBanks = new FinancingBankController(new FinancingBankUseCase(prisma));
+app.get('/api/financing-banks', authMiddleware, financingBanks.list);
+app.post('/api/financing-banks', authMiddleware, financingBanks.create);
+app.put('/api/financing-banks/:id', authMiddleware, financingBanks.update);
+app.delete('/api/financing-banks/:id', authMiddleware, financingBanks.remove);
+
+// Super admin: kelola company dan user lintas tenant. Tidak membuka data CRM company.
+const superAdmin = new SuperAdminController(new SuperAdminUseCase(prisma));
+const superAdminOnly = requireSuperAdmin;
+app.get('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.listCompanies);
+app.get('/api/admin/users', authMiddleware, superAdminOnly, superAdmin.listUsers);
+app.post('/api/admin/companies', authMiddleware, superAdminOnly, superAdmin.createCompany);
+app.get('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.getCompany);
+app.put('/api/admin/companies/:companyId', authMiddleware, superAdminOnly, superAdmin.updateCompany);
+app.post('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, upload.single('logo'), superAdmin.setCompanyLogo);
+app.delete('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnly, superAdmin.removeCompanyLogo);
+app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly, superAdmin.createUser);
+app.put('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.updateUser);
+app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.deleteUser);
+
 // Product catalog. Owner menulis, member hanya membaca.
 const productController = new ProductController(
   new ProductCategoryUseCase(prisma),
@@ -369,16 +437,18 @@ app.delete('/api/categories/:id', authMiddleware, ownerOnly, pc.deleteCategory);
 app.get('/api/products', authMiddleware, pc.listProducts);
 app.get('/api/products/:id', authMiddleware, pc.getProduct);
 app.get('/api/products/:id/edit-data', authMiddleware, pc.getProductEdit);
-const projectUploads = upload.fields([{ name: 'covers', maxCount: 10 }, { name: 'typeImages', maxCount: 100 }, { name: 'unitImages', maxCount: 500 }, { name: 'siteplan', maxCount: 1 }]);
+const projectUploads = upload.fields([{ name: 'covers', maxCount: 10 }, { name: 'typeImages', maxCount: 500 }, { name: 'typeVariantImages', maxCount: 500 }, { name: 'unitImages', maxCount: 500 }, { name: 'siteplan', maxCount: 1 }, { name: 'presentation', maxCount: 1 }]);
 app.post('/api/products', authMiddleware, ownerOnly, projectUploads, pc.createProduct);
 app.put('/api/products/:id', authMiddleware, ownerOnly, projectUploads, pc.updateProduct);
 app.delete('/api/products/:id', authMiddleware, ownerOnly, pc.deleteProduct);
-app.post('/api/products/:id/variants', authMiddleware, ownerOnly, pc.createVariant);
-app.put('/api/products/:id/variants/:variantId', authMiddleware, ownerOnly, pc.updateVariant);
+const typeUploads = upload.fields([{ name: 'typeImages', maxCount: 5 }, { name: 'typeVariantImages', maxCount: 500 }]);
+app.post('/api/products/:id/variants', authMiddleware, ownerOnly, typeUploads, pc.createVariant);
+app.put('/api/products/:id/variants/:variantId', authMiddleware, ownerOnly, typeUploads, pc.updateVariant);
 app.delete('/api/products/:id/variants/:variantId', authMiddleware, ownerOnly, pc.deleteVariant);
 app.post('/api/products/:id/attributes', authMiddleware, ownerOnly, pc.createAttribute);
 app.put('/api/products/:id/attributes/:attributeId', authMiddleware, ownerOnly, pc.updateAttribute);
 app.delete('/api/products/:id/attributes/:attributeId', authMiddleware, ownerOnly, pc.deleteAttribute);
+app.get('/api/products/:id/unit-photos', authMiddleware, pc.listUnitPhotos);
 app.get('/api/products/:id/media', authMiddleware, pc.listMedia);
 app.post('/api/products/:id/media', authMiddleware, ownerOnly, upload.single('file'), pc.uploadMedia);
 app.post('/api/products/:id/media-links', authMiddleware, ownerOnly, pc.addMediaLink);
@@ -388,6 +458,12 @@ app.get('/api/attributes', authMiddleware, pc.listAttributeDefinitions);
 app.post('/api/attributes', authMiddleware, ownerOnly, pc.createAttributeDefinition);
 app.put('/api/attributes/:id', authMiddleware, ownerOnly, pc.updateAttributeDefinition);
 app.delete('/api/attributes/:id', authMiddleware, ownerOnly, pc.deleteAttributeDefinition);
+// Konfigurasi fasilitas proyek per company. Semua user membaca, owner mengubah.
+const projectFacilities = new ProjectFacilityController(new ProjectFacilityUseCase(prisma));
+app.get('/api/project-facilities', authMiddleware, projectFacilities.list);
+app.post('/api/project-facilities', authMiddleware, ownerOnly, projectFacilities.create);
+app.put('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.update);
+app.delete('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.remove);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);
@@ -439,7 +515,7 @@ app.delete('/api/lead-campaigns/:id', authMiddleware, ownerOnly, leadCampaigns.r
 // Form Add Lead dari template default: semua user login dapat membaca dan mengirim.
 const leadForm = new LeadFormSubmissionController(new LeadFormSubmissionUseCase(prisma));
 app.get('/api/lead-form', authMiddleware, leadForm.defaultForm);
-app.post('/api/lead-form/submissions', authMiddleware, leadForm.submit);
+app.post('/api/lead-form/submissions', authMiddleware, dealDocumentUploads, leadForm.submit);
 
 const leadActivityTypes = new LeadActivityTypeController(new LeadActivityTypeUseCase(prisma));
 app.get('/api/lead-activity-types', authMiddleware, leadActivityTypes.list);

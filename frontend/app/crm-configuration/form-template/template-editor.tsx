@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -50,14 +49,8 @@ import {
   Type,
   Database,
 } from "lucide-react";
-import { AppSidebar, SidebarOpenTrigger } from "@/components/Sidebar";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+import { AppSidebar } from "@/components/Sidebar";
+import { ConfigNavbar } from "../config-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
@@ -81,7 +74,15 @@ import {
 import { cn } from "@/lib/utils";
 import { LEAD_LABEL_ICONS, LabelIcon } from "../leads-label/label-icons";
 import { Switch } from "../leads-label/toggle";
-import { DEFAULT_TEMPLATE_FIELDS, FULL_WIDTH_TYPES, FieldControl, FieldLabel, FormPreview, SectionHeader } from "./form-preview";
+import {
+  ADD_LEAD_DIALOG_WIDTH,
+  DEFAULT_TEMPLATE_FIELDS,
+  FULL_WIDTH_TYPES,
+  FieldControl,
+  FieldLabel,
+  FormPreview,
+  SectionHeader,
+} from "./form-preview";
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const DEFAULT_COLOR = "#3B82F6";
@@ -131,7 +132,7 @@ type EditorField = {
   icon?: string;
 };
 
-type Info = { name: string; description: string; icon: string; color: string; isActive: boolean; isDefault: boolean };
+type Info = { name: string; description: string; icon: string; color: string; isActive: boolean; isDefault: boolean; showDealCreationOption: boolean };
 type Errors = { name?: string; color?: string; form?: string; fields: Record<string, { label?: string; options?: string }> };
 
 let counter = 0;
@@ -390,6 +391,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
       color: template?.color ?? DEFAULT_COLOR,
       isActive: template?.isActive ?? true,
       isDefault: template?.isDefault ?? false,
+      showDealCreationOption: template?.showDealCreationOption ?? false,
     }),
     [template],
   );
@@ -512,6 +514,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
           color: info.color.toUpperCase(),
           isActive: info.isActive,
           isDefault: info.isDefault,
+          showDealCreationOption: info.showDealCreationOption,
           fields: fields.map(toField).map(toPayloadField),
         },
       });
@@ -528,28 +531,8 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <header className="flex shrink-0 items-center gap-2 px-4 pt-3 empty:hidden">
-          <SidebarOpenTrigger />
-        </header>
+        <ConfigNavbar />
         <div className="space-y-4 p-4">
-          <Breadcrumb>
-            <BreadcrumbList className="gap-1 text-sm sm:gap-1.5">
-              <BreadcrumbItem>
-                <span className="text-[#1980C0]">CRM Configuration</span>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="[&>svg]:size-3.5" />
-              <BreadcrumbItem>
-                <Link href={LIST_URL} onClick={(e) => { e.preventDefault(); leave(); }} className="text-[#1980C0] hover:underline">
-                  Konfigurasi Form Template
-                </Link>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="[&>svg]:size-3.5" />
-              <BreadcrumbItem>
-                <BreadcrumbPage className="font-medium text-[#1f1f1f]">{template ? "Edit Template" : "Tambah Template"}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-4">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#E5F1FA] text-[#1980C0] sm:size-14">
@@ -681,6 +664,20 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
                         </div>
                         <p className="mt-1 text-xs text-[#6b6b6b]">
                           {template?.isDefault ? "Untuk memindahkan, jadikan template lain sebagai default." : "Dipakai otomatis saat menambah Lead."}
+                        </p>
+                      </div>
+                      <div className="border-t border-[#EAECF0] pt-3">
+                        <div className="flex items-center gap-3">
+                          <Switch
+                            label="Aktifkan pembuatan Deal setelah simpan Lead"
+                            checked={info.showDealCreationOption}
+                            disabled={!canWrite}
+                            onChange={(showDealCreationOption) => setInfo({ ...info, showDealCreationOption })}
+                          />
+                          <span className="text-sm text-[#1f1f1f]">Buat Deal Sekaligus</span>
+                        </div>
+                        <p className="mt-1 text-xs text-[#6b6b6b]">
+                          Menampilkan checkbox di footer Add Lead untuk membuka form Deal setelah Lead berhasil disimpan.
                         </p>
                       </div>
                     </div>
@@ -956,7 +953,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
       </SidebarInset>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto p-4 sm:max-w-3xl sm:p-6">
+        <DialogContent className={cn("max-h-[90vh] gap-5 overflow-y-auto p-4 sm:p-6", ADD_LEAD_DIALOG_WIDTH)}>
           <DialogHeader>
             <DialogTitle>Preview Form</DialogTitle>
             <DialogDescription>Tampilan form saat sales menambah Lead (belum disimpan).</DialogDescription>

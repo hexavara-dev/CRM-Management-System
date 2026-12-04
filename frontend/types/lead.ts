@@ -1,10 +1,10 @@
 import { AttachmentRecord, LeadActivity } from "@/types/activity";
-import { Status } from "@/types/status";
-import { Stage } from "@/types/stage";
 import { Customer } from "@/types/customer";
-import { User } from "@/types/user";
 import { Location } from "@/types/location";
 import { Source } from "@/types/source";
+import { Stage } from "@/types/stage";
+import { Status } from "@/types/status";
+import { User } from "@/types/user";
 import { Viewing } from "./viewing";
 
 export interface LeadLabelSummary {
@@ -30,12 +30,16 @@ export interface Lead {
   projectId?: string;
   project?: { id: string; name: string; code: string };
   productVariantId?: string;
-  productVariant?: { id: string; name: string };
+  productVariant?: {
+    id: string;
+    name: string;
+    media?: { id: string; fileUrl: string; title?: string | null }[];
+  };
   campaignId?: string;
   campaign?: { id: string; name: string };
   budget?: string | number;
   priority: "LOW" | "MEDIUM" | "HIGH";
-  archiveCategory?: "NOT_RESPOND" | "INVALID" | "NOT_QUALIFIED" | null;
+  archiveCategory?: "NOT_RESPOND" | "INVALID" | "NOT_QUALIFIED" | "DEAL_LOST" | null;
   archiveReason?: string | null;
   archivedAt?: string | null;
   archivedBy?: User | null;
@@ -43,6 +47,8 @@ export interface Lead {
   converted: boolean;
   convertedDate?: string;
   createdAt: string;
+  /** Fase yang telah dicapai sebelum evidence pipeline terbaru diberlakukan. */
+  evidenceGrandfatheredStageIds?: string[] | null;
   activities?: LeadActivity[];
   attachments?: AttachmentRecord[];
   locationId?: string;
@@ -57,9 +63,27 @@ export interface Lead {
     createdAt: string;
     actor?: User | null;
   }[];
+  needsNotes?: string | null;
+  /** Isian custom field dari form Add Lead berbasis template. */
+  customValues?: Record<string, unknown> | null;
+  /** Versi template saat Lead dibuat; sumber label custom field. */
+  formTemplateVersion?: {
+    fields: { key?: string; label: string; type: string; standard?: boolean }[];
+  } | null;
 }
 
-export type ArchivedLead = Pick<Lead, "id" | "archiveCategory" | "archiveReason" | "archivedAt" | "project" | "source" | "stage" | "assignedUser" | "archivedBy"> & {
+export type ArchivedLead = Pick<
+  Lead,
+  | "id"
+  | "archiveCategory"
+  | "archiveReason"
+  | "archivedAt"
+  | "project"
+  | "source"
+  | "stage"
+  | "assignedUser"
+  | "archivedBy"
+> & {
   name: string;
   hasDeals: boolean;
   customer: Pick<Customer, "firstName" | "lastName" | "phoneNumber">;

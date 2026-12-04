@@ -37,7 +37,7 @@ class MockLeadRepository implements IRepository<any> {
     return element;
   }
 
-  async findAll(include?: any, where?: any) {
+  async findAll(_include?: any, _where?: any) {
     return Object.values(this.db);
   }
 
@@ -86,9 +86,25 @@ describe('LeadUseCases', () => {
 
   it('prevents a member from reading another sales user lead', async () => {
     const created = await mockRepo.create({ tenantId: 'tenant-1', assignedUserId: 'sales-1' });
+    await expect(leadUseCases.getLead(created.id, 'tenant-1', 'member', 'sales-2')).rejects.toThrow(
+      /Unauthorized/
+    );
+  });
+
+  it('rejects the legacy delete action without changing the lead', async () => {
+    const created = await mockRepo.create({
+      tenantId: 'tenant-1',
+      assignedUserId: 'sales-1',
+    });
+
     await expect(
-      leadUseCases.getLead(created.id, 'tenant-1', 'member', 'sales-2')
-    ).rejects.toThrow(/Unauthorized/);
+      leadUseCases.deleteLead(created.id, 'tenant-1', 'member', 'sales-1')
+    ).rejects.toThrow(/harus diarsipkan dengan kategori/i);
+
+    await expect(mockRepo.findById(created.id)).resolves.toMatchObject({
+      id: created.id,
+      isDeleted: false,
+    });
   });
 
   it('requires matching tenant-owned evidence before entering a protected stage', async () => {
@@ -98,9 +114,7 @@ describe('LeadUseCases', () => {
         findFirst: async () => ({
           id: 'stage-qualified',
           name: 'Qualified',
-          evidences: [
-            { name: 'Bukti KTP', isRequired: true, fileTypes: ['PDF'] },
-          ],
+          evidences: [{ name: 'Bukti KTP', isRequired: true, fileTypes: ['PDF'] }],
         }),
       },
       attachment: {
@@ -110,6 +124,7 @@ describe('LeadUseCases', () => {
             fileType: 'application/pdf',
           },
         ],
+        updateMany: jest.fn(async () => ({ count: 1 })),
       },
       auditLog: {
         findMany: async () => [],
@@ -139,9 +154,13 @@ describe('LeadUseCases', () => {
       'sales-1'
     );
     expect(updated.stageId).toBe('stage-qualified');
+    expect(prisma.attachment.updateMany).toHaveBeenCalledWith({
+      where: { id: '11111111-1111-1111-1111-111111111111', tenantId: 'tenant-1', leadId: created.id },
+      data: { documentStageId: 'stage-qualified', documentName: 'Bukti KTP' },
+    });
   });
 
-  it('creates Lead and Deal atomically with all Add Lead relations', async () => {
+  it('creates only a Lead from Add Lead even when a legacy createDeal flag is sent', async () => {
     const leadCreate = jest.fn(async ({ data }) => ({ id: 'lead-1', ...data }));
     const dealCreate = jest.fn(async ({ data }) => ({ id: 'deal-1', ...data }));
     const tx = {
@@ -160,6 +179,7 @@ describe('LeadUseCases', () => {
       leadLabel: {
         findMany: jest.fn(async () => [{ id: 'label-1', type: 'TEMPERATURE' }]),
       },
+      customer: { findMany: jest.fn(async () => []) },
       $transaction: jest.fn(async (callback) => callback(tx)),
     };
     const useCases = new LeadUseCases(
@@ -170,7 +190,7 @@ describe('LeadUseCases', () => {
       undefined,
       undefined,
       undefined,
-      prisma as any,
+      prisma as any
     );
 
     const lead = await useCases.createLead({
@@ -189,25 +209,107 @@ describe('LeadUseCases', () => {
       createDeal: true,
     });
 
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(leadCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(leadCreate).not.toHaveBeenCalled();
+    expect(dealCreate).not.toHaveBeenCalled();
+    expect(lead).toEqual(
+      expect.objectContaining({
         budget: 550_000_000,
-        converted: true,
+        converted: false,
         project: { connect: { id: 'project-1' } },
         productVariant: { connect: { id: 'variant-1' } },
         campaign: { connect: { id: 'campaign-1' } },
         customer: { create: expect.objectContaining({ age: 35 }) },
+      })
+    );
+  });
+
+  it('rejects a duplicate phone in the legacy Lead API within the same tenant', async () => {
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-existing', phoneNumber: '+62 812 3456 7890' },
+        ]),
+      },
+      stage: { findFirst: jest.fn(async () => ({ id: 'stage-1' })) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.createLead({
+        tenantId: 'tenant-1',
+        firstName: 'Budi Santoso',
+        phone: '0812-3456-7890',
       }),
-    }));
-    expect(dealCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        lead: { connect: { id: 'lead-1' } },
-        expectedAmount: 550_000_000,
-        currency: 'IDR',
+    ).rejects.toThrow(/Nomor HP sudah terdaftar/i);
+  });
+
+  it('rejects a duplicate email in the legacy Lead API, ignoring case and outer spaces', async () => {
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-existing', email: 'existing@example.com' },
+        ]),
+      },
+      stage: { findFirst: jest.fn(async () => ({ id: 'stage-1' })) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.createLead({
+        tenantId: 'tenant-1',
+        firstName: 'Budi Santoso',
+        email: ' Existing@Example.com ',
       }),
+    ).rejects.toThrow(/Email sudah terdaftar/i);
+  });
+
+  it('rejects a duplicate email when the legacy Lead API edits a Lead', async () => {
+    const existing = await mockRepo.create({
+      tenantId: 'tenant-1',
+      customerId: 'customer-current',
+      assignedUserId: 'user-1',
     });
-    expect(lead).toHaveProperty('id', 'lead-1');
+    const prisma = {
+      customer: {
+        findMany: jest.fn(async () => [
+          { id: 'customer-other', email: 'existing@example.com' },
+        ]),
+      },
+      auditLog: { findMany: jest.fn(async () => []) },
+    };
+    const useCases = new LeadUseCases(
+      mockRepo as any,
+      mockRepo as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      prisma as any,
+    );
+
+    await expect(
+      useCases.updateLead(existing.id, { email: 'EXISTING@example.com' }, 'owner', 'user-1', 'tenant-1'),
+    ).rejects.toThrow(/Email sudah terdaftar/i);
   });
 
   it('rejects a product variant or campaign outside the selected parent', async () => {
@@ -230,19 +332,21 @@ describe('LeadUseCases', () => {
       undefined,
       undefined,
       undefined,
-      prisma as any,
+      prisma as any
     );
 
-    await expect(useCases.createLead({
-      tenantId: 'tenant-1',
-      firstName: 'Budi',
-      phone: '08123456789',
-      assignedUserId: 'user-1',
-      statusId: 'status-1',
-      sourceId: 'source-1',
-      projectId: 'project-1',
-      productVariantId: 'variant-from-another-project',
-      campaignId: 'campaign-from-another-source',
-    })).rejects.toThrow(/Product variant not found/i);
+    await expect(
+      useCases.createLead({
+        tenantId: 'tenant-1',
+        firstName: 'Budi',
+        phone: '08123456789',
+        assignedUserId: 'user-1',
+        statusId: 'status-1',
+        sourceId: 'source-1',
+        projectId: 'project-1',
+        productVariantId: 'variant-from-another-project',
+        campaignId: 'campaign-from-another-source',
+      })
+    ).rejects.toThrow(/Product variant not found/i);
   });
 });

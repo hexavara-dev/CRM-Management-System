@@ -29,8 +29,8 @@ const unit = {
   name: null,
   categoryId: 'block',
   status: 'AVAILABLE',
-  variant: { name: 'Type 45', currentPrice: 650_000_000n, attributes: [] },
-  typeVariant: { id: 'tv-45', name: 'Standard', currentPrice: 650_000_000n },
+  variant: { name: 'Type 45', currentPrice: 650_000_000n },
+  typeVariant: { id: 'tv-45', name: 'Standard', basePrice: 650_000_000n },
   typeVariantId: 'tv-45',
   media: [],
   reservations: [],
@@ -46,6 +46,9 @@ function setup(foundProject: typeof project | null = project) {
     productCategory: { findMany: categoryFindMany },
     productUnit: { findMany: unitFindMany },
     reservation: { findMany: jest.fn().mockResolvedValue([]) },
+    productVariantPriceLog: { findMany: jest.fn().mockResolvedValue([] as never) },
+    unitPriceAdjustment: { findMany: jest.fn().mockResolvedValue([] as never) },
+    productMedia: { findMany: jest.fn().mockResolvedValue([] as never) },
   } as never);
   return { useCase, findUnique, findFirst, categoryFindMany, unitFindMany };
 }
@@ -106,6 +109,15 @@ describe('Availability code routes and company ownership', () => {
     );
   });
 
+  it('loads only active specification definitions for unit detail', async () => {
+    const { useCase, unitFindMany } = setup();
+
+    await useCase.unit('company-a', 'GREEN-HARMONY', 'MATAHARI', 'B1-AV-051');
+
+    const query = JSON.stringify(unitFindMany.mock.calls[0]?.[0]);
+    expect(query).toContain('"attribute":{"tenantId":"company-a","isActive":true}');
+  });
+
   it('shows units attached to the project root without inventing a hierarchy group', async () => {
     const mocks = setup();
     mocks.unitFindMany.mockResolvedValue([{ ...unit, categoryId: 'root' }] as never);
@@ -117,6 +129,36 @@ describe('Availability code routes and company ownership', () => {
 
     const group = await mocks.useCase.cluster('company-a', 'GREEN-HARMONY', 'ROOT');
     expect(group?.units.map((item) => item.code)).toEqual(['B1-AV-051']);
+  });
+
+  it('returns project context and every valid unit for the availability detail browser', async () => {
+    const mocks = setup({
+      ...project,
+      description: '<p>Hunian dekat taman kota.</p>',
+      media: [{ fileUrl: '/uploads/cover.jpg' }, { fileUrl: '/uploads/site-plan.jpg' }],
+      facilityAssignments: [
+        {
+          facility: { id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' },
+        },
+      ],
+    } as never);
+
+    const overview = await mocks.useCase.project('company-a', 'GREEN-HARMONY');
+
+    expect(overview?.project).toEqual(
+      expect.objectContaining({
+        image: '/uploads/cover.jpg',
+        images: ['/uploads/cover.jpg', '/uploads/site-plan.jpg'],
+        description: '<p>Hunian dekat taman kota.</p>',
+        facilities: [{ id: 'facility-pool', name: 'Kolam renang', iconKey: 'pool' }],
+      })
+    );
+    expect(overview?.allUnits).toEqual([
+      expect.objectContaining({
+        code: 'B1-AV-051',
+        locationPathIds: ['block', clusterId, 'root'],
+      }),
+    ]);
   });
 
   it('uses the actual deepest hierarchy instead of requiring a cluster level', async () => {
@@ -154,9 +196,27 @@ describe('Availability code routes and company ownership', () => {
       expect.objectContaining({ code: 'ZONE-A', level: 'ZONE', units: 1, children: 1 }),
     ]);
     expect(overview?.hierarchyGroups).toEqual([
-      expect.objectContaining({ code: 'ZONE-A', level: 'ZONE', units: 1, children: 1 }),
-      expect.objectContaining({ code: 'TOWER-1', level: 'TOWER', units: 1, children: 1 }),
-      expect.objectContaining({ code: 'FLOOR-2', level: 'FLOOR', units: 1, children: 0 }),
+      expect.objectContaining({
+        code: 'ZONE-A',
+        parentId: 'root',
+        level: 'ZONE',
+        units: 1,
+        children: 1,
+      }),
+      expect.objectContaining({
+        code: 'TOWER-1',
+        parentId: 'zone',
+        level: 'TOWER',
+        units: 1,
+        children: 1,
+      }),
+      expect.objectContaining({
+        code: 'FLOOR-2',
+        parentId: 'tower',
+        level: 'FLOOR',
+        units: 1,
+        children: 0,
+      }),
     ]);
     expect(zone).toEqual(
       expect.objectContaining({
