@@ -152,8 +152,8 @@ export class StatusUseCase {
     }
     if (this.prisma) {
       const [leadCount, dealCount, viewingCount] = await Promise.all([
-        this.prisma.lead.count({ where: { tenantId, statusId: id } }),
-        this.prisma.deal.count({ where: { tenantId, statusId: id } }),
+        this.prisma.lead.count({ where: { tenantId, statusId: id, isDeal: false } }),
+        this.prisma.lead.count({ where: { tenantId, statusId: id, isDeal: true } }),
         this.prisma.viewing.count({ where: { tenantId, statusId: id } }),
       ]);
       if (leadCount + dealCount + viewingCount > 0) {

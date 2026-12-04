@@ -1037,7 +1037,7 @@ export class ProductUseCase {
       if (removedUnits.some((row) => !isManualStatus(row.status)) ||
         await tx.reservation.count({ where: { tenantId, unitId: { in: ids } } }) ||
         await tx.unitPriceAdjustment.count({ where: { tenantId, unitId: { in: ids } } }) ||
-        await tx.deal.count({ where: { tenantId, unitId: { in: ids } } })) {
+        await tx.lead.count({ where: { tenantId, isDeal: true, unitId: { in: ids } } })) {
         throw new Error('Conflict: units with reservations, deals, pricing history or non-available status must remain');
       }
       await collectUrls({ unitId: { in: ids } });
@@ -1171,12 +1171,12 @@ export class ProductUseCase {
         const status = unit.status && unit.status !== old.status ? unit.status : undefined;
         if (status && (!isManualStatus(status) || !isManualStatus(old.status) ||
           await tx.reservation.count({ where: { tenantId, unitId: old.id } }) ||
-          await tx.deal.count({ where: { tenantId, unitId: old.id } }))) {
+          await tx.lead.count({ where: { tenantId, isDeal: true, unitId: old.id } }))) {
           throw new Error(`Conflict: the status of unit ${old.code} can only change through a reservation or deal. Reload the project.`);
         }
         if ((old.variantId !== variantId || old.typeVariantId !== typeVariantId || old.categoryId !== categoryId) &&
           (await tx.reservation.count({ where: { tenantId, unitId: old.id } }) ||
-            await tx.deal.count({ where: { tenantId, unitId: old.id } }))) {
+            await tx.lead.count({ where: { tenantId, isDeal: true, unitId: old.id } }))) {
           throw new Error(`Conflict: unit ${old.code} with reservations or deals must keep its type and location`);
         }
         if (status || old.code !== unit.code || old.variantId !== variantId || old.typeVariantId !== typeVariantId || old.categoryId !== categoryId) {

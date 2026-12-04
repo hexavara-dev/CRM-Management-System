@@ -90,6 +90,15 @@ export class GenericUseCases {
       if (!organization) throw new Error('Organization not found');
     }
 
+    if (modelName === 'record' && payload.dealId) {
+      const deal = await this.prisma.lead.findFirst({
+        where: { tenantId, isDeal: true, OR: [{ id: payload.dealId }, { legacyDealId: payload.dealId }] },
+        select: { id: true },
+      });
+      if (!deal) throw new Error('Deal not found');
+      payload.dealId = deal.id;
+    }
+
     const relationPolicies: Record<
       string,
       Array<{ field: string; delegate: string; label: string; extraWhere?: Record<string, unknown> }>
@@ -114,7 +123,7 @@ export class GenericUseCases {
       ],
       record: [
         { field: 'entryId', delegate: 'entry', label: 'Entry' },
-        { field: 'dealId', delegate: 'deal', label: 'Deal' },
+        { field: 'dealId', delegate: 'lead', label: 'Deal', extraWhere: { isDeal: true } },
         { field: 'operationId', delegate: 'operation', label: 'Operation' },
         { field: 'locationId', delegate: 'location', label: 'Location' },
         { field: 'slotId', delegate: 'inventorySlot', label: 'Inventory slot' },
@@ -239,13 +248,14 @@ export class GenericUseCases {
                 where: { id: parentId, tenantId, isDeleted: false },
                 select: { id: true },
               })
-            : await this.prisma.deal.findFirst({
-                where: { id: parentId, tenantId },
+            : await this.prisma.lead.findFirst({
+                where: { tenantId, isDeal: true, OR: [{ id: parentId }, { legacyDealId: parentId }] },
                 select: { id: true },
               });
         if (!parent) {
           throw new Error(modelName === 'leadactivity' ? 'Lead not found' : 'Deal not found');
         }
+        if (modelName === 'dealactivity') payload.dealId = parent.id;
 
         if (payload.customerId) {
           const customer = await this.prisma.customer.findFirst({

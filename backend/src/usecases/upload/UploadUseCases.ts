@@ -61,11 +61,13 @@ export class UploadUseCases {
     const entityRepo = entityType === 'lead' ? this.leadRepo : this.dealRepo;
     if (!entityRepo) throw new Error('Entity repository not initialized');
     const entity = await entityRepo.findOne({
-      id: entityId,
       tenantId,
-      ...(entityType === 'lead' ? { isDeleted: false } : {}),
+      ...(entityType === 'lead'
+        ? { id: entityId, isDeleted: false }
+        : { isDeal: true, OR: [{ id: entityId }, { legacyDealId: entityId }] }),
     });
     if (!entity) throw new Error(`${entityType === 'lead' ? 'Lead' : 'Deal'} not found`);
+    const canonicalEntityId = entity.id as string;
 
     if (leadActivityId) {
       if (entityType !== 'lead' || !this.activityRepo) {
@@ -81,7 +83,7 @@ export class UploadUseCases {
 
     const safeOriginalName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     const fileName = `${Date.now()}_${safeOriginalName}`;
-    const filePath = `${tenantId}/${entityType}/${entityId}/${fileName}`;
+    const filePath = `${tenantId}/${entityType}/${canonicalEntityId}/${fileName}`;
 
     await this.storage.upload(filePath, file.buffer);
     const { publicUrl } = this.storage.getPublicUrl(filePath);
@@ -98,9 +100,9 @@ export class UploadUseCases {
     if (leadActivityId) attachmentData.leadActivity = { connect: { id: leadActivityId } };
 
     if (entityType === 'lead') {
-      attachmentData.lead = { connect: { id: entityId } };
+      attachmentData.lead = { connect: { id: canonicalEntityId } };
     } else {
-      attachmentData.deal = { connect: { id: entityId } };
+      attachmentData.deal = { connect: { id: canonicalEntityId } };
     }
 
     let attachment: Attachment;

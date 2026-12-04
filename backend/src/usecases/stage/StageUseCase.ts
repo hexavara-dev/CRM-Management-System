@@ -190,12 +190,12 @@ export class StageUseCase {
     if (stage.isDefaultStage || stage.isTerminalStage || stage.isWonStage) {
       throw new Error('Default, final, and won stages cannot be deleted (conflict)');
     }
-    const usage = await (this.stageRepository.delegate as any).findFirst({
-      where: { id, tenantId },
-      select: { _count: { select: { leads: true, deals: true } } },
-    });
-    const leadCount = usage?._count?.leads ?? 0;
-    const dealCount = usage?._count?.deals ?? 0;
+    const [leadCount, dealCount] = this.prisma
+      ? await Promise.all([
+          this.prisma.lead.count({ where: { tenantId, stageId: id, isDeal: false } }),
+          this.prisma.lead.count({ where: { tenantId, stageId: id, isDeal: true } }),
+        ])
+      : [0, 0];
     if (leadCount + dealCount > 0) {
       throw new Error(
         `Pipeline stage is still used by ${leadCount} Leads and ${dealCount} Deals; move them before deleting (conflict)`

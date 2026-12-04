@@ -4,6 +4,12 @@ import type { CreateViewingDTO, UpdateViewingDTO } from '../../presentation/dtos
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { buildViewingListQuery, type ViewingActor } from './viewingListQuery.js';
 
+export const MANUAL_VIEWING_STATUS_NAMES = ['Terjadwal', 'Reschedule', 'Selesai', 'Dibatalkan'] as const;
+
+export function isManualViewingStatus(status: Pick<Status, 'name' | 'type'> | null | undefined) {
+  return status?.type === 'viewing' && (MANUAL_VIEWING_STATUS_NAMES as readonly string[]).includes(status.name);
+}
+
 export class ViewingUseCase {
   constructor(
     private viewingRepository: PrismaGenericRepository<Viewing, Prisma.ViewingDelegate>,
@@ -89,11 +95,7 @@ export class ViewingUseCase {
 
     if (dto.statusId && !dto.leadId) {
       const status = await this.statusRepository.findById(dto.statusId);
-      if ((status?.isClosingStatus || status?.isFailedStatus) && status.type === 'viewing') {
-        throw new Error(
-          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
-        );
-      }
+      if (!isManualViewingStatus(status)) throw new Error(`Viewing status must be one of: ${MANUAL_VIEWING_STATUS_NAMES.join(', ')}`);
     }
 
     const defaultStatus = await this.statusRepository.findOne({
@@ -244,11 +246,7 @@ export class ViewingUseCase {
 
     if (dto.statusId) {
       const status = await this.statusRepository.findById(dto.statusId);
-      if (status && (status.isClosingStatus || status.isFailedStatus) && status.type === 'viewing') {
-        throw new Error(
-          'Cannot manually set viewing to a final status. Please use the visit outcome flow.'
-        );
-      }
+      if (!isManualViewingStatus(status)) throw new Error(`Viewing status must be one of: ${MANUAL_VIEWING_STATUS_NAMES.join(', ')}`);
     }
 
     const data: Prisma.ViewingUpdateInput = {};

@@ -13,12 +13,13 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
   const source = { id: 'stage-1', name: 'Awal', position: sourcePosition };
   const target = { id: 'stage-2', name: 'Lanjutan', position: targetPosition, isWonStage: targetWon, evidences: [requirement] };
   const before = {
+    id: 'deal-1',
     stageId: source.id,
     statusId: 'open-status',
     unitId: 'unit-1',
     unitClaimed: true,
     amount: 500,
-    leadId: 'lead-1',
+    preDealState: null,
     stage: { isWonStage: false },
     status: { isClosingStatus: false, isFailedStatus: false },
   };
@@ -27,14 +28,18 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
     statusId: 'open-status',
     closingDate: null,
     paymentMethod: 'CASH',
-    evidenceGrandfatheredStageIds: grandfathered,
+    dealEvidenceGrandfatheredStageIds: grandfathered,
     stage: source,
     status: { isClosingStatus: false, isFailedStatus: false },
   };
   const tx = {
-    deal: {
+    lead: {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-      findFirst: jest.fn().mockResolvedValueOnce(before).mockResolvedValueOnce(current),
+      findFirst: jest.fn().mockImplementation(async ({ select }: any) => {
+        if (select?.legacyDealId) return { id: 'deal-1', legacyDealId: null };
+        if (select?.preDealState) return before;
+        return current;
+      }),
       update: jest.fn().mockImplementation(async ({ data }: any) => ({
         ...before,
         ...data,
@@ -65,7 +70,7 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
   ).length);
   (tx.stage as any).count = countStages;
   const prisma = {
-    deal: { findFirst: jest.fn().mockResolvedValue({ ...current, id: 'deal-1' }) },
+    lead: { findFirst: jest.fn().mockResolvedValue({ ...current, id: 'deal-1' }) },
     stage: { findFirst: jest.fn().mockResolvedValue(target), count: countStages },
     attachment: { findMany: jest.fn().mockResolvedValue(existing.map((documentName) => ({ documentName }))) },
     $transaction: jest.fn(async (action: any) => action(tx)),
@@ -88,7 +93,7 @@ describe('DealStageTransitionUseCase', () => {
       [pdf]
     );
 
-    expect(tx.deal.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ stageId: 'stage-2', statusId: 'won-status', closingDate: expect.any(Date) }),
     }));
     expect(tx.attachment.createMany).toHaveBeenCalledWith({

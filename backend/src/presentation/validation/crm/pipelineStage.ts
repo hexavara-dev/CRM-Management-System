@@ -21,6 +21,7 @@ const stageRules: Record<string, FieldRule> = {
   isDefaultStage: { type: 'boolean' },
   isTerminalStage: { type: 'boolean' },
   isWonStage: { type: 'boolean' },
+  isSurveyPlan: { type: 'boolean' },
   evidences: { type: 'array' },
 };
 

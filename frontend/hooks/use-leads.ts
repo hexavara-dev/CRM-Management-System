@@ -3,6 +3,7 @@ import { apiErrorMessage } from "@/lib/api-error";
 import { normalizeCollection } from "@/lib/api-response";
 import { LeadFormData } from "@/schemas/lead.schema";
 import { Lead } from "@/types/lead";
+import { Viewing } from "@/types/viewing";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,6 +16,18 @@ type UseLeadsOptions = {
   additionalParams?: Record<string, unknown>;
   getAll?: boolean;
   fetchAllPages?: boolean;
+};
+
+export type LeadSurveyViewingPayload = {
+  customerId: string;
+  actorId?: string;
+  statusId?: string;
+  unitId: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  name?: string;
+  email?: string;
+  notes?: string;
 };
 
 export function useLeads(options: UseLeadsOptions = {}) {
@@ -175,6 +188,40 @@ export function useLeads(options: UseLeadsOptions = {}) {
     onError: (error: unknown) => toast.error(apiErrorMessage(error, "Gagal memindahkan fase Lead.")),
   });
 
+  const transitionLeadStageWithViewingMutation = useMutation({
+    mutationFn: async ({
+      id,
+      targetStageId,
+      expectedSourceStageId,
+      documents = [],
+      viewing,
+    }: {
+      id: string;
+      targetStageId: string;
+      expectedSourceStageId: string;
+      documents?: { name: string; file: File }[];
+      viewing: LeadSurveyViewingPayload;
+    }) => {
+      const form = new FormData();
+      form.append("payload", JSON.stringify({
+        targetStageId,
+        expectedSourceStageId,
+        documents: documents.map(({ name }, fileIndex) => ({ name, fileIndex })),
+        viewing,
+      }));
+      for (const { file } of documents) form.append("documents", file);
+      return (await api.post<{ id: string; stageId: string; viewingId: string }>(`/api/lead/${id}/transition-stage-with-viewing`, form)).data;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      queryClient.invalidateQueries({ queryKey: ["lead", variables.id] });
+      queryClient.invalidateQueries({ queryKey: ["viewings"] });
+      queryClient.invalidateQueries({ queryKey: ["lead-survey-viewing", variables.id, variables.targetStageId] });
+      toast.success("Fase Lead dan jadwal Visit berhasil disimpan.");
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan fase Lead dan jadwal Visit.")),
+  });
+
   return {
     leads: normalizeCollection<Lead>(leadsQuery.data),
     pagination: leadsQuery.data?.meta ?? null,
@@ -187,10 +234,25 @@ export function useLeads(options: UseLeadsOptions = {}) {
     updateLead: updateLeadMutation.mutateAsync,
     setLeadStage: setLeadStageMutation.mutateAsync,
     transitionLeadStage: transitionLeadStageMutation.mutateAsync,
+    transitionLeadStageWithViewing: transitionLeadStageWithViewingMutation.mutateAsync,
     isCreating: createLeadMutation.isPending,
     isUpdating: updateLeadMutation.isPending,
-    isTransitioningStage: transitionLeadStageMutation.isPending,
+    isTransitioningStage: transitionLeadStageMutation.isPending || transitionLeadStageWithViewingMutation.isPending,
   };
+}
+
+/** Jadwal survey yang sama dipakai kembali bila Lead kembali ke fase survey tersebut. */
+export function useLeadSurveyViewing(leadId?: string, surveyStageId?: string) {
+  return useQuery({
+    queryKey: ["lead-survey-viewing", leadId, surveyStageId],
+    queryFn: async () =>
+      (await api.get<Viewing | null>(`/api/lead/${leadId}/survey-viewing`, {
+        params: { stageId: surveyStageId },
+      })).data,
+    enabled: Boolean(leadId && surveyStageId),
+    // A failed prefill lookup must not prevent the transactional upsert on save.
+    retry: false,
+  });
 }
 
 export function useLeadDetail(id: string) {

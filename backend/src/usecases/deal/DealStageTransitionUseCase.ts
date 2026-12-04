@@ -5,6 +5,7 @@ import type { DealStageTransitionInput } from '../../presentation/validation/dea
 import { isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
 import { checkDealDocuments, type DocumentRequirement } from './dealDocuments.js';
 import { dealUnitSelect, lockDeal, syncDealUnit } from './dealUnit.js';
+import { dealLookup } from './dealLead.js';
 
 export type DealStageActor = { tenantId: string; userId: string };
 
@@ -19,9 +20,15 @@ type StageState = {
 const grandfatheredForStage = (
   db: Pick<PrismaClient, 'stage'>,
   tenantId: string,
-  deal: { evidenceGrandfatheredStageIds?: unknown },
+  deal: { dealEvidenceGrandfatheredStageIds?: unknown },
   target: { id: string; position: number },
-) => isEvidenceGrandfathered(db, tenantId, 'deal', deal, target);
+) => isEvidenceGrandfathered(
+  db,
+  tenantId,
+  'deal',
+  { evidenceGrandfatheredStageIds: deal.dealEvidenceGrandfatheredStageIds },
+  target,
+);
 
 function assertDirection(source: { id: string; position: number }, target: { id: string; position: number }) {
   if (source.id === target.id) throw new Error('Deal is already in the selected stage');
@@ -45,12 +52,12 @@ export class DealStageTransitionUseCase {
 
   private async state(dealId: string, tenantId: string, targetStageId: string) {
     const [deal, target] = await Promise.all([
-      this.prisma.deal.findFirst({
-        where: { id: dealId, tenantId },
+      this.prisma.lead.findFirst({
+        where: dealLookup(dealId, tenantId),
         select: {
           id: true,
           stageId: true,
-          evidenceGrandfatheredStageIds: true,
+          dealEvidenceGrandfatheredStageIds: true,
           paymentMethod: true,
           status: { select: { isClosingStatus: true, isFailedStatus: true } },
           stage: { select: { id: true, name: true, position: true } },
@@ -104,29 +111,30 @@ export class DealStageTransitionUseCase {
     files: Express.Multer.File[] = []
   ) {
     const initial = await this.state(dealId, actor.tenantId, input.targetStageId);
+    const canonicalDealId = initial.deal.id;
     if (initial.deal.stageId !== input.expectedSourceStageId) throw new Error('Deal stage changed; reload and try again');
     const forward = assertDirection(initial.source, initial.target);
     if (!forward && (input.documents.length || files.length)) throw new Error('Evidence is not accepted for a backward stage move');
     const documents = forward && !(await grandfatheredForStage(this.prisma, actor.tenantId, initial.deal, initial.target))
-      ? await this.checkedDocuments(dealId, actor.tenantId, initial.target, initial.deal.paymentMethod, input, files)
+      ? await this.checkedDocuments(canonicalDealId, actor.tenantId, initial.target, initial.deal.paymentMethod, input, files)
       : [];
     const stored = documents.map((item) => ({
       ...item,
-      path: `${actor.tenantId}/deal/${dealId}/${randomUUID()}.${item.ext}`,
+      path: `${actor.tenantId}/deal/${canonicalDealId}/${randomUUID()}.${item.ext}`,
     }));
 
     try {
       for (const item of stored) await this.storage.upload(item.path, item.file.buffer);
 
       return await this.prisma.$transaction(async (tx) => {
-        const before = await lockDeal(tx, dealId, actor.tenantId);
+        const before = await lockDeal(tx, canonicalDealId, actor.tenantId);
         if (before.stageId !== input.expectedSourceStageId) throw new Error('Deal stage changed; reload and try again');
         const [current, target] = await Promise.all([
-          tx.deal.findFirst({
-            where: { id: dealId, tenantId: actor.tenantId },
+          tx.lead.findFirst({
+            where: { id: canonicalDealId, tenantId: actor.tenantId, isDeal: true },
             select: {
               stageId: true,
-              evidenceGrandfatheredStageIds: true,
+              dealEvidenceGrandfatheredStageIds: true,
               statusId: true,
               closingDate: true,
               paymentMethod: true,
@@ -154,7 +162,7 @@ export class DealStageTransitionUseCase {
 
         if (stillForward && !(await grandfatheredForStage(tx, actor.tenantId, current, target))) {
           const existing = await tx.attachment.findMany({
-            where: { tenantId: actor.tenantId, dealId, documentStageId: target.id, documentName: { not: null } },
+            where: { tenantId: actor.tenantId, dealId: canonicalDealId, documentStageId: target.id, documentName: { not: null } },
             select: { documentName: true },
           });
           const completed = new Set(existing.flatMap(({ documentName }) => documentName ? [documentName] : []));
@@ -178,8 +186,8 @@ export class DealStageTransitionUseCase {
           if (!wonStatus) throw new Error('No Won Deal status configured');
           wonStatusId = wonStatus.id;
         }
-        const updated = await tx.deal.update({
-          where: { id: dealId },
+        const updated = await tx.lead.update({
+          where: { id: canonicalDealId },
           data: {
             stageId: target.id,
             ...(wonStatusId ? { statusId: wonStatusId, closingDate: current.closingDate ?? new Date() } : {}),
@@ -192,7 +200,7 @@ export class DealStageTransitionUseCase {
           await tx.attachment.createMany({
             data: stored.map(({ name, file, path }) => ({
               tenantId: actor.tenantId,
-              dealId,
+              dealId: canonicalDealId,
               documentName: name,
               documentStageId: target.id,
               fileName: file.originalname.slice(0, 191),
@@ -206,7 +214,7 @@ export class DealStageTransitionUseCase {
         await tx.dealActivity.create({
           data: {
             tenantId: actor.tenantId,
-            dealId,
+            dealId: canonicalDealId,
             actorId: actor.userId,
             activityType: 'stage_changed',
             notes: {
@@ -220,7 +228,7 @@ export class DealStageTransitionUseCase {
         await tx.auditLog.create({
           data: {
             tenantId: actor.tenantId,
-            entityId: dealId,
+            entityId: canonicalDealId,
             entityType: 'deal',
             actorId: actor.userId,
             action: 'stage_changed',
@@ -231,7 +239,7 @@ export class DealStageTransitionUseCase {
             },
           },
         });
-        return { id: dealId, stageId: target.id, statusId: updated.statusId };
+        return { id: canonicalDealId, stageId: target.id, statusId: updated.statusId };
       }, { isolationLevel: 'ReadCommitted' });
     } catch (error) {
       await this.storage.remove(stored.map(({ path }) => path));

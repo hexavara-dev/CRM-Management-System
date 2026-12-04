@@ -15,9 +15,20 @@ const input = {
 };
 const owner = { tenantId: 't-1', userId: 'o-1', role: 'owner' };
 
-function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadClaim?: number; deals?: number; unitClaim?: number; bank?: unknown; unit?: unknown } = {}) {
+function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadClaim?: number; unitClaim?: number; bank?: unknown; unit?: unknown } = {}) {
+  const savedDeal = {
+    id: 'l-1', tenantId: 't-1', customerId: 'c-1', assignedUserId: 's-1', sourceId: null,
+    stageId: 'st-1', statusId: 'open-status', refCode: 'DEAL-TEST', dealType: null,
+    expectedAmount: 500, amount: 500, currency: 'IDR', expectedClosingDate: new Date('2999-01-01'),
+    closingDate: null, lostReason: null, lostNotes: null, unitId: 'u-1', unitClaimed: true,
+    paymentMethod: 'CASH', bankName: null, dealNotes: null, financingBankId: null,
+    dealCreatedAt: new Date(), updatedAt: new Date(), confirmedAt: null,
+    dealEvidenceGrandfatheredStageIds: null, converted: true, convertedDate: new Date(), createdAt: new Date(),
+    projectId: null, productVariantId: null, priority: 'MEDIUM', type: null, budget: null, needsNotes: null,
+    customer: {}, source: null, stage: {}, status: {}, assignedUser: {}, unit: {}, financingBank: null,
+  };
   const tx = {
-    lead: { updateMany: fn({ count: over.leadClaim ?? 1 }) },
+    lead: { updateMany: fn({ count: over.leadClaim ?? 1 }), findUniqueOrThrow: fn(savedDeal) },
     productUnit: {
       findFirst: fn('unit' in over ? over.unit : { id: 'u-1', code: 'A-01', categoryId: 'c', typeVariantId: 'tv', typeVariant: { basePrice: 500n }, variant: { product: { name: 'Griya', isActive: true } } }),
       updateMany: fn({ count: over.unitClaim ?? 1 }),
@@ -25,7 +36,6 @@ function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadCl
     productCategory: { findMany: fn([]) },
     productVariantPriceLog: { findMany: fn([]) },
     unitPriceAdjustment: { findMany: fn([]) },
-    deal: { count: fn(over.deals ?? 0), create: jest.fn(async ({ data }: any) => data) },
     attachment: { createMany: fn({}) },
     leadActivity: { create: fn({}) },
     dealActivity: { create: fn({}) },
@@ -33,7 +43,7 @@ function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadCl
   };
   const prisma = {
     lead: {
-      findFirst: fn('lead' in over ? over.lead : { id: 'l-1', customerId: 'c-1', assignedUserId: 's-1', sourceId: null, type: null }),
+      findFirst: fn('lead' in over ? over.lead : { id: 'l-1', customerId: 'c-1', assignedUserId: 's-1', sourceId: null, stageId: 'lead-stage', statusId: 'lead-status', type: null, evidenceGrandfatheredStageIds: null }),
       findMany: fn([]),
       count: fn(0),
     },
@@ -56,7 +66,7 @@ describe('CreateDealUseCase', () => {
       amount: 500, currency: 'IDR', bankName: null,
     });
     expect(tx.lead.updateMany.mock.calls[0]![0].where).toEqual({
-      id: 'l-1', tenantId: 't-1', isDeleted: false, archivedAt: null, converted: false,
+      id: 'l-1', tenantId: 't-1', isDeleted: false, archivedAt: null, converted: false, isDeal: false,
     });
     expect(tx.productUnit.updateMany).toHaveBeenCalledWith({
       where: { id: 'u-1', tenantId: 't-1', status: 'AVAILABLE' }, data: { status: 'RESERVED' },
@@ -70,7 +80,7 @@ describe('CreateDealUseCase', () => {
 
   it.each([
     ['lead already taken', { leadClaim: 0 }, {}, /already converted/],
-    ['lead with an older deal', { deals: 1 }, {}, /already converted/],
+    ['lead with an older deal', { leadClaim: 0 }, {}, /already converted/],
     ['unit already taken', { unitClaim: 0 }, {}, /Unit is not available/],
     ['unit of another tenant', { unit: null }, {}, /Unit not found/],
     ['unit of an inactive project', { unit: { code: 'A-01', variant: { product: { name: 'Griya', isActive: false } } } }, {}, /Invalid unit: project Griya sedang nonaktif/],
@@ -78,7 +88,7 @@ describe('CreateDealUseCase', () => {
   ])('removes uploaded files when the transaction fails: %s', async (_name, over, change, message) => {
     const { tx, storage, useCase } = setup(over);
     await expect(useCase.create(owner, { ...input, ...change }, [pdf])).rejects.toThrow(message);
-    expect(tx.deal.create).not.toHaveBeenCalled();
+    expect(tx.lead.findUniqueOrThrow).not.toHaveBeenCalled();
     expect(storage.remove.mock.calls[0]![0]).toEqual([storage.upload.mock.calls[0]![0]]);
   });
 
@@ -106,7 +116,7 @@ describe('CreateDealUseCase', () => {
     const { tx, storage, useCase } = setup({ stage });
     const deal = await useCase.create(owner, { ...input, documents: [] }, []);
     expect(deal).toBeDefined();
-    expect(tx.deal.create).toHaveBeenCalledTimes(1);
+    expect(tx.lead.updateMany).toHaveBeenCalledTimes(1);
     expect(storage.upload).not.toHaveBeenCalled();
     expect(storage.remove).not.toHaveBeenCalled();
   });
@@ -119,7 +129,7 @@ describe('CreateDealUseCase', () => {
     expect(tx.lead.updateMany.mock.calls[0]![0].where).toMatchObject({ assignedUserId: 's-1' });
     await useCase.leadOptions(sales, { page: 1, limit: 10, search: 'siti' });
     expect(prisma.lead.findMany.mock.calls[0]![0].where).toMatchObject({
-      tenantId: 't-1', assignedUserId: 's-1', converted: false, archivedAt: null, deals: { none: {} },
+      tenantId: 't-1', assignedUserId: 's-1', converted: false, archivedAt: null, isDeal: false,
     });
   });
 });

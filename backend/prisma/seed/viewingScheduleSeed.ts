@@ -6,12 +6,12 @@ type SeedSalesUser = {
   email: string;
 };
 
-// Tiga status tampilan Visit Schedule. Sengaja tanpa guard default/closing/failed:
-// status sistem (direncanakan, sudah visit, gagal) tetap memegang alur upload-bukti dan fail.
+// Empat status Visit yang dapat dipilih langsung dari form.
 const STATUS_DEFINITIONS = [
-  { name: 'Terjadwal', color: '#16A34A', priority: 6 },
-  { name: 'Selesai', color: '#7C3AED', priority: 7 },
-  { name: 'Dibatalkan', color: '#DC2626', priority: 8 },
+  { name: 'Terjadwal', color: '#1980C0', priority: 1 },
+  { name: 'Reschedule', color: '#475467', priority: 2 },
+  { name: 'Selesai', color: '#16A34A', priority: 3 },
+  { name: 'Dibatalkan', color: '#D64545', priority: 4 },
 ] as const;
 
 const CUSTOMERS = [
@@ -53,7 +53,7 @@ const STATUS_ROTATION = [0, 0, 1, 2] as const;
 const markerFor = (index: number) => `[seed:visit-schedule:${String(index + 1).padStart(2, '0')}]`;
 
 /**
- * Data demo Visit Schedule: 3 status baru + 25 customer/lead/visit.
+ * Data demo Visit Schedule: 4 status + 25 customer/lead/visit.
  * Idempotent: setiap record dicari dulu (nama status, email customer, penanda di notes visit).
  */
 export async function seedViewingSchedule(
