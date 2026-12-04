@@ -202,8 +202,14 @@ export default function FormSelect({
                 <SelectContent className="z-[999]">
                   {options.length > 0 ? (
                     options.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                      <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        className={renderOption ? "data-[state=checked]:bg-[#EAF5FF] data-[state=checked]:text-[#1980C0]" : undefined}
+                      >
+                        {renderOption
+                          ? renderOption(option, option.value === field.value)
+                          : option.label}
                       </SelectItem>
                     ))
                   ) : (

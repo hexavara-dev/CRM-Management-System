@@ -35,7 +35,7 @@ function fixture(unitStatus = 'AVAILABLE') {
       deleteMany: fn(),
     },
     reservation: { count: fn(0) },
-    deal: { count: fn(0) },
+    lead: { count: fn(0) },
     unitPriceAdjustment: { count: fn(0) },
     productMedia: { findMany: fn([]), create: fn(), count: fn(0), createMany: fn(), deleteMany: fn(), updateMany: fn(), update: fn(), findFirst: fn(null) },
   };
@@ -88,7 +88,7 @@ describe('project edit wizard persistence', () => {
   it.each([
     ['a reserved unit', 'RESERVED', 'reservation'],
     ['a unit with a reservation', 'AVAILABLE', 'reservation'],
-    ['a unit with a deal', 'SOLD', 'deal'],
+    ['a unit with a deal', 'SOLD', 'lead'],
   ] as const)('rejects a manual status change of %s', async (_name, stored, model) => {
     const { tx, prisma } = fixture(stored);
     if (stored === 'AVAILABLE' || stored === 'SOLD') tx[model].count.mockResolvedValue(1);

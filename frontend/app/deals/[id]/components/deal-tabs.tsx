@@ -2,13 +2,10 @@
 
 import { ActivityTimelineTab } from "@/app/leads/[id]/components/tabs/activity-timeline-tab";
 import { AttachmentsTab } from "@/app/leads/[id]/components/tabs/attachments-tab";
-import { NotesTab } from "@/app/leads/[id]/components/tabs/notes-tab";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { Activity, Attachment, Note } from "@/lib/data";
-import type { DealHistory } from "@/types/deal";
+import type { Activity, Attachment } from "@/lib/data";
 import { useState } from "react";
-import { DealHistoryTab } from "./deal-history";
 
 type AttachmentFormData = { name: string; file: FileList };
 
@@ -16,18 +13,12 @@ export function DealTabs({
   overview,
   activities,
   attachments,
-  notes,
-  history,
-  onAddNote,
   onAddAttachment,
 }: {
   /** Menerima fungsi untuk berpindah tab, mis. dari "Lihat Semua" Dokumen Penting. */
   overview: (openTab: (tab: string) => void) => React.ReactNode;
   activities: Activity[];
   attachments: Attachment[];
-  notes: Note[];
-  history: DealHistory[];
-  onAddNote: (data: { content: string }) => Promise<void>;
   onAddAttachment: (data: AttachmentFormData) => void;
 }) {
   const [tab, setTab] = useState("overview");
@@ -44,12 +35,6 @@ export function DealTabs({
         >
           <TabsTrigger value="overview" className="px-0">
             Overview
-          </TabsTrigger>
-          <TabsTrigger value="notes" className="px-0">
-            Notes
-          </TabsTrigger>
-          <TabsTrigger value="history" className="px-0">
-            History
           </TabsTrigger>
           <TabsTrigger value="activities" className="px-0">
             Activities
@@ -80,12 +65,6 @@ export function DealTabs({
             onAddAttachment={onAddAttachment}
             entityLabel="deal"
           />
-        </TabsContent>
-        <TabsContent value="notes" className="m-0 p-6">
-          <NotesTab notes={notes} onAddNote={onAddNote} entityLabel="deal" />
-        </TabsContent>
-        <TabsContent value="history" className="m-0 p-6">
-          <DealHistoryTab history={history} />
         </TabsContent>
       </div>
     </Tabs>

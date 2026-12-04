@@ -23,11 +23,10 @@ import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stag
 import { useProjects } from "@/hooks/use-projects";
 import { useUpload } from "@/hooks/use-upload";
 import { useUsers } from "@/hooks/use-users";
-import type { Activity, Attachment, Note } from "@/lib/data";
+import type { Activity, Attachment } from "@/lib/data";
 import type {
   AttachmentRecord,
   DealActivity,
-  Note as ActivityNote,
 } from "@/types/activity";
 import type { DealPaymentMethod, DealPaymentStatus, DealPaymentType } from "@/types/deal";
 import { Loader2 } from "lucide-react";
@@ -111,7 +110,6 @@ export default function DealDetailPage() {
     if (!deal)
       return {
         activities: [] as Activity[],
-        notes: [] as Note[],
         attachments: [] as Attachment[],
       };
     const dealActivities = deal.activities ?? [];
@@ -129,16 +127,6 @@ export default function DealDetailPage() {
         createdAt: new Date(activity.createdAt),
       }),
     );
-    const notes: Note[] = dealActivities.flatMap((activity: DealActivity) =>
-      (activity.notes ?? []).map((note: ActivityNote) => ({
-        id: note.id,
-        content: note.content,
-        entityType: "deal" as const,
-        entityId: deal.id,
-        createdAt: new Date(activity.createdAt),
-        updatedAt: new Date(activity.createdAt),
-      })),
-    );
     const attachments: Attachment[] = (deal.attachments ?? []).map(
       (attachment: AttachmentRecord) => ({
         id: attachment.id,
@@ -155,7 +143,7 @@ export default function DealDetailPage() {
         uploadedByName: attachment.uploadedBy?.name || undefined,
       }),
     );
-    return { activities, notes, attachments };
+    return { activities, attachments };
   }, [deal]);
 
   if (isLoading || stagesQuery.isLoading) {
@@ -279,14 +267,6 @@ export default function DealDetailPage() {
     await uploadFile({ dealId: deal.id, file: data.file[0], name: data.name });
   };
 
-  const addNote = async (data: { content: string }) => {
-    await createLeadActivity({
-      dealId: deal.id,
-      activityType: "note",
-      notes: { create: { title: "Quick Note", content: data.content } },
-    });
-  };
-
   const createPayment = async (
     data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string },
     evidence: File | null,
@@ -349,9 +329,6 @@ export default function DealDetailPage() {
           )}
           activities={mapped.activities}
           attachments={mapped.attachments}
-          notes={mapped.notes}
-          history={workflow.history}
-          onAddNote={addNote}
           onAddAttachment={addAttachment}
         />
       </div>

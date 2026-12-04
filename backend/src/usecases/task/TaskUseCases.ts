@@ -46,17 +46,23 @@ export class TaskUseCases {
         select: {
           deal: {
             select: {
-              lead: {
-                select: {
-                  id: true,
-                  customer: {
-                    select: { firstName: true, lastName: true },
-                  },
-                },
-              },
+              id: true,
+              customer: { select: { firstName: true, lastName: true } },
             },
           },
         },
+      },
+    };
+  }
+
+  private present(task: any) {
+    const deal = task.dealActivity?.deal;
+    if (!deal) return task;
+    return {
+      ...task,
+      dealActivity: {
+        ...task.dealActivity,
+        deal: { ...deal, lead: { id: deal.id, customer: deal.customer } },
       },
     };
   }
@@ -87,7 +93,7 @@ export class TaskUseCases {
     ]);
 
     return {
-      data,
+      data: data.map((task: any) => this.present(task)),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
   }
@@ -100,10 +106,11 @@ export class TaskUseCases {
   async getById(id: string, tenantId: string) {
     const task = await this.taskRepository.findOne({ id, tenantId }, this.defaultInclude);
     if (!task) throw new Error('Task not found');
-    return task;
+    return this.present(task);
   }
   async getAll(tenantId: string) {
-    return this.taskRepository.findAll({ where: { tenantId }, include: this.defaultInclude });
+    const tasks = await this.taskRepository.findAll({ where: { tenantId }, include: this.defaultInclude });
+    return tasks.map((task: any) => this.present(task));
   }
   async update(id: string, data: any, tenantId: string) {
     await this.getById(id, tenantId);

@@ -18,7 +18,6 @@ model Company {
   isActive                Boolean                  @default(true) @map("is_active")
   createdAt               DateTime                 @default(now()) @map("created_at") @db.DateTime(6)
   customers               Customer[]
-  deals                   Deal[]
   dealActivities          DealActivity[]
   inventorySlots          InventorySlot[]
   invites                 Invite[]
@@ -84,7 +83,6 @@ model User {
   isActive       Boolean        @default(true) @map("is_active")
   createdAt      DateTime       @default(now()) @map("created_at") @db.DateTime(6)
   password       String         @db.VarChar(255)
-  assignedDeals  Deal[]         @relation("UserAssignedDeals")
   dealActivities DealActivity[]
   invites        Invite[]       @relation("HostUserInvites")
   assignedLeads  Lead[]         @relation("UserAssignedLeads")
@@ -139,12 +137,14 @@ model Stage {
   /// Tahapan Deal yang dihitung sebagai Won Deals. Hanya satu per company.
   isWonStage      Boolean @default(false) @map("is_won")
   wonGuard        String? @map("won_guard") @db.VarChar(10)
+  /// Khusus Lead: tahapan yang merepresentasikan rencana survey atau presentasi.
+  isSurveyPlan    Boolean @default(false) @map("is_survey_plan")
   description     String? @db.VarChar(500)
   /// Probabilitas closing (0-100) untuk tahapan ini.
   probability     Int     @default(0)
   isActive        Boolean @default(true) @map("is_active")
-  deals           Deal[]
   leads           Lead[]
+  surveyViewings  Viewing[] @relation("StageSurveyViewings")
   evidences       StageEvidenceRequirement[]
   documents       Attachment[]
   tenant          Company @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -169,7 +169,6 @@ model Status {
   isSystemStatus  Boolean   @default(false) @map("is_system_status")
   defaultGuard    String?   @map("default_guard") @db.VarChar(10)
   closingGuard    String?   @map("closing_guard") @db.VarChar(10)
-  deals           Deal[]
   leads           Lead[]
   viewings        Viewing[]
   tenant          Company   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -234,11 +233,35 @@ model Lead {
   isDeleted      Boolean        @default(false) @map("is_deleted")
   converted      Boolean        @default(false)
   convertedDate  DateTime?      @map("converted_date") @db.DateTime(6)
+  /// Deal adalah fase lanjutan dari row Lead yang sama, bukan entity terpisah.
+  isDeal                            Boolean                  @default(false) @map("is_deal")
+  /// ID tabel Deal lama untuk kompatibilitas URL/API setelah migrasi.
+  legacyDealId                      String?                  @unique @map("legacy_deal_id") @db.VarChar(36)
+  /// Snapshot field Lead yang dipakai kembali saat Deal didemote.
+  preDealState                      Json?                    @map("pre_deal_state")
+  refCode                           String?                  @unique @map("deal_ref_code") @db.VarChar(80)
+  dealType                          String?                  @map("deal_type") @db.VarChar(50)
+  expectedAmount                    Decimal?                 @map("deal_expected_amount") @db.Decimal(14, 2)
+  amount                            Decimal?                 @map("deal_amount") @db.Decimal(14, 2)
+  currency                          String                   @default("USD") @map("deal_currency") @db.VarChar(3)
+  expectedClosingDate               DateTime?                @map("deal_expected_closing_date") @db.Date
+  closingDate                       DateTime?                @map("deal_closing_date") @db.Date
+  lostReason                        String?                  @map("deal_lost_reason") @db.VarChar(191)
+  lostNotes                         String?                  @map("deal_lost_notes") @db.VarChar(191)
+  unitId                            String?                  @map("deal_unit_id") @db.VarChar(36)
+  unitClaimed                       Boolean                  @default(false) @map("deal_unit_claimed")
+  paymentMethod                     DealPaymentMethod        @default(CASH) @map("deal_payment_method")
+  bankName                          String?                  @map("deal_bank_name") @db.VarChar(150)
+  dealNotes                         String?                  @map("deal_notes") @db.Text
+  financingBankId                   String?                  @map("deal_financing_bank_id") @db.VarChar(36)
+  dealCreatedAt                     DateTime?                @map("deal_created_at") @db.DateTime(6)
+  updatedAt                         DateTime                 @updatedAt @map("updated_at") @db.DateTime(6)
+  confirmedAt                       DateTime?                @map("deal_confirmed_at") @db.DateTime(6)
+  dealEvidenceGrandfatheredStageIds Json?                    @map("deal_evidence_grandfathered_stage_ids")
   createdAt      DateTime       @default(now()) @map("created_at") @db.DateTime(6)
   /// Fase Lead yang telah pernah dicapai sebelum evidence pada pipeline diubah.
   /// Evidence baru tidak diberlakukan surut untuk fase-fase ini.
   evidenceGrandfatheredStageIds Json? @map("evidence_grandfathered_stage_ids")
-  deals          Deal[]
   assignedUser   User?          @relation("UserAssignedLeads", fields: [assignedUserId], references: [id])
   customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
   sourceUser     User?          @relation("UserSourceLeads", fields: [sourceUserId], references: [id])
@@ -250,7 +273,12 @@ model Lead {
   tenant         Company        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   activities     LeadActivity[]
   items          LeadItem[]
-  attachments    Attachment[]
+  attachments    Attachment[]             @relation("LeadAttachments")
+  dealAttachments Attachment[]             @relation("DealAttachments")
+  dealActivities DealActivity[]
+  dealRecords    Record[]
+  dealPayments   DealPayment[]
+  dealLostRequests DealLostRequest[]
   locationId     String?        @map("location_id") @db.VarChar(36)
   location       Location?      @relation(fields: [locationId], references: [id])
   source         Source?        @relation(fields: [sourceId], references: [id])
@@ -268,6 +296,10 @@ model Lead {
   /// Nilai custom field: { [key]: value } sesuai versi template.
   customValues          Json?                    @map("custom_values")
   interests             LeadInterest[]
+  /// Satu jadwal survey untuk setiap fase survey yang pernah dimasuki Lead.
+  surveyViewings        Viewing[]                @relation("LeadSurveyViewings")
+  unit                  ProductUnit?             @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  financingBank         FinancingBank?           @relation(fields: [financingBankId], references: [id], onDelete: Restrict)
 
   @@index([campaignId])
   @@index([projectId])
@@ -275,6 +307,8 @@ model Lead {
   @@index([tenantId, archivedAt])
   @@index([tenantId, archiveCategory, archivedAt])
   @@index([formTemplateVersionId])
+  @@index([tenantId, isDeal, dealCreatedAt])
+  @@index([tenantId, financingBankId])
   @@map("lead")
 }
 
@@ -307,54 +341,6 @@ model LeadItem {
   @@map("lead_item")
 }
 
-model Deal {
-  id                  String         @id @default(uuid()) @db.VarChar(36)
-  tenantId            String         @map("company_id") @db.VarChar(36)
-  leadId              String?        @map("lead_id") @db.VarChar(36)
-  assignedUserId      String?        @map("assigned_user_id") @db.VarChar(36)
-  stageId             String?        @map("stage_id") @db.VarChar(36)
-  statusId            String?        @map("status_id") @db.VarChar(36)
-  refCode             String?        @unique @map("ref_code") @db.VarChar(80)
-  dealType            String?        @map("deal_type") @db.VarChar(50)
-  expectedAmount      Decimal?       @map("expected_amount") @db.Decimal(14, 2)
-  amount              Decimal?       @db.Decimal(14, 2)
-  currency            String         @default("USD") @db.VarChar(3)
-  expectedClosingDate DateTime?      @map("expected_closing_date") @db.Date
-  closingDate         DateTime?      @map("closing_date") @db.Date
-  lostReason          String?        @map("lost_reason")
-  lostNotes           String?        @map("lost_notes")
-  unitId              String?        @map("unit_id") @db.VarChar(36)
-  /// Deal memegang status unit; Deal lama bernilai false dan tidak mengubah status unit.
-  unitClaimed         Boolean        @default(false) @map("unit_claimed")
-  /// Fase Deal yang telah pernah dicapai sebelum evidence pada pipeline diubah.
-  /// Evidence baru tidak diberlakukan surut untuk fase-fase ini.
-  evidenceGrandfatheredStageIds Json? @map("evidence_grandfathered_stage_ids")
-  paymentMethod       DealPaymentMethod @default(CASH) @map("payment_method")
-  bankName            String?        @map("bank_name") @db.VarChar(150)
-  notes               String?        @db.Text
-  financingBankId     String?        @map("financing_bank_id") @db.VarChar(36)
-  createdAt           DateTime       @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt           DateTime       @updatedAt @map("updated_at") @db.DateTime(6)
-  confirmedAt         DateTime?      @map("confirmed_at") @db.DateTime(6)
-  assignedUser        User?          @relation("UserAssignedDeals", fields: [assignedUserId], references: [id])
-  lead                Lead?          @relation(fields: [leadId], references: [id])
-  stage               Stage?         @relation(fields: [stageId], references: [id])
-  status              Status?        @relation(fields: [statusId], references: [id])
-  tenant              Company        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  activities          DealActivity[]
-  records             Record[]
-  attachments         Attachment[]
-  source              Source?        @relation(fields: [sourceId], references: [id])
-  sourceId            String?        @db.VarChar(36)
-  unit                ProductUnit?   @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  financingBank       FinancingBank? @relation(fields: [financingBankId], references: [id], onDelete: Restrict)
-  payments            DealPayment[]
-  lostRequests        DealLostRequest[]
-
-  @@index([tenantId, financingBankId])
-  @@map("deal")
-}
-
 enum DealPaymentMethod {
   CASH
   KPR
@@ -370,7 +356,7 @@ model FinancingBank {
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(6)
   tenant    Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  deals     Deal[]
+  deals     Lead[]
 
   @@unique([tenantId, name])
   @@index([tenantId, isActive])
@@ -408,7 +394,7 @@ model DealPayment {
   createdAt        DateTime          @default(now()) @map("created_at") @db.DateTime(6)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.DateTime(6)
   tenant           Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  deal             Deal              @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  deal             Lead              @relation(fields: [dealId], references: [id], onDelete: Cascade)
   recordedBy       User              @relation("DealPaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
 
   @@index([tenantId, dealId, type, status])
@@ -436,7 +422,7 @@ model DealLostRequest {
   reviewedAt       DateTime?             @map("reviewed_at") @db.DateTime(6)
   reviewNotes      String?               @map("review_notes") @db.Text
   tenant           Company               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  deal             Deal                  @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  deal             Lead                  @relation(fields: [dealId], references: [id], onDelete: Cascade)
   requestedBy      User                  @relation("DealLostRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   reviewedBy       User?                 @relation("DealLostReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
@@ -477,7 +463,7 @@ model DealActivity {
   callLogs     CallLog[]
   actor        User?     @relation(fields: [actorId], references: [id])
   customer     Customer? @relation(fields: [customerId], references: [id])
-  deal         Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  deal         Lead      @relation(fields: [dealId], references: [id], onDelete: Cascade)
   tenant       Company   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   notes        Note[]
   tasks        Task[]
@@ -675,7 +661,7 @@ model Record {
   unitPrice      Decimal?       @map("unit_price") @db.Decimal(14, 2)
   snapshotData   Json?          @map("snapshot_data")
   createdAt      DateTime       @default(now()) @map("created_at") @db.DateTime(6)
-  deal           Deal?          @relation(fields: [dealId], references: [id])
+  deal           Lead?          @relation(fields: [dealId], references: [id])
   entry          Entry          @relation(fields: [entryId], references: [id], onDelete: Cascade)
   fromSlot       InventorySlot? @relation("RecordFromSlot", fields: [fromSlotId], references: [id])
   item           Item           @relation(fields: [itemId], references: [id])
@@ -697,6 +683,8 @@ model Viewing {
   statusId    String?        @map("status_id") @db.VarChar(36)
   sourceId    String?        @map("source_id") @db.VarChar(36)
   unitId      String?        @map("unit_id") @db.VarChar(36)
+  leadId      String?        @map("lead_id") @db.VarChar(36)
+  surveyStageId String?      @map("survey_stage_id") @db.VarChar(36)
   name        String?        @db.VarChar(150)
   email       String?        @db.VarChar(255)
   scheduledAt DateTime       @map("scheduled_at") @db.DateTime(6)
@@ -713,8 +701,13 @@ model Viewing {
   location    Location?      @relation(fields: [locationId], references: [id])
   source      Source?        @relation(fields: [sourceId], references: [id])
   unit        ProductUnit?   @relation("UnitViewings", fields: [unitId], references: [id], onDelete: SetNull)
+  lead        Lead?          @relation("LeadSurveyViewings", fields: [leadId], references: [id], onDelete: SetNull)
+  surveyStage Stage?         @relation("StageSurveyViewings", fields: [surveyStageId], references: [id], onDelete: SetNull)
   attachments Attachment[]
 
+  @@unique([leadId, surveyStageId])
+  @@index([tenantId, leadId])
+  @@index([tenantId, surveyStageId])
   @@map("viewing")
 }
 
@@ -732,8 +725,8 @@ model Attachment {
   documentStageId String? @map("document_stage_id") @db.VarChar(36)
   documentStage   Stage?  @relation(fields: [documentStageId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
-  deal      Deal?    @relation(fields: [dealId], references: [id])
-  lead      Lead?    @relation(fields: [leadId], references: [id])
+  deal      Lead?    @relation("DealAttachments", fields: [dealId], references: [id])
+  lead      Lead?    @relation("LeadAttachments", fields: [leadId], references: [id])
   tenant    Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   Viewing   Viewing? @relation(fields: [viewingId], references: [id])
   viewingId String?  @db.VarChar(36)
@@ -774,7 +767,6 @@ model Source {
   isActive    Boolean   @default(true) @map("is_active")
   leads     Lead[]
   viewings  Viewing[]
-  Deal      Deal[]
   campaigns LeadCampaign[]
 
   @@unique([tenantId, type, name])
@@ -1110,7 +1102,7 @@ model ProductUnit {
   media            ProductMedia[]
   priceAdjustments UnitPriceAdjustment[]
   reservations     Reservation[]
-  deals            Deal[]
+  deals            Lead[]
   viewings         Viewing[]        @relation("UnitViewings")
 
   /// Nomor unit boleh sama di lokasi lain, baik di proyek yang sama maupun berbeda.

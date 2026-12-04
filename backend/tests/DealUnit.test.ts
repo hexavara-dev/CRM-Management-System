@@ -44,18 +44,30 @@ describe('syncDealUnit', () => {
 });
 
 function setup(over: Record<string, unknown> = {}) {
-  const current = { id: 'd-1', tenantId: 't-1', leadId: 'l-1', amount: 500, stageId: 's-1', payments: [], ...open, ...over };
+  const current = {
+    id: 'd-1', tenantId: 't-1', customerId: 'c-1', amount: 500, stageId: 's-1', statusId: null,
+    preDealState: { assignedUserId: null, sourceId: null, stageId: null, statusId: null, type: null, evidenceGrandfatheredStageIds: null },
+    assignedUserId: null, sourceId: null, refCode: 'DEAL-1', dealType: null, expectedAmount: 500,
+    currency: 'IDR', expectedClosingDate: null, closingDate: null, lostReason: null, lostNotes: null,
+    paymentMethod: 'CASH', bankName: null, dealNotes: null, financingBankId: null,
+    dealCreatedAt: new Date(), updatedAt: new Date(), confirmedAt: null, dealEvidenceGrandfatheredStageIds: null,
+    converted: true, convertedDate: new Date(), createdAt: new Date(), projectId: null, productVariantId: null,
+    priority: 'MEDIUM', type: null, budget: null, needsNotes: null, customer: {}, source: null,
+    assignedUser: null, unit: null, financingBank: null, dealActivities: [], dealAttachments: [], dealPayments: [], dealLostRequests: [],
+    ...open, ...over,
+  };
   const tx = {
     record: { updateMany: fn({}) },
     attachment: { deleteMany: fn({}) },
-    deal: {
+    lead: {
       updateMany: fn({ count: 1 }),
       findFirst: fn(current),
       update: jest.fn(async ({ data }: any) => ({ ...current, ...data })),
-      deleteMany: fn({ count: 1 }),
-      count: fn(0),
     },
-    lead: { updateMany: fn({ count: 1 }) },
+    user: { findFirst: fn(null) },
+    source: { findFirst: fn(null) },
+    stage: { findFirst: fn(null) },
+    status: { findFirst: fn(null) },
     productUnit: {
       updateMany: fn({ count: 1 }),
       findFirst: fn({ id: 'u', code: 'A-01', categoryId: 'c', typeVariantId: 'tv', typeVariant: { basePrice: 500n }, variant: { product: { name: 'Griya', isActive: over.projectActive ?? true } } }),
@@ -63,11 +75,13 @@ function setup(over: Record<string, unknown> = {}) {
     productCategory: { findMany: fn([]) },
     productVariantPriceLog: { findMany: fn([]) },
     unitPriceAdjustment: { findMany: fn([]) },
-    dealActivity: { create: fn({}) },
+    dealActivity: { create: fn({}), deleteMany: fn({}) },
+    dealPayment: { deleteMany: fn({}) },
+    dealLostRequest: { deleteMany: fn({}) },
     auditLog: { create: fn({}) },
   };
   const prisma = {
-    deal: { findFirst: fn(current) },
+    lead: { findFirst: fn(current) },
     productUnit: { findFirst: fn({ id: 'u-2' }) },
     reservation: { findMany: fn([]) },
     $transaction: jest.fn(async (action: any) => action(tx)),
@@ -106,12 +120,9 @@ describe('deal updates', () => {
     const { tx, useCases } = setup();
     await useCases.deleteDeal('d-1', 't-1');
     expect(tx.productUnit.updateMany.mock.calls[0]![0].data).toEqual({ status: 'AVAILABLE' });
-    expect(tx.lead.updateMany).toHaveBeenCalledWith({
-      where: { id: 'l-1', tenantId: 't-1' }, data: { converted: false, convertedDate: null },
-    });
-    const other = setup();
-    other.tx.deal.count.mockResolvedValue(1);
-    await other.useCases.deleteDeal('d-1', 't-1');
-    expect(other.tx.lead.updateMany).not.toHaveBeenCalled();
+    expect(tx.lead.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'd-1', tenantId: 't-1', isDeal: true },
+      data: expect.objectContaining({ isDeal: false, converted: false, convertedDate: null, unitId: null }),
+    }));
   });
 });

@@ -12,6 +12,8 @@ export interface Viewing {
   statusId?: string | null;
   sourceId?: string | null;
   unitId?: string | null;
+  leadId?: string | null;
+  surveyStageId?: string | null;
   slotId?: string | null;
   name?: string | null;
   email?: string | null;

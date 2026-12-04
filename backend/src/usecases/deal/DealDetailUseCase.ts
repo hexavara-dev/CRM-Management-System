@@ -6,6 +6,7 @@ import type {
 } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { lockDeal, syncDealUnit } from './dealUnit.js';
+import { dealLookup } from './dealLead.js';
 
 export type DealActor = { tenantId: string; userId: string };
 
@@ -25,27 +26,27 @@ export class DealDetailUseCase {
   constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
 
   private async requireDeal(dealId: string, tenantId: string) {
-    const deal = await this.prisma.deal.findFirst({
-      where: { id: dealId, tenantId },
-      select: { id: true, leadId: true, statusId: true, status: { select: { isFailedStatus: true } } },
+    const deal = await this.prisma.lead.findFirst({
+      where: dealLookup(dealId, tenantId),
+      select: { id: true, customerId: true, statusId: true, status: { select: { isFailedStatus: true } } },
     });
     if (!deal) throw new Error('Deal not found');
     return deal;
   }
 
   async history(dealId: string, tenantId: string) {
-    await this.requireDeal(dealId, tenantId);
+    const deal = await this.requireDeal(dealId, tenantId);
     return this.prisma.auditLog.findMany({
-      where: { tenantId, entityId: dealId, entityType: 'deal' },
+      where: { tenantId, entityId: deal.id, entityType: 'deal' },
       include: { actor: { select: publicUser } },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async payments(dealId: string, tenantId: string) {
-    await this.requireDeal(dealId, tenantId);
+    const deal = await this.requireDeal(dealId, tenantId);
     const payments = await this.prisma.dealPayment.findMany({
-      where: { tenantId, dealId },
+      where: { tenantId, dealId: deal.id },
       include: { recordedBy: { select: publicUser } },
       orderBy: [{ type: 'asc' }, { createdAt: 'asc' }],
     });
@@ -53,12 +54,12 @@ export class DealDetailUseCase {
   }
 
   async createPayment(dealId: string, actor: DealActor, input: PaymentInput) {
-    await this.requireDeal(dealId, actor.tenantId);
+    const deal = await this.requireDeal(dealId, actor.tenantId);
     return this.prisma.$transaction(async (tx) => {
       const payment = await tx.dealPayment.create({
         data: {
           tenantId: actor.tenantId,
-          dealId,
+          dealId: deal.id,
           type: input.type,
           stageName: input.stageName.trim(),
           amount: BigInt(input.amount),
@@ -73,7 +74,7 @@ export class DealDetailUseCase {
       await tx.auditLog.create({
         data: {
           tenantId: actor.tenantId,
-          entityId: dealId,
+          entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
           action: 'payment_added',
@@ -90,9 +91,9 @@ export class DealDetailUseCase {
     actor: DealActor,
     input: Partial<PaymentInput>
   ) {
-    await this.requireDeal(dealId, actor.tenantId);
+    const deal = await this.requireDeal(dealId, actor.tenantId);
     const existing = await this.prisma.dealPayment.findFirst({
-      where: { id: paymentId, dealId, tenantId: actor.tenantId },
+      where: { id: paymentId, dealId: deal.id, tenantId: actor.tenantId },
     });
     if (!existing) throw new Error('Deal payment not found');
 
@@ -120,7 +121,7 @@ export class DealDetailUseCase {
       await tx.auditLog.create({
         data: {
           tenantId: actor.tenantId,
-          entityId: dealId,
+          entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
           action: 'payment_updated',
@@ -136,9 +137,9 @@ export class DealDetailUseCase {
   }
 
   async deletePayment(dealId: string, paymentId: string, actor: DealActor) {
-    await this.requireDeal(dealId, actor.tenantId);
+    const deal = await this.requireDeal(dealId, actor.tenantId);
     const existing = await this.prisma.dealPayment.findFirst({
-      where: { id: paymentId, dealId, tenantId: actor.tenantId },
+      where: { id: paymentId, dealId: deal.id, tenantId: actor.tenantId },
     });
     if (!existing) throw new Error('Deal payment not found');
 
@@ -147,7 +148,7 @@ export class DealDetailUseCase {
       await tx.auditLog.create({
         data: {
           tenantId: actor.tenantId,
-          entityId: dealId,
+          entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
           action: 'payment_deleted',
@@ -171,14 +172,14 @@ export class DealDetailUseCase {
     actor: DealActor,
     file: Express.Multer.File
   ) {
-    await this.requireDeal(dealId, actor.tenantId);
+    const deal = await this.requireDeal(dealId, actor.tenantId);
     const existing = await this.prisma.dealPayment.findFirst({
-      where: { id: paymentId, dealId, tenantId: actor.tenantId },
+      where: { id: paymentId, dealId: deal.id, tenantId: actor.tenantId },
     });
     if (!existing) throw new Error('Deal payment not found');
 
     const safeOriginalName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const filePath = `${actor.tenantId}/deal/${dealId}/payments/${paymentId}/${Date.now()}_${safeOriginalName}`;
+    const filePath = `${actor.tenantId}/deal/${deal.id}/payments/${paymentId}/${Date.now()}_${safeOriginalName}`;
     await this.storage.upload(filePath, file.buffer);
     const { publicUrl } = this.storage.getPublicUrl(filePath);
 
@@ -196,7 +197,7 @@ export class DealDetailUseCase {
         await tx.auditLog.create({
           data: {
             tenantId: actor.tenantId,
-            entityId: dealId,
+            entityId: deal.id,
             entityType: 'deal',
             actorId: actor.userId,
             action: 'payment_evidence_uploaded',
@@ -220,9 +221,9 @@ export class DealDetailUseCase {
   }
 
   async lostRequests(dealId: string, tenantId: string) {
-    await this.requireDeal(dealId, tenantId);
+    const deal = await this.requireDeal(dealId, tenantId);
     return this.prisma.dealLostRequest.findMany({
-      where: { tenantId, dealId },
+      where: { tenantId, dealId: deal.id },
       include: {
         requestedBy: { select: publicUser },
         reviewedBy: { select: publicUser },
@@ -239,7 +240,7 @@ export class DealDetailUseCase {
       const request = await tx.dealLostRequest.create({
         data: {
           tenantId: actor.tenantId,
-          dealId,
+          dealId: deal.id,
           reason: reason.trim(),
           chronology: chronology.trim(),
           previousStatusId: deal.statusId,
@@ -250,7 +251,7 @@ export class DealDetailUseCase {
       await tx.dealActivity.create({
         data: {
           tenantId: actor.tenantId,
-          dealId,
+          dealId: deal.id,
           actorId: actor.userId,
           activityType: 'lost_requested',
           notes: { create: { tenantId: actor.tenantId, content: `Pengajuan Lost: ${reason.trim()}` } },
@@ -259,7 +260,7 @@ export class DealDetailUseCase {
       await tx.auditLog.create({
         data: {
           tenantId: actor.tenantId,
-          entityId: dealId,
+          entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
           action: 'lost_requested',
@@ -279,7 +280,7 @@ export class DealDetailUseCase {
   ) {
     const deal = await this.requireDeal(dealId, actor.tenantId);
     const request = await this.prisma.dealLostRequest.findFirst({
-      where: { id: requestId, dealId, tenantId: actor.tenantId, status: 'PENDING' },
+      where: { id: requestId, dealId: deal.id, tenantId: actor.tenantId, status: 'PENDING' },
     });
     if (!request) throw new Error('Pending Lost request not found');
     if (request.requestedById === actor.userId) {
@@ -299,7 +300,7 @@ export class DealDetailUseCase {
 
     return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.dealLostRequest.updateMany({
-        where: { id: requestId, dealId, tenantId: actor.tenantId, status: 'PENDING' },
+        where: { id: requestId, dealId: deal.id, tenantId: actor.tenantId, status: 'PENDING' },
         data: {
           status: decision,
           activeGuard: null,
@@ -312,9 +313,9 @@ export class DealDetailUseCase {
 
       if (decision === 'APPROVED') {
         // Deal Lost tidak lagi memegang unit.
-        await syncDealUnit(tx, actor.tenantId, await lockDeal(tx, dealId, actor.tenantId), null);
-        await tx.deal.update({
-          where: { id: dealId },
+        await syncDealUnit(tx, actor.tenantId, await lockDeal(tx, deal.id, actor.tenantId), null);
+        await tx.lead.update({
+          where: { id: deal.id },
           data: {
             statusId: lostStatus!.id,
             lostReason: request.reason,
@@ -322,50 +323,48 @@ export class DealDetailUseCase {
             closingDate: new Date(),
           },
         });
-        if (deal.leadId) {
-          const lead = await tx.lead.findFirst({
-            where: { id: deal.leadId, tenantId: actor.tenantId, isDeleted: false },
-            select: { id: true, customerId: true, archivedAt: true },
+        const lead = await tx.lead.findFirst({
+          where: { id: deal.id, tenantId: actor.tenantId, isDeleted: false },
+          select: { id: true, customerId: true, archivedAt: true },
+        });
+        if (lead) {
+          const archivedAt = lead.archivedAt ?? new Date();
+          await tx.lead.update({
+            where: { id: lead.id },
+            data: {
+              archiveCategory: 'DEAL_LOST',
+              archiveReason: request.reason.slice(0, 500),
+              archivedAt,
+              archivedById: actor.userId,
+            },
           });
-          if (lead) {
-            const archivedAt = lead.archivedAt ?? new Date();
-            await tx.lead.update({
-              where: { id: lead.id },
-              data: {
-                archiveCategory: 'DEAL_LOST',
-                archiveReason: request.reason.slice(0, 500),
-                archivedAt,
-                archivedById: actor.userId,
-              },
-            });
-            await tx.leadActivity.create({
-              data: {
-                tenantId: actor.tenantId,
-                leadId: lead.id,
-                customerId: lead.customerId,
-                actorId: actor.userId,
-                activityType: 'archive',
-                notes: { create: { tenantId: actor.tenantId, content: `Diarsipkan karena Deal Lost: ${request.reason}` } },
-              },
-            });
-            await tx.auditLog.create({
-              data: {
-                tenantId: actor.tenantId,
-                entityId: lead.id,
-                entityType: 'lead',
-                actorId: actor.userId,
-                action: 'archive',
-                changes: { category: 'DEAL_LOST', reason: request.reason, dealId, archivedAt: archivedAt.toISOString() },
-              },
-            });
-          }
+          await tx.leadActivity.create({
+            data: {
+              tenantId: actor.tenantId,
+              leadId: lead.id,
+              customerId: lead.customerId,
+              actorId: actor.userId,
+              activityType: 'archive',
+              notes: { create: { tenantId: actor.tenantId, content: `Diarsipkan karena Deal Lost: ${request.reason}` } },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              tenantId: actor.tenantId,
+              entityId: lead.id,
+              entityType: 'lead',
+              actorId: actor.userId,
+              action: 'archive',
+              changes: { category: 'DEAL_LOST', reason: request.reason, dealId: deal.id, archivedAt: archivedAt.toISOString() },
+            },
+          });
         }
       }
 
       await tx.dealActivity.create({
         data: {
           tenantId: actor.tenantId,
-          dealId,
+          dealId: deal.id,
           actorId: actor.userId,
           activityType: decision === 'APPROVED' ? 'lost_approved' : 'lost_rejected',
           notes: {
@@ -382,7 +381,7 @@ export class DealDetailUseCase {
       await tx.auditLog.create({
         data: {
           tenantId: actor.tenantId,
-          entityId: dealId,
+          entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
           action: decision === 'APPROVED' ? 'lost_approved' : 'lost_rejected',

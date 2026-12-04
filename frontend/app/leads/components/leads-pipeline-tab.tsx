@@ -13,8 +13,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
-import { useLeads } from "@/hooks/use-leads";
+import { type LeadSurveyViewingPayload, useLeads, useLeadSurveyViewing } from "@/hooks/use-leads";
 import { isLeadEvidenceGrandfathered, LeadStageEvidenceDialog } from "@/app/leads/components/lead-stage-evidence-dialog";
+import { AddViewingScheduleDialog } from "@/app/viewings/components/add-viewing-schedule-dialog";
 import { type PipelineStage, usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useProjects } from "@/hooks/use-projects";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
@@ -141,8 +142,10 @@ export function LeadsPipelineTab({
   const [activeLead, setActiveLead] = useState<Lead>();
   const [overStageId, setOverStageId] = useState<string | null>(null);
   const [pendingMove, setPendingMove] = useState<{ lead: Lead; stage: PipelineStage }>();
+  const [pendingSurveyMove, setPendingSurveyMove] = useState<{ lead: Lead; stage: PipelineStage; documents: { name: string; file: File }[] }>();
 
   const leadsQuery = useLeads({ page: 1, limit: 100, useServerPagination: true, additionalParams: { projectId: projectId === "all" ? undefined : projectId, labelId: labelId === "all" ? undefined : labelId,assignedUserId: user?.role === "owner" ? undefined : user?.id, isDeleted: false, converted: false }, getAll: true, fetchAllPages: true });
+  const surveyViewingQuery = useLeadSurveyViewing(pendingSurveyMove?.lead.id, pendingSurveyMove?.stage.id);
   const stagesQuery = usePipelineStages("lead");
   const stages = useMemo(
     () => (stagesQuery.data ?? []).filter((stage) => stage.isActive),
@@ -185,6 +188,14 @@ export function LeadsPipelineTab({
       ? "evidence" as const
       : "allowed" as const;
   };
+  const transitionMove = async (move: { lead: Lead; stage: PipelineStage }, documents: { name: string; file: File }[] = []) => {
+    await leadsQuery.transitionLeadStage({
+      id: move.lead.id,
+      targetStageId: move.stage.id,
+      expectedSourceStageId: move.lead.stageId!,
+      documents,
+    });
+  };
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveLead(undefined);
     setOverStageId(null);
@@ -202,8 +213,12 @@ export function LeadsPipelineTab({
       setPendingMove({ lead: sourceLead, stage: targetStage });
       return;
     }
+    if (targetStage.isSurveyPlan) {
+      setPendingSurveyMove({ lead: sourceLead, stage: targetStage, documents: [] });
+      return;
+    }
     try {
-      await leadsQuery.transitionLeadStage({ id: sourceLead.id, targetStageId: targetStage.id, expectedSourceStageId: sourceLead.stageId! });
+      await transitionMove({ lead: sourceLead, stage: targetStage });
     } catch {
       // Mutation already shows an actionable toast; the card remains in its source lane.
     }
@@ -212,16 +227,27 @@ export function LeadsPipelineTab({
   const confirmMove = async (documents: { name: string; file: File }[]) => {
     if (!pendingMove) return;
     try {
-      await leadsQuery.transitionLeadStage({
-        id: pendingMove.lead.id,
-        targetStageId: pendingMove.stage.id,
-        expectedSourceStageId: pendingMove.lead.stageId!,
-        documents,
-      });
+      if (pendingMove.stage.isSurveyPlan) {
+        setPendingSurveyMove({ ...pendingMove, documents });
+      } else {
+        await transitionMove(pendingMove, documents);
+      }
       setPendingMove(undefined);
     } catch {
       // Keep the dialog and selected files open so the user can correct them.
     }
+  };
+
+  const saveSurveyMove = async (viewing: LeadSurveyViewingPayload) => {
+    if (!pendingSurveyMove) return;
+    await leadsQuery.transitionLeadStageWithViewing({
+      id: pendingSurveyMove.lead.id,
+      targetStageId: pendingSurveyMove.stage.id,
+      expectedSourceStageId: pendingSurveyMove.lead.stageId!,
+      documents: pendingSurveyMove.documents,
+      viewing,
+    });
+    setPendingSurveyMove(undefined);
   };
 
   return (
@@ -275,6 +301,7 @@ export function LeadsPipelineTab({
       )}
 
       {pendingMove && <LeadStageEvidenceDialog lead={pendingMove.lead} stage={pendingMove.stage} stages={sortedStages} open saving={leadsQuery.isTransitioningStage} onCancel={() => setPendingMove(undefined)} onSave={confirmMove} />}
+      <AddViewingScheduleDialog lead={pendingSurveyMove?.lead} open={!!pendingSurveyMove} saving={leadsQuery.isTransitioningStage} loadingExisting={surveyViewingQuery.isLoading} existingViewing={surveyViewingQuery.data} onOpenChange={(open) => !open && setPendingSurveyMove(undefined)} onSave={saveSurveyMove} />
       {/* Legacy dialog retained below only temporarily during source transition.
       <Dialog open={!!pendingMove} onOpenChange={(open) => !open && !isMoving && setPendingMove(undefined)}>
         <DialogContent className="sm:max-w-lg">

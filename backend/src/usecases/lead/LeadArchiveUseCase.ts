@@ -13,7 +13,6 @@ const include = {
   stage: { select: { id: true, name: true, color: true } },
   assignedUser: { select: userSelect },
   archivedBy: { select: userSelect },
-  _count: { select: { deals: true } },
 } satisfies Prisma.LeadInclude;
 
 export class LeadArchiveUseCase {
@@ -64,7 +63,7 @@ export class LeadArchiveUseCase {
       if (group.archiveCategory === 'NOT_QUALIFIED') summary.notQualified = count;
       if (group.archiveCategory === 'DEAL_LOST') summary.dealLost = count;
     }
-    return { data: rows.map(({ _count, ...row }) => ({ ...row, name: [row.customer.firstName, row.customer.lastName].filter(Boolean).join(' '), hasDeals: _count.deals > 0 })), meta: { total, page: filters.page, limit: filters.limit, totalPages: Math.ceil(total / filters.limit) }, summary };
+    return { data: rows.map((row) => ({ ...row, name: [row.customer.firstName, row.customer.lastName].filter(Boolean).join(' '), hasDeals: row.isDeal })), meta: { total, page: filters.page, limit: filters.limit, totalPages: Math.ceil(total / filters.limit) }, summary };
   }
 
   async archive(id: string, tenantId: string, actorId: string | undefined, input: { category: LeadArchiveCategory; reason?: string | null }, role?: string) {
@@ -106,7 +105,7 @@ export class LeadArchiveUseCase {
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.lead.findMany({ where: { id: { in: ids }, ...this.scope(tenantId, role, userId), archivedAt: { not: null } }, select: { id: true } });
       if (rows.length !== ids.length) throw new Error('One or more archived Leads were not found');
-      const linkedDealCount = await tx.deal.count({ where: { tenantId, leadId: { in: ids } } });
+      const linkedDealCount = await tx.lead.count({ where: { tenantId, id: { in: ids }, isDeal: true } });
       if (linkedDealCount > 0) {
         throw new Error('Lead with an existing Deal cannot be permanently deleted');
       }

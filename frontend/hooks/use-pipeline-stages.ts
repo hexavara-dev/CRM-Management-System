@@ -38,6 +38,8 @@ export interface PipelineStage {
   isTerminalStage: boolean;
   /** Khusus Deal: tahapan yang dihitung sebagai Won Deals (maks. satu). */
   isWonStage: boolean;
+  /** Khusus Lead: tahapan yang merepresentasikan rencana survey atau presentasi. */
+  isSurveyPlan: boolean;
   evidences: StageEvidence[];
   /** Jumlah Lead (atau Deal) di tahapan ini. */
   itemCount: number;
@@ -52,6 +54,8 @@ export type PipelineStagePayload = {
   isTerminalStage: boolean;
   /** Hanya dikirim untuk pipeline Deal. */
   isWonStage?: boolean;
+  /** Hanya dikirim untuk pipeline Lead. */
+  isSurveyPlan?: boolean;
   evidences: StageEvidence[];
 };
 

@@ -1,4 +1,4 @@
-import type { Lead, Deal, LeadActivity, Status, Stage, Prisma, PrismaClient } from '@prisma/client';
+import type { Lead, LeadActivity, Status, Stage, Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaGenericRepository } from '../../infrastructure/repositories/PrismaGenericRepository.js';
 import type { CreateLeadDTO, UpdateLeadDTO } from '../../presentation/dtos/LeadDTO.js';
 import { grandfatheredStageIds, isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
@@ -15,7 +15,7 @@ const USER_PUBLIC_FIELDS = {
 export class LeadUseCases {
   constructor(
     private leadRepository: PrismaGenericRepository<Lead, Prisma.LeadDelegate>,
-    private dealRepository: PrismaGenericRepository<Deal, Prisma.DealDelegate>,
+    private _dealRepository: PrismaGenericRepository<Lead, Prisma.LeadDelegate>,
     private leadActivityRepository?: PrismaGenericRepository<
       LeadActivity,
       Prisma.LeadActivityDelegate
@@ -382,6 +382,10 @@ export class LeadUseCases {
 
     const lead: any = await this.getLead(id, tenantId, role, currentUserId);
 
+    if (lead.isDeal && [dto.statusId, dto.stageId, dto.assignedUserId, dto.sourceId, dto.type].some((value) => value !== undefined)) {
+      throw new Error('Deal pipeline fields must be updated from Deal Management');
+    }
+
     if (!tenantId) throw new Error('Tenant context missing');
     await this.validateRelations(dto, tenantId);
     if (this.prisma) {
@@ -521,7 +525,8 @@ export class LeadUseCases {
   }
 
   async deleteLead(id: string, tenantId?: string, role?: string, currentUserId?: string) {
-    await this.getLead(id, tenantId, role, currentUserId);
+    const lead = await this.getLead(id, tenantId, role, currentUserId);
+    if ((lead as { isDeal?: boolean }).isDeal) throw new Error('Deal status must be updated from Deal Management');
     throw new Error('Conflict: Lead harus diarsipkan dengan kategori melalui aksi Arsipkan Lead.');
   }
 
@@ -690,6 +695,7 @@ export class LeadUseCases {
     }
 
     const lead: any = await this.getLead(id, tenantId, role, currentUserId);
+    if (lead.isDeal) throw new Error('Deal stage must be updated from Deal Management');
 
     const grandfatheredForStage = this.prisma
       ? await isEvidenceGrandfathered(this.prisma, tenantId, 'lead', lead, stage)

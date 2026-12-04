@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { DEAL_LEAD_INCLUDE, presentDeal } from '../deal/dealLead.js';
 
 export interface StatisticsResult {
   totalProjectActive: number;
@@ -55,19 +56,28 @@ export class StatisticsUseCases {
             },
           }
         : {};
+    const dealDateFilter =
+      dateRange?.start || dateRange?.end
+        ? {
+            dealCreatedAt: {
+              ...(dateRange.start ? { gte: dateRange.start } : {}),
+              ...(dateRange.end ? { lte: dateRange.end } : {}),
+            },
+          }
+        : {};
 
     const currentMonthStart = new Date();
     currentMonthStart.setDate(1);
     currentMonthStart.setHours(0, 0, 0, 0);
     const percentageChange = (current: number, previous: number) =>
       previous === 0 ? (current === 0 ? 0 : null) : Math.round(((current - previous) / previous) * 100);
-    const openDealStatus: Prisma.DealWhereInput = {
+    const openDealStatus: Prisma.LeadWhereInput = {
       OR: [
         { statusId: null },
         { status: { is: { isClosingStatus: false, isFailedStatus: false } } },
       ],
     };
-    const nonLostDealStatus: Prisma.DealWhereInput = {
+    const nonLostDealStatus: Prisma.LeadWhereInput = {
       OR: [{ statusId: null }, { status: { is: { isFailedStatus: false } } }],
     };
 
@@ -77,28 +87,31 @@ export class StatisticsUseCases {
     });
 
     // 2. Ongoing Deals
-    const ongoingDeals = await this.prisma.deal.count({
+    const ongoingDeals = await this.prisma.lead.count({
       where: {
         tenantId,
-        ...dateFilter,
+        isDeal: true,
+        ...dealDateFilter,
         ...openDealStatus,
       },
     });
 
     // 3. Won Deals
-    const wonDeals = await this.prisma.deal.count({
+    const wonDeals = await this.prisma.lead.count({
       where: {
         tenantId,
-        ...dateFilter,
+        isDeal: true,
+        ...dealDateFilter,
         status: { is: { isClosingStatus: true } },
       },
     });
 
     // 4. Lost Deals
-    const lostDeals = await this.prisma.deal.count({
+    const lostDeals = await this.prisma.lead.count({
       where: {
         tenantId,
-        ...dateFilter,
+        isDeal: true,
+        ...dealDateFilter,
         status: { isFailedStatus: true },
       },
     });
@@ -134,14 +147,15 @@ export class StatisticsUseCases {
     }
 
     // 6. Average Time to Close Deal (Time from creation to closingDate)
-    const closedDeals = await this.prisma.deal.findMany({
+    const closedDeals = await this.prisma.lead.findMany({
       where: {
         tenantId,
+        isDeal: true,
         closingDate: { not: null },
-        ...dateFilter,
+        ...dealDateFilter,
       },
       select: {
-        createdAt: true,
+        dealCreatedAt: true,
         closingDate: true,
       },
       take: 1000,
@@ -156,22 +170,23 @@ export class StatisticsUseCases {
     let avgTimeDealCloseDays = 0;
     if (closedDeals.length > 0) {
       const totalTime = closedDeals.reduce((acc, deal) => {
-        return acc + (new Date(deal.closingDate!).getTime() - deal.createdAt.getTime());
+        return acc + (new Date(deal.closingDate!).getTime() - deal.dealCreatedAt!.getTime());
       }, 0);
       avgTimeDealCloseDays = Math.round(totalTime / closedDeals.length / (1000 * 60 * 60 * 24));
     }
 
     // 7. Average Deal Value
-    const avgDealValueResult = await this.prisma.deal.aggregate({
-      where: { tenantId, ...dateFilter },
+    const avgDealValueResult = await this.prisma.lead.aggregate({
+      where: { tenantId, isDeal: true, ...dealDateFilter },
       _avg: { amount: true },
     });
 
     // 8. Average Won Value
-    const avgWonValueResult = await this.prisma.deal.aggregate({
+    const avgWonValueResult = await this.prisma.lead.aggregate({
       where: {
         tenantId,
-        ...dateFilter,
+        isDeal: true,
+        ...dealDateFilter,
         status: { is: { isClosingStatus: true } },
       },
       _avg: { amount: true },
@@ -181,12 +196,13 @@ export class StatisticsUseCases {
     const avgWonValue = Number(avgWonValueResult._avg.amount || 0);
 
     // 9. Sales Trend by Month
-    const wonDealsForTrend = await this.prisma.deal.findMany({
+    const wonDealsForTrend = await this.prisma.lead.findMany({
       where: {
         tenantId,
+        isDeal: true,
         status: { is: { isClosingStatus: true } },
         closingDate: { not: null },
-        ...dateFilter,
+        ...dealDateFilter,
       },
       select: {
         amount: true,
@@ -234,21 +250,13 @@ export class StatisticsUseCases {
     });
 
     // 11. Recent Deals
-    const recentDeals = await this.prisma.deal.findMany({
-      where: { tenantId, ...dateFilter, ...nonLostDealStatus },
-      orderBy: { createdAt: 'desc' },
+    const recentDealRows = await this.prisma.lead.findMany({
+      where: { tenantId, isDeal: true, ...dealDateFilter, ...nonLostDealStatus },
+      orderBy: { dealCreatedAt: 'desc' },
       take: 5,
-      include: {
-        lead: {
-          include: {
-            customer: true,
-          },
-        },
-        status: true,
-        stage: true,
-        assignedUser: { select: { name: true, email: true } },
-      },
+      include: DEAL_LEAD_INCLUDE,
     });
+    const recentDeals = recentDealRows.map((deal) => presentDeal(deal));
 
     // 12. Pending Tasks
     // `Task` schema does not have `createdAt` field, so we omit `dateFilter`.
@@ -288,9 +296,9 @@ export class StatisticsUseCases {
         this.prisma.product.count({ where: { tenantId, isActive: true, createdAt: { lt: currentMonthStart } } }),
         this.prisma.product.count({ where: { tenantId, variants: { some: {} }, createdAt: { lt: currentMonthStart } } }),
         this.prisma.productUnit.count({ where: { tenantId, createdAt: { lt: currentMonthStart } } }),
-        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, ...openDealStatus } }),
-        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, status: { is: { isClosingStatus: true } } } }),
-        this.prisma.deal.count({ where: { tenantId, createdAt: { lt: currentMonthStart }, status: { isFailedStatus: true } } }),
+        this.prisma.lead.count({ where: { tenantId, isDeal: true, dealCreatedAt: { lt: currentMonthStart }, ...openDealStatus } }),
+        this.prisma.lead.count({ where: { tenantId, isDeal: true, dealCreatedAt: { lt: currentMonthStart }, status: { is: { isClosingStatus: true } } } }),
+        this.prisma.lead.count({ where: { tenantId, isDeal: true, dealCreatedAt: { lt: currentMonthStart }, status: { isFailedStatus: true } } }),
       ]);
 
     const [leadStageCounts, dealStageCounts, upcomingVisits, unitStatusCounts, stockTotals] =
@@ -298,12 +306,12 @@ export class StatisticsUseCases {
         this.prisma.lead.groupBy({
           by: ['stageId'],
           // Sama dengan daftar Leads Management: Lead yang diarsipkan tidak dihitung.
-          where: { tenantId, isDeleted: false, archivedAt: null, stageId: { not: null } },
+          where: { tenantId, isDeal: false, isDeleted: false, archivedAt: null, stageId: { not: null } },
           _count: { _all: true },
         }),
-        this.prisma.deal.groupBy({
+        this.prisma.lead.groupBy({
           by: ['stageId'],
-          where: { tenantId, stageId: { not: null }, ...nonLostDealStatus },
+          where: { tenantId, isDeal: true, stageId: { not: null }, ...nonLostDealStatus },
           _count: { _all: true },
         }),
         this.prisma.viewing.findMany({

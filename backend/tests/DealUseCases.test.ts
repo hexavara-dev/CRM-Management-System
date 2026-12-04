@@ -101,26 +101,35 @@ describe('DealUseCases.deleteDeal', () => {
   it('removes tenant-owned child data while preserving inventory history', async () => {
     const recordUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
     const attachmentDeleteMany = jest.fn().mockResolvedValue({ count: 2 });
-    const dealDeleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const demote = jest.fn().mockResolvedValue({ count: 1 });
+    const deal = {
+      id: 'deal-1', tenantId: 'tenant-1', customerId: 'customer-1', isDeal: true,
+      preDealState: { assignedUserId: null, sourceId: null, stageId: null, statusId: null, type: null, evidenceGrandfatheredStageIds: null },
+      unitId: null, unitClaimed: false, stageId: null, statusId: null, amount: null,
+      refCode: 'DEAL-1', dealType: null, expectedAmount: null, currency: 'IDR', expectedClosingDate: null,
+      closingDate: null, lostReason: null, lostNotes: null, paymentMethod: 'CASH', bankName: null,
+      dealNotes: null, financingBankId: null, dealCreatedAt: new Date(), updatedAt: new Date(), confirmedAt: null,
+      dealEvidenceGrandfatheredStageIds: null, assignedUserId: null, sourceId: null, converted: true,
+      convertedDate: new Date(), createdAt: new Date(), projectId: null, productVariantId: null, priority: 'MEDIUM',
+      type: null, budget: null, needsNotes: null, customer: {}, source: null, stage: null, status: null,
+      assignedUser: null, unit: null, financingBank: null, dealActivities: [], dealAttachments: [], dealPayments: [], dealLostRequests: [],
+    };
     const transaction = jest.fn(async (callback: (tx: any) => Promise<any>) =>
       callback({
         record: { updateMany: recordUpdateMany },
         attachment: { deleteMany: attachmentDeleteMany },
-        deal: {
-          deleteMany: dealDeleteMany,
-          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-          findFirst: jest.fn().mockResolvedValue({ unitId: null, unitClaimed: false, leadId: null }),
-        },
+        lead: { updateMany: demote, findFirst: jest.fn().mockResolvedValue(deal) },
+        user: { findFirst: jest.fn().mockResolvedValue(null) },
+        source: { findFirst: jest.fn().mockResolvedValue(null) },
+        stage: { findFirst: jest.fn().mockResolvedValue(null) },
+        status: { findFirst: jest.fn().mockResolvedValue(null) },
+        dealActivity: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        dealPayment: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        dealLostRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
       })
     );
     const prisma = {
-      deal: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 'deal-1',
-          tenantId: 'tenant-1',
-          payments: [],
-        }),
-      },
+      lead: { findFirst: jest.fn().mockResolvedValue(deal) },
       $transaction: transaction,
     } as any;
     const useCases = new DealUseCases(
@@ -142,9 +151,10 @@ describe('DealUseCases.deleteDeal', () => {
     expect(attachmentDeleteMany).toHaveBeenCalledWith({
       where: { dealId: 'deal-1', tenantId: 'tenant-1' },
     });
-    expect(dealDeleteMany).toHaveBeenCalledWith({
-      where: { id: 'deal-1', tenantId: 'tenant-1' },
-    });
+    expect(demote).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 'deal-1', tenantId: 'tenant-1', isDeal: true },
+      data: expect.objectContaining({ isDeal: false, converted: false }),
+    }));
     expect(result.id).toBe('deal-1');
   });
 });

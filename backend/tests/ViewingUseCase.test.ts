@@ -1,5 +1,16 @@
 import { jest } from '@jest/globals';
-import { ViewingUseCase } from '../src/usecases/viewing/ViewingUseCase.js';
+import { isManualViewingStatus, ViewingUseCase } from '../src/usecases/viewing/ViewingUseCase.js';
+
+describe('manual viewing statuses', () => {
+  it.each(['Terjadwal', 'Reschedule', 'Selesai', 'Dibatalkan'])('accepts %s as a manual Visit status', (name) => {
+    expect(isManualViewingStatus({ name, type: 'viewing' } as never)).toBe(true);
+  });
+
+  it('rejects legacy or non-Visit statuses from the manual Visit form', () => {
+    expect(isManualViewingStatus({ name: 'sudah visit', type: 'viewing' } as never)).toBe(false);
+    expect(isManualViewingStatus({ name: 'Selesai', type: 'lead' } as never)).toBe(false);
+  });
+});
 
 describe('ViewingUseCase durationMinutes', () => {
   const build = () => {
