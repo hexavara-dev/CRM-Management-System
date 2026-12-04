@@ -70,6 +70,14 @@ export interface ProjectDetail extends ProjectLocation {
       currentPrice: number;
       minPrice: number | null;
       stock: number;
+      priceAdditions: {
+        id: string;
+        name: string;
+        type: "NOMINAL" | "PERCENTAGE";
+        value: number;
+        description: string | null;
+        sortOrder: number;
+      }[];
       isActive: boolean;
       unitCount: number;
     }[];
@@ -156,6 +164,14 @@ export interface CreateProjectPayload {
       code?: string;
       basePrice: number;
       stock: number;
+      priceAdditions: {
+        id?: string;
+        name: string;
+        type: "NOMINAL" | "PERCENTAGE";
+        value: number;
+        description?: string;
+        sortOrder: number;
+      }[];
       attributes: {
         name: string;
         code: string;

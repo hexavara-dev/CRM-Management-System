@@ -10,14 +10,15 @@ const check = (key: string | undefined, newLocation: boolean, newUnit: boolean) 
   assertUnitsOnLeaves([unit(key)], locations, { location: () => newLocation, unit: () => newUnit });
 
 describe('assertUnitsOnLeaves', () => {
-  it('accepts units on the lowest location or on the project root', () => {
+  it('accepts units on the lowest location or on a project root without sub-locations', () => {
     expect(() => check('floor', true, true)).not.toThrow();
-    expect(() => check(undefined, true, true)).not.toThrow();
+    expect(() => assertUnitsOnLeaves([unit()], [], { location: () => true, unit: () => true })).not.toThrow();
   });
 
-  it('rejects a new sub-location under units and a new unit above sub-locations', () => {
+  it('rejects a new sub-location under units, a new unit above sub-locations, and root units with root children', () => {
     expect(() => check('tower', true, false)).toThrow(/Invalid location: Tower sudah memiliki unit/);
     expect(() => check('tower', false, true)).toThrow(/Invalid unit location: Tower memiliki sub-lokasi/);
+    expect(() => check(undefined, true, true)).toThrow(/Invalid root location: Project memiliki unit langsung/);
   });
 
   it('keeps existing data savable', () => {

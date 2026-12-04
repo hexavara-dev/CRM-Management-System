@@ -21,6 +21,14 @@ export type UnitDetail = {
   landArea: string;
   price: number;
   basePrice: number;
+  priceAdditions: {
+    id: string;
+    name: string;
+    type: "NOMINAL" | "PERCENTAGE";
+    value: number;
+    description: string | null;
+    sortOrder: number;
+  }[];
   promo: number;
   finalPrice: number;
   images: string[];

@@ -89,6 +89,15 @@ export function assertUnitsOnLeaves(
   const nameOf = new Map(locations.map((location) => [location.key, location.name]));
   const withUnits = new Set(units.flatMap((unit) => (unit.locationKey ? [unit.locationKey] : [])));
   const withChildren = new Set(locations.flatMap((location) => (location.parentKey ? [location.parentKey] : [])));
+  const rootUnits = units.filter((unit) => !unit.locationKey);
+  const rootLocations = locations.filter((location) => !location.parentKey);
+  if (
+    rootUnits.length > 0 &&
+    rootLocations.length > 0 &&
+    (rootUnits.some(isNew.unit) || rootLocations.some(isNew.location))
+  ) {
+    throw new Error('Invalid root location: Project memiliki unit langsung, jadi tidak dapat memiliki sub-lokasi.');
+  }
   for (const location of locations) {
     if (location.parentKey && withUnits.has(location.parentKey) && isNew.location(location)) {
       throw new Error(`Invalid location: ${nameOf.get(location.parentKey)} sudah memiliki unit, jadi tidak dapat diberi sub-lokasi.`);

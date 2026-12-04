@@ -9,7 +9,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { cn } from "@/lib/utils";
 import type { UnitType } from "./unit-type-step";
@@ -18,14 +17,22 @@ import { AddUnitDialog } from "./add-unit-dialog";
 import { DetailStat } from "./detail-stat";
 import { TreeRow } from "./tree-row";
 import { toast } from "sonner";
+import {
+  ROOT,
+  addLocation,
+  childrenOf,
+  descendantsOf,
+  flattenLocationTree,
+  findLocation,
+  removeLocation,
+  type LocationNode,
+} from "./location-tree";
 
-/** Flat list; parentId "root" = langsung di bawah proyek. */
-export type LocationNode = { id: string; persistedId?: string; parentId: string; name: string; level: string };
 /** Unit fisik; dimiliki oleh lokasi terbawah (block) melalui locationId. */
 /** locked: unit punya reservasi/deal, status mengikuti transaksi dan tidak bisa ditandai terjual manual. */
 export type UnitItem = { id: string; persistedId?: string; locationId: string; code: string; type: string; typeVariantKey: string; typeVariantName: string; status: string; locked?: boolean };
 
-const ROOT = "root";
+export type { LocationNode } from "./location-tree";
 const LEVEL_SUGGESTIONS = ["Cluster", "Zone", "Block", "Tower", "Floor"];
 /** Kolom status di daftar sublokasi; Booked dihitung sebagai Reserved. */
 const CHILD_STATUSES = [
@@ -60,28 +67,32 @@ export function HierarchyStep({
   const [pendingDelete, setPendingDelete] = useState<LocationNode | null>(null);
 
   const rootName = projectName || "Project";
+  const flattenNodes = () => flattenLocationTree(nodes);
+  const flattenParentId = (id: string) => flattenNodes().find((node) => node.id === id)?.parentId ?? ROOT;
   const kids = (pid: string) =>
-    nodes.filter((n) => n.parentId === pid).sort((a, b) => UNIT_CODE_SORTER.compare(a.name, b.name));
-  const descendants = (id: string): LocationNode[] => kids(id).flatMap((k) => [k, ...descendants(k.id)]);
+    [...childrenOf(nodes, pid)].sort((a, b) => UNIT_CODE_SORTER.compare(a.name, b.name));
+  const descendants = (id: string): LocationNode[] => descendantsOf(nodes, id);
   const unitCount = (id: string) => units.filter((u) => u.locationId === id).length;
   const totalUnits = (id: string) => [id, ...descendants(id).map((d) => d.id)].reduce((s, x) => s + unitCount(x), 0);
   /** Path leluhur tanpa proyek dan tanpa lokasi itu sendiri, mis. "Cluster Anggrek > Zone B". */
   const pathOf = (id: string) => {
     const names: string[] = [];
-    let cur = nodes.find((n) => n.id === id);
-    while (cur && cur.parentId !== ROOT) {
-      const parentId = cur.parentId;
-      cur = nodes.find((n) => n.id === parentId);
-      if (cur) names.unshift(cur.name);
+    let parentId = flattenParentId(id);
+    while (parentId !== ROOT) {
+      const parent = findLocation(nodes, parentId);
+      if (!parent) break;
+      names.unshift(parent.name);
+      parentId = flattenParentId(parent.id);
     }
     return names.join(" > ");
   };
 
-  const selected = nodes.find((n) => n.id === selectedId) ?? { id: ROOT, parentId: "", name: rootName, level: "Project" };
+  const selected = findLocation(nodes, selectedId) ?? { id: ROOT, name: rootName, level: "Project", children: [] };
   const children = kids(selected.id);
   // Unit selalu dimiliki node terbawah aktual. Nama level bebas (Cluster, Zona,
   // Blok, Tower, atau level lain) dan tidak menentukan apakah unit boleh dibuat.
-  const isLeaf = selected.id !== ROOT && children.length === 0;
+  // Root juga menjadi leaf ketika belum punya child, sehingga unit dapat langsung ditempel ke Project.
+  const canManageUnits = children.length === 0;
   const selectedUnits = units.filter((u) => u.locationId === selected.id);
   const sortedSelectedUnits = [...selectedUnits].sort((a, b) => UNIT_CODE_SORTER.compare(a.code, b.code));
   const isUnitOrderSorted = selectedUnits.every((unit, index) => unit.id === sortedSelectedUnits[index]?.id);
@@ -120,19 +131,27 @@ export function HierarchyStep({
     });
 
   // Lokasi yang sudah berisi unit tidak boleh diberi sub-lokasi; unit hanya ada di lokasi paling bawah.
-  const holdsUnits = (id: string) => id !== ROOT && unitCount(id) > 0;
-  const openAdd = (parentId: string) =>
-    setDraft({ id: null, parentId: holdsUnits(parentId) ? selected.parentId : parentId, name: "", level: "" });
-  const openEdit = (n: LocationNode) => setDraft({ id: n.id, parentId: n.parentId, name: n.name, level: n.level });
+  const holdsUnits = (id: string) => unitCount(id) > 0;
+  const openAdd = (parentId: string) => {
+    if (parentId === ROOT && holdsUnits(ROOT)) {
+      toast.error("Project sudah memiliki unit langsung. Hapus atau pindahkan unit tersebut sebelum menambahkan level lokasi.");
+      return;
+    }
+    setDraft({ id: null, parentId: holdsUnits(parentId) ? flattenParentId(parentId) : parentId, name: "", level: "" });
+  };
+  const openEdit = (n: LocationNode) => {
+    const parentId = flattenParentId(n.id);
+    setDraft({ id: n.id, parentId, name: n.name, level: n.level });
+  };
 
   const remove = (id: string) => {
     if (kids(id).length > 0) {
-      const name = nodes.find((node) => node.id === id)?.name ?? "Level";
+      const name = findLocation(nodes, id)?.name ?? "Level";
       toast.error(`Level ${name} belum bisa dihapus karena masih memiliki level di bawahnya. Hapus level di bawahnya terlebih dahulu.`);
       return;
     }
     const gone = new Set([id, ...descendants(id).map((d) => d.id)]);
-    onChange(nodes.filter((n) => !gone.has(n.id)));
+    onChange(removeLocation(nodes, id));
     onUnitsChange(units.filter((u) => !gone.has(u.locationId)));
     if (gone.has(selectedId)) setSelectedId(ROOT);
   };
@@ -141,13 +160,19 @@ export function HierarchyStep({
     e.preventDefault();
     if (!draft) return;
     const name = draft.name.trim();
-    if (nodes.some((item) => item.id !== draft.id && item.parentId === draft.parentId && item.name.trim().toLowerCase() === name.toLowerCase())) {
+    const previous = draft.id ? findLocation(nodes, draft.id) : undefined;
+    const parentChanged = !previous || flattenParentId(previous.id) !== draft.parentId;
+    if (holdsUnits(draft.parentId) && parentChanged) {
+      toast.error("Lokasi induk sudah memiliki unit. Unit hanya dapat berada pada lokasi tanpa sublokasi.");
+      return;
+    }
+    if (flattenNodes().some((item) => item.id !== draft.id && item.parentId === draft.parentId && item.name.trim().toLowerCase() === name.toLowerCase())) {
       toast.error(`Lokasi "${name}" sudah ada di parent yang sama. Gunakan nama lain.`);
       return;
     }
-    const previous = nodes.find((item) => item.id === draft.id);
-    const node: LocationNode = { id: draft.id ?? crypto.randomUUID(), ...(previous?.persistedId ? { persistedId: previous.persistedId } : {}), parentId: draft.parentId, name, level: draft.level.trim() };
-    onChange(draft.id ? nodes.map((n) => (n.id === draft.id ? node : n)) : [...nodes, node]);
+    const node: LocationNode = { id: draft.id ?? crypto.randomUUID(), ...(previous?.persistedId ? { persistedId: previous.persistedId } : {}), name, level: draft.level.trim(), children: previous?.children ?? [] };
+    const withoutPrevious = draft.id ? removeLocation(nodes, draft.id) : nodes;
+    onChange(addLocation(withoutPrevious, draft.parentId, node));
     if (!draft.id) setExpanded((s) => new Set(s).add(draft.parentId));
     setDraft(null);
   };
@@ -185,8 +210,11 @@ export function HierarchyStep({
 
   // Saat edit, parent tidak boleh diri sendiri atau turunannya (mencegah siklus).
   const blocked = new Set(draft?.id ? [draft.id, ...descendants(draft.id).map((d) => d.id)] : []);
-  const currentParentId = nodes.find((n) => n.id === draft?.id)?.parentId;
-  const parentOptions = [{ id: ROOT, name: rootName, level: "Project" }, ...nodes.filter((n) => !blocked.has(n.id) && (!holdsUnits(n.id) || n.id === currentParentId))];
+  const currentParentId = draft?.id ? flattenParentId(draft.id) : undefined;
+  const parentOptions = [
+    ...(!holdsUnits(ROOT) || currentParentId === ROOT ? [{ id: ROOT, name: rootName, level: "Project" }] : []),
+    ...flattenNodes().filter((n) => !blocked.has(n.id) && (!holdsUnits(n.id) || n.id === currentParentId)),
+  ];
 
   return (
     <section className="space-y-4">
@@ -199,7 +227,7 @@ export function HierarchyStep({
         <div className="flex h-[70vh] min-h-[420px] max-h-[600px] flex-col rounded-lg border border-[#E4E4E7] p-4">
           <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#1f1f1f]">Project Location Structure</span>
-            <Button type="button" variant="outline" onClick={() => openAdd(selectedId)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+            <Button type="button" variant="outline" onClick={() => openAdd(selectedId)} disabled={selected.id === ROOT && holdsUnits(ROOT)} title={selected.id === ROOT && holdsUnits(ROOT) ? "Hapus atau pindahkan unit langsung sebelum menambahkan level lokasi." : undefined} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
               <Plus className="size-3.5" />
               Add Level
             </Button>
@@ -294,44 +322,48 @@ export function HierarchyStep({
             </div>
           )}
 
-          {(isLeaf || selectedUnits.length > 0) && (
+          {(canManageUnits || selectedUnits.length > 0) && (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               <div className="flex shrink-0 items-center justify-between gap-3">
                 <h4 className="text-sm font-semibold text-[#1f1f1f]">
-                  {isLeaf ? "Daftar Unit" : `Unit langsung di ${selected.name}`}
+                  {canManageUnits ? "Daftar Unit" : `Unit langsung di ${selected.name}`}
                 </h4>
                 <div className="flex items-center gap-2">
                   <Button type="button" variant="outline" onClick={sortSelectedUnits} disabled={selectedUnits.length < 2 || isUnitOrderSorted} className="h-8 gap-1 rounded-lg px-3 text-xs">
                     <ArrowUpDown className="size-3.5" />
                     Sort Unit
                   </Button>
-                  {isLeaf && <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+                  {canManageUnits && <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
                     <Plus className="size-3.5" />
                     Add Unit
                   </Button>}
                 </div>
               </div>
               <ScrollArea className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]">
-                <div className="min-w-[560px] overflow-x-auto">
-                <Table className="text-xs">
-                  <TableHeader className="sticky top-0 z-10">
-                    <TableRow>
+                <div className="min-w-0 overflow-hidden">
+                <table className="w-full table-fixed text-xs">
+                  <colgroup>
+                    <col className="w-[25%]" />
+                    <col className="w-[32%]" />
+                    <col className="w-[35%]" />
+                    <col className="w-[8%]" />
+                  </colgroup>
+                  <thead className="sticky top-0 z-10 bg-surface">
+                    <tr className="border-b">
                       {["No Unit", "Type", "Status Unit", "Action"].map((h) => (
-                        <TableHead key={h} className="h-10 whitespace-nowrap text-xs font-medium text-[#1f1f1f]">{h}</TableHead>
+                        <th key={h} className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-[#1f1f1f]", h === "Action" && "text-center")}>{h}</th>
                       ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                    </tr>
+                  </thead>
+                  <tbody>
                     {selectedUnits.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={4} className="h-20 text-center text-[#9CA3AF]">Belum ada unit di lokasi ini.</TableCell>
-                      </TableRow>
+                      <tr><td colSpan={4} className="h-20 text-center text-[#9CA3AF]">Belum ada unit di lokasi ini.</td></tr>
                     ) : (
                       selectedUnits.map((u) => (
-                        <TableRow key={u.id}>
-                          <TableCell className="whitespace-nowrap">{u.code}</TableCell>
-                          <TableCell>{u.type}{u.typeVariantName && ` (${u.typeVariantName})`}</TableCell>
-                          <TableCell>
+                        <tr key={u.id} className="border-b last:border-0">
+                          <td className="truncate px-3 py-3 whitespace-nowrap" title={u.code}>{u.code}</td>
+                          <td className="truncate px-3 py-3" title={`${u.type}${u.typeVariantName ? ` (${u.typeVariantName})` : ""}`}>{u.type}{u.typeVariantName && ` (${u.typeVariantName})`}</td>
+                          <td className="px-3 py-3">
                             {/* Unit tanpa reservasi/deal: status bisa diatur (Available, Sold, Blocked). */}
                             {!u.locked && isManualUnitStatus(u.status) ? (
                               <UnitStatusSelect
@@ -342,17 +374,17 @@ export function HierarchyStep({
                             ) : (
                               <span title={u.locked ? "Status mengikuti reservasi atau deal." : undefined}>{u.status}</span>
                             )}
-                          </TableCell>
-                          <TableCell>
+                          </td>
+                          <td className="px-2 py-3 text-center">
                             <button type="button" aria-label="Delete unit" onClick={() => onUnitsChange(units.filter((x) => x.id !== u.id))} className="cursor-pointer rounded p-1 text-[#D64545] hover:bg-[#FDECEC]">
                               <Trash2 className="size-3.5" />
                             </button>
-                          </TableCell>
-                        </TableRow>
+                          </td>
+                        </tr>
                       ))
                     )}
-                  </TableBody>
-                </Table>
+                  </tbody>
+                </table>
                 </div>
               </ScrollArea>
             </div>
@@ -381,7 +413,7 @@ export function HierarchyStep({
         />
       )}
 
-      {unitOpen && isLeaf && (
+      {unitOpen && canManageUnits && (
         <AddUnitDialog
           onOpenChange={setUnitOpen}
           location={selected}
