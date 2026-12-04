@@ -390,6 +390,8 @@ app.get('/api/deal/:id/history', authMiddleware, dealDetail.history);
 app.get('/api/deal/:id/payments', authMiddleware, dealDetail.payments);
 app.post('/api/deal/:id/payments', authMiddleware, dealDetail.createPayment);
 app.put('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.updatePayment);
+app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.deletePayment);
+app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, upload.single('evidence'), dealDetail.uploadPaymentEvidence);
 app.get('/api/deal/:id/lost-requests', authMiddleware, dealDetail.lostRequests);
 app.post('/api/deal/:id/lost-requests', authMiddleware, dealDetail.requestLost);
 app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, dealDetail.approveLost);

@@ -29,11 +29,7 @@ import type {
   DealActivity,
   Note as ActivityNote,
 } from "@/types/activity";
-import type {
-  DealPaymentMethod,
-  DealPaymentStatus,
-  DealPaymentType,
-} from "@/types/deal";
+import type { DealPaymentMethod, DealPaymentStatus, DealPaymentType } from "@/types/deal";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -67,11 +63,6 @@ export default function DealDetailPage() {
   const [lostReason, setLostReason] = useState("");
   const [chronology, setChronology] = useState("");
   const [reviewNotes, setReviewNotes] = useState("");
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [paymentType, setPaymentType] = useState<DealPaymentType>("ITJ");
-  const [paymentStatus, setPaymentStatus] =
-    useState<DealPaymentStatus>("PENDING");
-  const [paymentAmount, setPaymentAmount] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [editAmount, setEditAmount] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -296,16 +287,29 @@ export default function DealDetailPage() {
     });
   };
 
-  const submitPayment = async () => {
-    const amount = Number(paymentAmount.replace(/\D/g, ""));
-    if (!amount) return;
-    await workflow.addPayment({
-      type: paymentType,
-      amount,
-      status: paymentStatus,
+  const createPayment = async (
+    data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string },
+    evidence: File | null,
+  ) => {
+    const payment = await workflow.addPayment({
+      ...data,
+      dueDate: data.dueDate || null,
+      paidAt: data.paidAt || null,
+      notes: data.notes || null,
     });
-    setPaymentAmount("");
-    setPaymentOpen(false);
+    if (evidence) await workflow.uploadPaymentEvidence({ paymentId: payment.id, file: evidence });
+  };
+
+  const updatePayment = async (
+    paymentId: string,
+    data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string },
+    evidence: File | null,
+  ) => {
+    await workflow.updatePayment({
+      paymentId,
+      data: { ...data, dueDate: data.dueDate || null, paidAt: data.paidAt || null, notes: data.notes || null },
+    });
+    if (evidence) await workflow.uploadPaymentEvidence({ paymentId, file: evidence });
   };
 
   return (
@@ -330,6 +334,16 @@ export default function DealDetailPage() {
               deal={deal}
               stages={stages}
               history={workflow.history}
+              payments={workflow.payments}
+              onCreatePayment={createPayment}
+              onUpdatePayment={updatePayment}
+              onDeletePayment={workflow.deletePayment}
+              onUploadPaymentEvidence={async (paymentId, file) => {
+                await workflow.uploadPaymentEvidence({ paymentId, file });
+              }}
+              isSavingPayment={workflow.isAddingPayment || workflow.isUpdatingPayment}
+              isDeletingPayment={workflow.isDeletingPayment}
+              isUploadingPaymentEvidence={workflow.isUploadingPaymentEvidence}
               onOpenDocuments={() => openTab("documents")}
             />
           )}
@@ -453,69 +467,6 @@ export default function DealDetailPage() {
               </DialogFooter>
             </div>
           )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Tambah Transaksi</DialogTitle>
-            <DialogDescription>
-              Catat pembayaran ITJ, DP, atau Pelunasan Deal.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Jenis Transaksi</Label>
-              <select
-                className={selectClass}
-                value={paymentType}
-                onChange={(event) =>
-                  setPaymentType(event.target.value as DealPaymentType)
-                }
-              >
-                <option value="ITJ">ITJ</option>
-                <option value="DP">DP</option>
-                <option value="SETTLEMENT">Pelunasan</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="paymentAmount">Nominal</Label>
-              <Input
-                id="paymentAmount"
-                className={inputClass}
-                inputMode="numeric"
-                value={paymentAmount}
-                onChange={(event) => setPaymentAmount(event.target.value)}
-                placeholder="Rp 0"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <select
-                className={selectClass}
-                value={paymentStatus}
-                onChange={(event) =>
-                  setPaymentStatus(event.target.value as DealPaymentStatus)
-                }
-              >
-                <option value="PENDING">Belum Lunas</option>
-                <option value="PAID">Lunas</option>
-                <option value="CANCELLED">Dibatalkan</option>
-              </select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPaymentOpen(false)}>
-              Batal
-            </Button>
-            <Button
-              onClick={() => void submitPayment()}
-              disabled={!paymentAmount || workflow.isAddingPayment}
-            >
-              {workflow.isAddingPayment ? "Menyimpan..." : "Simpan Transaksi"}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

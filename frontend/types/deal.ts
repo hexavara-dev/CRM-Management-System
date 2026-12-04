@@ -73,16 +73,20 @@ export interface DealUnit {
   typeVariant?: { id: string; name: string };
 }
 
-export type DealPaymentType = "ITJ" | "DP" | "SETTLEMENT";
+export type DealPaymentType = "ITJ" | "DP" | "SETTLEMENT" | "OTHER";
 export type DealPaymentStatus = "PENDING" | "PAID" | "CANCELLED";
 
 export interface DealPayment {
   id: string;
   type: DealPaymentType;
+  stageName: string;
   amount: number;
   status: DealPaymentStatus;
   dueDate?: string | null;
   paidAt?: string | null;
+  evidenceFileName?: string | null;
+  evidenceFileUrl?: string | null;
+  evidenceFileType?: string | null;
   notes?: string | null;
   createdAt: string;
   recordedBy?: { id: string; name?: string | null; email: string };

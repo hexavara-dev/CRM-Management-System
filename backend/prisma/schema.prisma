@@ -380,6 +380,7 @@ enum DealPaymentType {
   ITJ
   DP
   SETTLEMENT
+  OTHER
 }
 
 enum DealPaymentStatus {
@@ -389,21 +390,25 @@ enum DealPaymentStatus {
 }
 
 model DealPayment {
-  id           String            @id @default(uuid()) @db.VarChar(36)
-  tenantId     String            @map("company_id") @db.VarChar(36)
-  dealId       String            @map("deal_id") @db.VarChar(36)
-  type         DealPaymentType
-  amount       BigInt
-  status       DealPaymentStatus @default(PENDING)
-  dueDate      DateTime?         @map("due_date") @db.Date
-  paidAt       DateTime?         @map("paid_at") @db.DateTime(6)
-  notes        String?           @db.Text
-  recordedById String            @map("recorded_by_id") @db.VarChar(36)
-  createdAt    DateTime          @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt    DateTime          @updatedAt @map("updated_at") @db.DateTime(6)
-  tenant       Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  deal         Deal              @relation(fields: [dealId], references: [id], onDelete: Cascade)
-  recordedBy   User              @relation("DealPaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  id               String            @id @default(uuid()) @db.VarChar(36)
+  tenantId         String            @map("company_id") @db.VarChar(36)
+  dealId           String            @map("deal_id") @db.VarChar(36)
+  type             DealPaymentType
+  stageName        String            @default("Tahap Pembayaran") @map("stage_name") @db.VarChar(150)
+  amount           BigInt
+  status           DealPaymentStatus @default(PENDING)
+  dueDate          DateTime?         @map("due_date") @db.Date
+  paidAt           DateTime?         @map("paid_at") @db.DateTime(6)
+  evidenceFileName String?           @map("evidence_file_name") @db.VarChar(255)
+  evidenceFileUrl  String?           @map("evidence_file_url") @db.Text
+  evidenceFileType String?           @map("evidence_file_type") @db.VarChar(150)
+  notes            String?           @db.Text
+  recordedById     String            @map("recorded_by_id") @db.VarChar(36)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant           Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deal             Deal              @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  recordedBy       User              @relation("DealPaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
 
   @@index([tenantId, dealId, type, status])
   @@map("deal_payments")

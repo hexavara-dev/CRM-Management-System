@@ -47,6 +47,26 @@ export class DealDetailController {
     );
   });
 
+  deletePayment = handle(async (req, res, actor) => {
+    await this.detail.deletePayment(String(req.params.id), String(req.params.paymentId), actor);
+    res.status(204).send();
+  });
+
+  uploadPaymentEvidence = handle(async (req, res, actor) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'Pilih evidence pembayaran terlebih dahulu.' });
+      return;
+    }
+    res.json(
+      await this.detail.uploadPaymentEvidence(
+        String(req.params.id),
+        String(req.params.paymentId),
+        actor,
+        req.file
+      )
+    );
+  });
+
   lostRequests = handle(async (req, res, actor) => {
     res.json(await this.detail.lostRequests(String(req.params.id), actor.tenantId));
   });

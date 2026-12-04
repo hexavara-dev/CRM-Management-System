@@ -4,12 +4,14 @@ import type {
   DealPaymentType,
   PrismaClient,
 } from '@prisma/client';
+import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { lockDeal, syncDealUnit } from './dealUnit.js';
 
 export type DealActor = { tenantId: string; userId: string };
 
 export type PaymentInput = {
   type: DealPaymentType;
+  stageName: string;
   amount: number;
   status?: DealPaymentStatus;
   dueDate?: Date | null;
@@ -20,7 +22,7 @@ export type PaymentInput = {
 const publicUser = { id: true, name: true, email: true } as const;
 
 export class DealDetailUseCase {
-  constructor(private prisma: PrismaClient) {}
+  constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
 
   private async requireDeal(dealId: string, tenantId: string) {
     const deal = await this.prisma.deal.findFirst({
@@ -58,6 +60,7 @@ export class DealDetailUseCase {
           tenantId: actor.tenantId,
           dealId,
           type: input.type,
+          stageName: input.stageName.trim(),
           amount: BigInt(input.amount),
           status: input.status ?? 'PENDING',
           dueDate: input.dueDate ?? null,
@@ -74,7 +77,7 @@ export class DealDetailUseCase {
           entityType: 'deal',
           actorId: actor.userId,
           action: 'payment_added',
-          changes: { paymentId: payment.id, type: payment.type, amount: input.amount, status: payment.status },
+          changes: { paymentId: payment.id, stageName: payment.stageName, type: payment.type, amount: input.amount, status: payment.status },
         },
       });
       return { ...payment, amount: Number(payment.amount) };
@@ -99,6 +102,7 @@ export class DealDetailUseCase {
         where: { id: paymentId },
         data: {
           ...(input.type !== undefined ? { type: input.type } : {}),
+          ...(input.stageName !== undefined ? { stageName: input.stageName.trim() } : {}),
           ...(input.amount !== undefined ? { amount: BigInt(input.amount) } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
@@ -122,13 +126,97 @@ export class DealDetailUseCase {
           action: 'payment_updated',
           changes: {
             paymentId,
-            old: { type: existing.type, amount: Number(existing.amount), status: existing.status },
-            new: { type: payment.type, amount: Number(payment.amount), status: payment.status },
+            old: { stageName: existing.stageName, type: existing.type, amount: Number(existing.amount), status: existing.status },
+            new: { stageName: payment.stageName, type: payment.type, amount: Number(payment.amount), status: payment.status },
           },
         },
       });
       return { ...payment, amount: Number(payment.amount) };
     });
+  }
+
+  async deletePayment(dealId: string, paymentId: string, actor: DealActor) {
+    await this.requireDeal(dealId, actor.tenantId);
+    const existing = await this.prisma.dealPayment.findFirst({
+      where: { id: paymentId, dealId, tenantId: actor.tenantId },
+    });
+    if (!existing) throw new Error('Deal payment not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.dealPayment.delete({ where: { id: paymentId } });
+      await tx.auditLog.create({
+        data: {
+          tenantId: actor.tenantId,
+          entityId: dealId,
+          entityType: 'deal',
+          actorId: actor.userId,
+          action: 'payment_deleted',
+          changes: { paymentId, stageName: existing.stageName, amount: Number(existing.amount) },
+        },
+      });
+    });
+
+    if (existing.evidenceFileUrl) {
+      try {
+        await this.storage.remove([this.storage.getFilePathFromPublicUrl(existing.evidenceFileUrl)]);
+      } catch (error) {
+        console.error('Failed to remove deleted payment evidence:', error);
+      }
+    }
+  }
+
+  async uploadPaymentEvidence(
+    dealId: string,
+    paymentId: string,
+    actor: DealActor,
+    file: Express.Multer.File
+  ) {
+    await this.requireDeal(dealId, actor.tenantId);
+    const existing = await this.prisma.dealPayment.findFirst({
+      where: { id: paymentId, dealId, tenantId: actor.tenantId },
+    });
+    if (!existing) throw new Error('Deal payment not found');
+
+    const safeOriginalName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `${actor.tenantId}/deal/${dealId}/payments/${paymentId}/${Date.now()}_${safeOriginalName}`;
+    await this.storage.upload(filePath, file.buffer);
+    const { publicUrl } = this.storage.getPublicUrl(filePath);
+
+    try {
+      const payment = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.dealPayment.update({
+          where: { id: paymentId },
+          data: {
+            evidenceFileName: file.originalname,
+            evidenceFileUrl: publicUrl,
+            evidenceFileType: file.mimetype,
+          },
+          include: { recordedBy: { select: publicUser } },
+        });
+        await tx.auditLog.create({
+          data: {
+            tenantId: actor.tenantId,
+            entityId: dealId,
+            entityType: 'deal',
+            actorId: actor.userId,
+            action: 'payment_evidence_uploaded',
+            changes: { paymentId, stageName: existing.stageName, fileName: file.originalname },
+          },
+        });
+        return updated;
+      });
+      if (existing.evidenceFileUrl) {
+        try {
+          await this.storage.remove([this.storage.getFilePathFromPublicUrl(existing.evidenceFileUrl)]);
+        } catch (error) {
+          console.error('Failed to replace previous payment evidence:', error);
+        }
+      }
+      return { ...payment, amount: Number(payment.amount) };
+    } catch (error) {
+      await this.storage.remove([filePath]);
+      throw error;
+    }
   }
 
   async lostRequests(dealId: string, tenantId: string) {

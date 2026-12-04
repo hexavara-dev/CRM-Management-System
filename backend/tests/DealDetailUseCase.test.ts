@@ -10,10 +10,11 @@ function database(overrides: Record<string, unknown> = {}) {
     },
     productUnit: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     dealPayment: {
-      create: jest.fn().mockResolvedValue({ id: 'payment-1', type: 'ITJ', amount: 10n, status: 'PAID' }),
+      create: jest.fn().mockResolvedValue({ id: 'payment-1', type: 'ITJ', stageName: 'Booking', amount: 10n, status: 'PAID' }),
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
     },
     dealLostRequest: {
       create: jest.fn().mockResolvedValue({
@@ -118,14 +119,61 @@ describe('DealDetailUseCase payments', () => {
     await useCase.createPayment(
       'deal-1',
       { tenantId: 'tenant-1', userId: 'sales-1' },
-      { type: 'ITJ', amount: 10, status: 'PAID' }
+      { type: 'ITJ', stageName: 'Booking', amount: 10, status: 'PAID' }
     );
 
     expect(db.dealPayment.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ amount: 10n, status: 'PAID' }) })
+      expect.objectContaining({ data: expect.objectContaining({ stageName: 'Booking', amount: 10n, status: 'PAID' }) })
     );
     expect(db.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ action: 'payment_added' }) })
+    );
+  });
+
+  it('deletes a tenant-scoped payment and writes an audit record', async () => {
+    const db = database();
+    db.dealPayment.findFirst.mockResolvedValue({
+      id: 'payment-1', stageName: 'Booking', amount: 10n, evidenceFileUrl: null,
+    });
+    const useCase = new DealDetailUseCase(db as never);
+
+    await useCase.deletePayment('deal-1', 'payment-1', { tenantId: 'tenant-1', userId: 'sales-1' });
+
+    expect(db.dealPayment.findFirst).toHaveBeenCalledWith({
+      where: { id: 'payment-1', dealId: 'deal-1', tenantId: 'tenant-1' },
+    });
+    expect(db.dealPayment.delete).toHaveBeenCalledWith({ where: { id: 'payment-1' } });
+    expect(db.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ action: 'payment_deleted' }) })
+    );
+  });
+
+  it('stores uploaded evidence on the payment and replaces its public URL', async () => {
+    const db = database();
+    db.dealPayment.findFirst.mockResolvedValue({
+      id: 'payment-1', stageName: 'Booking', amount: 10n, evidenceFileUrl: null,
+    });
+    db.dealPayment.update.mockResolvedValue({
+      id: 'payment-1', stageName: 'Booking', amount: 10n, status: 'PAID', recordedBy: {},
+    });
+    const storage = {
+      upload: jest.fn(),
+      getPublicUrl: jest.fn().mockReturnValue({ publicUrl: 'http://localhost:3000/uploads/tenant-1/evidence.pdf' }),
+      getFilePathFromPublicUrl: jest.fn(),
+      remove: jest.fn(),
+    };
+    const useCase = new DealDetailUseCase(db as never, storage as never);
+
+    await useCase.uploadPaymentEvidence('deal-1', 'payment-1', { tenantId: 'tenant-1', userId: 'sales-1' }, {
+      originalname: 'bukti transfer.pdf', mimetype: 'application/pdf', buffer: Buffer.from('evidence'),
+    } as Express.Multer.File);
+
+    expect(storage.upload).toHaveBeenCalled();
+    expect(db.dealPayment.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ evidenceFileName: 'bukti transfer.pdf' }),
+    }));
+    expect(db.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ action: 'payment_evidence_uploaded' }) })
     );
   });
 });

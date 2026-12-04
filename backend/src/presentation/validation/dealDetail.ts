@@ -4,7 +4,8 @@ import type { FinancingBankInput } from '../../usecases/deal/FinancingBankUseCas
 import type { PaymentInput } from '../../usecases/deal/DealDetailUseCase.js';
 
 const paymentRules = {
-  type: { type: 'string' as const, values: ['ITJ', 'DP', 'SETTLEMENT'] },
+  type: { type: 'string' as const, values: ['ITJ', 'DP', 'SETTLEMENT', 'OTHER'] },
+  stageName: { type: 'string' as const, min: 1, max: 150 },
   amount: { type: 'number' as const, integer: true, min: 1, max: Number.MAX_SAFE_INTEGER },
   status: { type: 'string' as const, values: ['PENDING', 'PAID', 'CANCELLED'] },
   dueDate: { type: 'date' as const, nullable: true },
@@ -20,12 +21,14 @@ export function validatePayment(input: unknown, partial = false): PaymentInput |
       : {
           ...paymentRules,
           type: { ...paymentRules.type, required: true },
+          stageName: { ...paymentRules.stageName, required: true },
           amount: { ...paymentRules.amount, required: true },
         },
     { partial }
   );
   return {
     ...(result.type !== undefined ? { type: result.type as DealPaymentType } : {}),
+    ...(result.stageName !== undefined ? { stageName: result.stageName as string } : {}),
     ...(result.amount !== undefined ? { amount: result.amount as number } : {}),
     ...(result.status !== undefined ? { status: result.status as DealPaymentStatus } : {}),
     ...(result.dueDate !== undefined ? { dueDate: result.dueDate as Date | null } : {}),
