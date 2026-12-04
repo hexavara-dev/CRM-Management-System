@@ -3,6 +3,7 @@ export interface CreateViewingDTO {
   slotId?: string;
   leadId?: string;
   locationId?: string;
+  productUnitId?: string;
   sourceId?: string;
   statusId?: string;
   name?: string;
@@ -16,6 +17,7 @@ export interface UpdateViewingDTO {
   slotId?: string;
   leadId?: string;
   locationId?: string;
+  productUnitId?: string;
   sourceId?: string;
   statusId?: string;
   name?: string;

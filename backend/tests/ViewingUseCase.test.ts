@@ -26,4 +26,38 @@ describe('ViewingUseCase tenant isolation', () => {
     expect(statusRepository.findOne).not.toHaveBeenCalled();
     expect(viewingRepository.update).not.toHaveBeenCalled();
   });
+
+  it('rejects a product unit from another project before creating a survey', async () => {
+    const prisma = {
+      inventorySlot: { findFirst: jest.fn() },
+      lead: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'lead-1', projectId: 'project-1' }),
+      },
+      location: { findFirst: jest.fn() },
+      productUnit: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'unit-1',
+          variant: { productId: 'project-2' },
+        }),
+      },
+      source: { findFirst: jest.fn() },
+      user: { findFirst: jest.fn() },
+      status: { findFirst: jest.fn() },
+    };
+    const useCase = new ViewingUseCase(
+      {} as never,
+      {} as never,
+      {} as never,
+      prisma as never
+    );
+
+    await expect(
+      useCase.createViewing({
+        tenantId: 'tenant-1',
+        leadId: 'lead-1',
+        productUnitId: 'unit-1',
+        scheduledAt: new Date(),
+      })
+    ).rejects.toThrow('Product unit does not belong to the Lead project');
+  });
 });

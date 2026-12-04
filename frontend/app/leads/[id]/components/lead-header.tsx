@@ -11,11 +11,12 @@ import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
 interface LeadHeaderProps {
   lead: Lead;
   onEditClick?: () => void;
+  onScheduleSurveyClick?: () => void;
   onConvertClick?: () => void;
   onArchiveClick?: () => void;
 }
 
-export function LeadHeader({ lead, onEditClick, onConvertClick, onArchiveClick }: LeadHeaderProps) {
+export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvertClick, onArchiveClick }: LeadHeaderProps) {
   const router = useRouter();
   const fullName = `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim();
   const initials = `${lead.customer.firstName.charAt(0)}${lead.customer.lastName?.charAt(0) || ""}`.toUpperCase();
@@ -38,6 +39,7 @@ export function LeadHeader({ lead, onEditClick, onConvertClick, onArchiveClick }
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick}><CalendarDays className="size-4" /> Jadwalkan Survey</Button>
           <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>
           <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick}><Archive className="size-4" /> Arsipkan Leads</Button>
           <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>

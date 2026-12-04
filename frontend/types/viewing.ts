@@ -12,6 +12,7 @@ export interface Viewing {
   statusId?: string | null;
   sourceId?: string | null;
   slotId?: string | null;
+  productUnitId?: string | null;
   name?: string | null;
   email?: string | null;
   scheduledAt: string;
@@ -24,5 +25,12 @@ export interface Viewing {
   status?: Status | null;
   location?: { id: string; name: string } | null;
   slot?: { id: string; label: string } | null;
+  productUnit?: {
+    id: string;
+    code: string;
+    name?: string | null;
+    variant?: { id: string; name: string };
+    typeVariant?: { id: string; name: string };
+  } | null;
   attachments?: AttachmentRecord[];
 }

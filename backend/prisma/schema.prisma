@@ -561,6 +561,7 @@ model Viewing {
   slotId      String?        @map("slot_id") @db.VarChar(36)
   leadId      String?        @map("lead_id") @db.VarChar(36)
   locationId  String?        @map("location_id") @db.VarChar(36)
+  productUnitId String?      @map("product_unit_id") @db.VarChar(36)
   statusId    String?        @map("status_id") @db.VarChar(36)
   sourceId    String?        @map("source_id") @db.VarChar(36)
   name        String?        @db.VarChar(150)
@@ -575,8 +576,11 @@ model Viewing {
   tenant      Company        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   status      Status?        @relation(fields: [statusId], references: [id])
   location    Location?      @relation(fields: [locationId], references: [id])
+  productUnit ProductUnit?   @relation(fields: [productUnitId], references: [id], onDelete: SetNull)
   source      Source?        @relation(fields: [sourceId], references: [id])
   attachments Attachment[]
+
+  @@index([productUnitId])
 
   @@map("viewing")
 }
@@ -886,6 +890,7 @@ model ProductUnit {
   media            ProductMedia[]
   priceAdjustments UnitPriceAdjustment[]
   reservations     Reservation[]
+  viewings         Viewing[]
 
   @@unique([tenantId, code])
   @@index([variantId])

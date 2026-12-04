@@ -11,11 +11,34 @@ export class ViewingUseCase {
     private prisma: PrismaClient
   ) {}
 
+  private readonly viewingInclude = {
+    status: true,
+    slot: true,
+    lead: { include: { customer: true, project: true } },
+    location: true,
+    productUnit: {
+      include: {
+        variant: { select: { id: true, name: true } },
+        typeVariant: { select: { id: true, name: true } },
+      },
+    },
+    source: true,
+    actor: {
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
+    },
+  };
+
   private async validateRelations(
     dto: CreateViewingDTO | UpdateViewingDTO,
     tenantId: string
   ) {
-    const [slot, lead, location, source, actor, status] = await Promise.all([
+    const [slot, lead, location, productUnit, source, actor, status] = await Promise.all([
       dto.slotId
         ? this.prisma.inventorySlot.findFirst({
             where: { id: dto.slotId, tenantId },
@@ -25,13 +48,19 @@ export class ViewingUseCase {
       dto.leadId
         ? this.prisma.lead.findFirst({
             where: { id: dto.leadId, tenantId, isDeleted: false },
-            select: { id: true },
+            select: { id: true, projectId: true },
           })
         : undefined,
       dto.locationId
         ? this.prisma.location.findFirst({
             where: { id: dto.locationId, tenantId },
             select: { id: true },
+          })
+        : undefined,
+      dto.productUnitId
+        ? this.prisma.productUnit.findFirst({
+            where: { id: dto.productUnitId, tenantId },
+            select: { id: true, variant: { select: { productId: true } } },
           })
         : undefined,
       dto.sourceId
@@ -54,12 +83,16 @@ export class ViewingUseCase {
     if (dto.slotId && !slot) throw new Error('Inventory slot not found');
     if (dto.leadId && !lead) throw new Error('Lead not found');
     if (dto.locationId && !location) throw new Error('Location not found');
+    if (dto.productUnitId && !productUnit) throw new Error('Product unit not found');
+    if (lead && productUnit && lead.projectId && productUnit.variant.productId !== lead.projectId) {
+      throw new Error('Product unit does not belong to the Lead project');
+    }
     if (dto.sourceId && !source) throw new Error('Source not found');
     if (dto.actorId && !actor) throw new Error('Actor not found');
     if (dto.statusId && !status) throw new Error('Status not found');
   }
 
-  async createViewing(dto: CreateViewingDTO) {
+  async createViewing(dto: CreateViewingDTO, createdById?: string) {
     if (!dto.tenantId || !dto.scheduledAt) {
       throw new Error('Missing required fields: tenantId or scheduledAt');
     }
@@ -83,6 +116,7 @@ export class ViewingUseCase {
     if (dto.slotId) data.slot = { connect: { id: dto.slotId } };
     if (dto.leadId) data.lead = { connect: { id: dto.leadId } };
     if (dto.locationId) data.location = { connect: { id: dto.locationId } };
+    if (dto.productUnitId) data.productUnit = { connect: { id: dto.productUnitId } };
     if (dto.sourceId) data.source = { connect: { id: dto.sourceId } };
     if (dto.actorId) data.actor = { connect: { id: dto.actorId } };
 
@@ -92,28 +126,41 @@ export class ViewingUseCase {
       data.status = { connect: { id: defaultStatus.id } };
     }
 
-    return this.viewingRepository.create(data);
+    return this.prisma.$transaction(async (tx) => {
+      const viewing = await tx.viewing.create({ data, include: this.viewingInclude });
+
+      if (dto.leadId) {
+        const unitName = viewing.productUnit
+          ? `${viewing.productUnit.code}${viewing.productUnit.name ? ` - ${viewing.productUnit.name}` : ''}`
+          : undefined;
+        const summary = [
+          `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleString('id-ID')}.`,
+          unitName ? `Unit: ${unitName}.` : undefined,
+          dto.notes?.trim() ? `Catatan: ${dto.notes.trim()}` : undefined,
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        await tx.leadActivity.create({
+          data: {
+            tenantId: dto.tenantId,
+            leadId: dto.leadId,
+            customerId: viewing.lead?.customerId ?? null,
+            actorId: createdById ?? null,
+            activityType: 'visit',
+            notes: { create: { tenantId: dto.tenantId, title: 'Jadwal Survey', content: summary } },
+          },
+        });
+      }
+
+      return viewing;
+    });
   }
 
   async getViewing(id: string, tenantId: string) {
     const viewing = await this.viewingRepository.findOne(
       { id, tenantId },
-      {
-        status: true,
-        slot: true,
-        lead: { include: { customer: true } },
-        location: true,
-        source: true,
-        actor: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            createdAt: true,
-          },
-        },
-      }
+      this.viewingInclude
     );
     if (!viewing) {
       throw new Error('Viewing not found');
@@ -143,22 +190,7 @@ export class ViewingUseCase {
         where,
         skip,
         take,
-        include: {
-          status: true,
-          slot: true,
-          lead: { include: { customer: true } },
-          location: true,
-          source: true,
-          actor: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              role: true,
-              createdAt: true,
-            },
-          },
-        },
+        include: this.viewingInclude,
         orderBy: { scheduledAt: 'desc' },
       }),
       this.viewingRepository.count(where),
@@ -202,6 +234,9 @@ export class ViewingUseCase {
 
     if (dto.locationId) data.location = { connect: { id: dto.locationId } };
     else if (dto.locationId === null) data.location = { disconnect: true };
+
+    if (dto.productUnitId) data.productUnit = { connect: { id: dto.productUnitId } };
+    else if (dto.productUnitId === null) data.productUnit = { disconnect: true };
 
     if (dto.sourceId) data.source = { connect: { id: dto.sourceId } };
     else if (dto.sourceId === null) data.source = { disconnect: true };

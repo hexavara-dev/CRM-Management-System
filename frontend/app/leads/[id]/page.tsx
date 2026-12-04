@@ -32,6 +32,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { LeadHeader } from "./components/lead-header";
+import { ScheduleSurveyDialog } from "./components/schedule-survey-dialog";
 import { LeadSummary } from "./components/lead-summary";
 import { LeadTabs } from "./components/lead-tabs";
 import { ConvertDealFormData } from "@/schemas/convert.schema";
@@ -64,6 +65,7 @@ export default function LeadDetailPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isConvertDialogOpen, setIsConvertDialogOpen] = useState(false);
   const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
+  const [isScheduleSurveyDialogOpen, setIsScheduleSurveyDialogOpen] = useState(false);
   const [archiveCategory, setArchiveCategory] = useState<ArchiveCategory>("NOT_RESPOND");
   const [archiveReason, setArchiveReason] = useState("");
 
@@ -269,6 +271,7 @@ export default function LeadDetailPage() {
           <LeadHeader
             lead={lead}
             onEditClick={handleOpenEdit}
+            onScheduleSurveyClick={() => setIsScheduleSurveyDialogOpen(true)}
             onConvertClick={handleOpenConvert}
             onArchiveClick={() => setIsArchiveDialogOpen(true)}
           />
@@ -280,6 +283,12 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </SidebarInset>
+
+      <ScheduleSurveyDialog
+        lead={lead}
+        open={isScheduleSurveyDialogOpen}
+        onOpenChange={setIsScheduleSurveyDialogOpen}
+      />
 
       <Dialog open={isArchiveDialogOpen} onOpenChange={setIsArchiveDialogOpen}>
         <DialogContent>

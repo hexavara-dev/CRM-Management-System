@@ -15,8 +15,12 @@ export class ViewingController {
   async create(req: Request, res: Response) {
     try {
       const tenantId = (req as any).user?.tenantId;
+      const actorId = (req as any).user?.userId;
       const body = validateViewingCreate(req.body);
-      const data = await this.viewingUseCase.createViewing({ ...body, tenantId } as any);
+      const data = await this.viewingUseCase.createViewing(
+        { ...body, tenantId } as any,
+        actorId,
+      );
       res.status(201).json(data);
     } catch (error: any) {
       return respondWithError(res, error);

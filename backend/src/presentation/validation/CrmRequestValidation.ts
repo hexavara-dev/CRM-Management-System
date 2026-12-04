@@ -93,6 +93,7 @@ const viewingRules: Record<string, FieldRule> = {
   slotId: id(true),
   leadId: id(true),
   locationId: id(true),
+  productUnitId: id(true),
   sourceId: id(true),
   statusId: id(true),
   actorId: id(true),

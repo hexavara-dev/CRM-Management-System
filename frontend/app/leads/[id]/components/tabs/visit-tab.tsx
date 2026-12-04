@@ -173,6 +173,7 @@ export function VisitTab({ leadId }: VisitTabProps) {
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead>Visit Date</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead>PIC Visit</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Source</TableHead>
@@ -191,6 +192,11 @@ export function VisitTab({ leadId }: VisitTabProps) {
                         <CalendarCheck className="size-4 text-muted-foreground" />
                         {formatDate(new Date(viewing.scheduledAt))}
                       </div>
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {viewing.productUnit
+                        ? `${viewing.productUnit.code}${viewing.productUnit.name ? ` - ${viewing.productUnit.name}` : ""}`
+                        : "-"}
                     </TableCell>
                     <TableCell className="text-sm">
                       {viewing.actor?.name || "-"}

@@ -61,22 +61,22 @@ export class AuthUseCases {
 
     const defaultStatuses = [
         {
-          name: 'direncanakan',
+          name: 'Terjadwal',
           type: 'viewing',
           isDefaultStatus: true,
           isSystemStatus: true,
           priority: 1,
         },
         { name: 'belum dikerjakan', type: 'viewing', isSystemStatus: true, priority: 2 },
-        { name: 'perlu reschedule', type: 'viewing', isSystemStatus: true, priority: 3 },
+        { name: 'Reschedule', type: 'viewing', isSystemStatus: true, priority: 3 },
         {
-          name: 'sudah visit',
+          name: 'Selesai',
           type: 'viewing',
           isClosingStatus: true,
           isSystemStatus: true,
           priority: 4,
         },
-        { name: 'gagal', type: 'viewing', isFailedStatus: true, isSystemStatus: true, priority: 5 },
+        { name: 'Dibatalkan', type: 'viewing', isFailedStatus: true, isSystemStatus: true, priority: 5 },
     ];
 
     let newTenant: any;
