@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/components/auth/auth-provider";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Dialog,
@@ -32,7 +31,6 @@ import { useLeads } from "@/hooks/use-leads";
 import { isLeadEvidenceGrandfathered } from "@/app/leads/components/lead-stage-evidence-dialog";
 import api from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
-import { hasPermission } from "@/lib/permissions";
 import type { Activity, Attachment } from "@/lib/data";
 import type { Lead } from "@/types/lead";
 import {
@@ -211,8 +209,6 @@ export function ActivitiesTab({
   const router = useRouter();
   const queryClient = useQueryClient();
   const { setLeadStage } = useLeads();
-  const { user } = useAuth();
-  const canUpdateLead = hasPermission(user, "leads.update");
 
   const activities = useMemo(
     () =>
@@ -573,7 +569,7 @@ export function ActivitiesTab({
               </SelectContent>
             </Select>
 
-            {canUpdateLead && <Dialog
+            <Dialog
               open={addOpen}
               onOpenChange={(open) => {
                 setAddOpen(open);
@@ -851,7 +847,7 @@ export function ActivitiesTab({
                   </Button>
                 </DialogFooter>
               </DialogContent>
-            </Dialog>}
+            </Dialog>
           </div>
         </div>
 
@@ -897,7 +893,7 @@ export function ActivitiesTab({
       </section>
 
       <aside className="space-y-3 xl:col-span-4">
-        {canUpdateLead && <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
+        <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
           <PanelTitle
             icon={RefreshCw}
             title="Ubah Fase Leads"
@@ -937,7 +933,7 @@ export function ActivitiesTab({
               Simpan
             </Button>
           </div>
-        </section>}
+        </section>
 
         <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
           <PanelTitle
