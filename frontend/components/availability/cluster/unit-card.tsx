@@ -14,6 +14,9 @@ export function ClusterUnitCard({
   clusterId: string;
 }) {
   const sold = unit.status === "sold";
+  const typeLabel = unit.variant?.trim()
+    ? `${formatUnitType(unit.type)} - ${unit.variant.trim()}`
+    : formatUnitType(unit.type);
   return (
     <Link
       href={unitPath(availabilityId, clusterId, unit.id)}
@@ -28,7 +31,7 @@ export function ClusterUnitCard({
           {unit.code}
         </h3>
         <p className="mt-1 break-words text-xs leading-snug font-medium text-[#475467]">
-          {formatUnitType(unit.type)}
+          {typeLabel}
         </p>
         <div className="mt-2.5 border-t border-[#e9edf1] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
