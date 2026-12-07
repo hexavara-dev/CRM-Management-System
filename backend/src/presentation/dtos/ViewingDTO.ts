@@ -10,7 +10,10 @@ export interface CreateViewingDTO {
   statusId?: string;
   name?: string;
   email?: string;
-  scheduledAt: Date;
+  /** Date-time for regular viewing schedules. */
+  scheduledAt?: Date;
+  /** Date-only input used by survey scheduling from a Lead. */
+  scheduledDate?: string;
   durationMinutes?: number;
   actorId?: string;
   notes?: string;

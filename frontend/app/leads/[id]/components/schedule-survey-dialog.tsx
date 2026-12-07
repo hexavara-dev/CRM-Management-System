@@ -30,7 +30,7 @@ const surveyFormSchema = z.object({
   unitId: z.string().min(1, "Unit wajib dipilih"),
   actorId: z.string().min(1, "PIC Visit/Sales wajib dipilih"),
   statusId: z.string().min(1, "Status wajib dipilih"),
-  scheduledAt: z.string().min(1, "Tanggal dan jam survey wajib diisi"),
+  scheduledDate: z.string().min(1, "Tanggal survey wajib diisi"),
   notes: z.string().max(10000, "Catatan maksimal 10.000 karakter").optional(),
 });
 
@@ -56,9 +56,9 @@ const surveyStatusNames = new Set([
   "gagal",
 ]);
 
-function toDateTimeLocal(date: Date) {
+function toDateInputValue(date: Date) {
   const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
 function displaySurveyStatus(name: string) {
@@ -125,7 +125,7 @@ export function ScheduleSurveyDialog({
       unitId: "",
       actorId: lead.assignedUser?.id ?? "",
       statusId: "",
-      scheduledAt: toDateTimeLocal(new Date()),
+      scheduledDate: toDateInputValue(new Date()),
       notes: "",
     },
   });
@@ -137,7 +137,7 @@ export function ScheduleSurveyDialog({
       unitId: "",
       actorId: lead.assignedUser?.id ?? "",
       statusId: defaultStatusId,
-      scheduledAt: toDateTimeLocal(new Date()),
+      scheduledDate: toDateInputValue(new Date()),
       notes: "",
     });
   }, [defaultStatusId, form, lead.assignedUser?.id, open]);
@@ -164,7 +164,7 @@ export function ScheduleSurveyDialog({
       unitId: data.unitId,
       actorId: data.actorId,
       statusId: data.statusId,
-      scheduledAt: new Date(data.scheduledAt).toISOString(),
+      scheduledDate: data.scheduledDate,
       name: customerName,
       email: lead.customer.email ?? undefined,
       notes: data.notes?.trim() || undefined,
@@ -174,7 +174,7 @@ export function ScheduleSurveyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col p-0">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-3xl flex-col overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle className="flex items-center gap-2">
             <CalendarDays className="size-5 text-[#1769FF]" />
@@ -189,7 +189,7 @@ export function ScheduleSurveyDialog({
             onSubmit={form.handleSubmit(submit)}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="grid min-h-0 grid-cols-1 gap-4 overflow-y-auto px-6 py-4 sm:grid-cols-2">
+            <div className="grid min-h-0 grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto px-6 py-5 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Nama Customer</label>
                 <Input value={customerName} readOnly className="bg-muted" />
@@ -221,9 +221,9 @@ export function ScheduleSurveyDialog({
                 portalInsideDialog
               />
               <FormInput
-                name="scheduledAt"
-                label="Tanggal & Jam Survey"
-                type="datetime-local"
+                name="scheduledDate"
+                label="Tanggal Survey"
+                type="date"
               />
               <FormSelect
                 name="statusId"
