@@ -8,6 +8,7 @@ import {
   Ruler,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatUnitType } from "@/components/availability/cluster/format";
 import type { UnitDetail } from "./types";
 
 /** Warna badge mengikuti status unit, sama dengan badge di daftar unit. */
@@ -22,12 +23,15 @@ const STATUS_STYLE: Record<string, string> = {
 export function UnitInfoCard({ unit }: { unit: UnitDetail }) {
   const locationLabel =
     unit.locationLevel.charAt(0) + unit.locationLevel.slice(1).toLowerCase();
+  const typeLabel = unit.variant?.trim()
+    ? `${formatUnitType(unit.type)} - ${unit.variant.trim()}`
+    : formatUnitType(unit.type);
   const details = [
     { icon: Grid2X2, label: locationLabel, value: unit.location },
     ...(unit.block !== "—" && unit.block !== unit.location
       ? [{ icon: Layers3, label: "Blok", value: unit.block }]
       : []),
-    { icon: House, label: "Tipe", value: unit.type },
+    { icon: House, label: "Tipe", value: typeLabel },
     { icon: Ruler, label: "Luas Bangunan", value: unit.buildingArea },
     { icon: LandPlot, label: "Luas Tanah", value: unit.landArea },
   ];
