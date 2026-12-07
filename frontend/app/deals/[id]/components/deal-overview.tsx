@@ -105,13 +105,15 @@ function SectionCard({
   return (
     <section
       className={cn(
-        "rounded-xl border border-[#E4E7EC] bg-white p-4",
+        "rounded-2xl border border-[#E4E7EC] bg-white p-5 shadow-sm",
         className,
       )}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[#EAECF0] pb-3">
+      <div className="mb-4 flex items-center justify-between border-b border-[#EAECF0] pb-4">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-[#101828]">
-          <Icon className="size-4 text-[#1570EF]" />
+          <span className="flex size-8 items-center justify-center rounded-lg bg-[#EFF8FF]">
+            <Icon className="size-4 text-[#1570EF]" />
+          </span>
           {title}
         </h2>
         {action}
@@ -179,7 +181,7 @@ export function DealOverview({
   const isLost = deal.status?.isFailedStatus === true;
 
   return (
-    <div className="grid gap-3 p-4 lg:grid-cols-[1.2fr_1fr]">
+    <div className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
       <div className="space-y-3">
         <SectionCard title="Informasi Deals" icon={BadgeInfo}>
           <div className="grid grid-cols-1 sm:grid-cols-2">
@@ -245,7 +247,10 @@ export function DealOverview({
                 label={isLost ? "Fase Deal Terakhir" : "Fase Deal"}
                 icon={Flag}
               >
-                <Badge colorHex={stageColor} className="max-w-full whitespace-normal">
+                <Badge
+                  colorHex={stageColor}
+                  className="h-auto max-w-full min-w-0 rounded-md px-2 py-1 leading-4 whitespace-normal break-normal line-clamp-2"
+                >
                   {currentStage?.name || "Belum ada fase"}
                 </Badge>
               </InfoRow>
