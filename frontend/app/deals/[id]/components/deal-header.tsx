@@ -79,10 +79,16 @@ export function DealHeader({
             <Home className="size-6" />
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-[#101828]">
-              {name}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-lg font-semibold text-[#101828]">
+                {name}
+              </h1>
+              <span className="rounded-full bg-[#EFF8FF] px-2 py-0.5 text-[10px] font-semibold text-[#175CD3]">
+                {deal.status?.name || "Aktif"}
+              </span>
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#667085]">
+              {deal.refCode && <span className="font-medium text-[#475467]">{deal.refCode}</span>}
               <span className="flex items-center gap-1">
                 <Phone className="size-3" />
                 {customer?.phoneNumber || "—"}
