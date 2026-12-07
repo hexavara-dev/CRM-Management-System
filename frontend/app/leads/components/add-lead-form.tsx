@@ -12,6 +12,7 @@ import { LEAD_LABEL_ICONS } from "@/app/crm-configuration/leads-label/label-icon
 import { DealDocumentsTable } from "@/app/deals/components/deal-documents";
 import { LeadLabelMultiSelect } from "@/app/leads/components/lead-label-multi-select";
 import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -498,6 +499,7 @@ function DynamicLeadForm({
 }) {
   const { user } = useAuth();
   const isOwner = user?.role === "owner";
+  const canCreateDeal = hasPermission(user, "deals.create");
   const schema = useMemo(() => buildSchema(form.fields), [form.fields]);
   const methods = useForm<Values>({
     resolver: zodResolver(schema),
@@ -597,7 +599,7 @@ function DynamicLeadForm({
         <FormFrame
           footer={
             <>
-              {form.showDealCreationOption ? (
+              {form.showDealCreationOption && canCreateDeal ? (
                 <label className="mr-auto flex cursor-pointer items-start gap-3 text-left">
                   <Checkbox
                     checked={createDealAfterSave}

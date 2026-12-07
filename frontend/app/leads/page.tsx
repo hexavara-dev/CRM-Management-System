@@ -52,6 +52,7 @@ import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { useLeadsTable } from "@/hooks/use-leads-table";
 import { apiErrorMessage } from "@/lib/api-error";
+import { hasPermission } from "@/lib/permissions";
 import { useLocations } from "@/hooks/use-locations";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useProjects } from "@/hooks/use-projects";
@@ -171,6 +172,9 @@ export default function LeadsPage() {
       },
     });
   const { user } = useAuth();
+  const canCreateLead = hasPermission(user, "leads.create");
+  const canUpdateLead = hasPermission(user, "leads.update");
+  const canDeleteLead = hasPermission(user, "leads.delete");
 
   const pipelineStagesQuery = usePipelineStages("lead");
   const stages = (pipelineStagesQuery.data ?? []).filter(
@@ -367,36 +371,40 @@ export default function LeadsPage() {
           const lead = row.original;
           return (
             <div className="flex items-center justify-end gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  router.push(`/leads/${lead.id}`);
-                }}
-                title="Lihat atau ubah Lead"
-                aria-label="Lihat atau ubah Lead"
-              >
-                <Pencil className="h-4 w-4 text-[#141B34]" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLeadToArchive(lead);
-                }}
-                title="Arsipkan Lead"
-                aria-label="Arsipkan Lead"
-              >
-                <Archive className="h-4 w-4 text-[#D92D20]" />
-              </Button>
+              {canUpdateLead && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    router.push(`/leads/${lead.id}`);
+                  }}
+                  title="Lihat atau ubah Lead"
+                  aria-label="Lihat atau ubah Lead"
+                >
+                  <Pencil className="h-4 w-4 text-[#141B34]" />
+                </Button>
+              )}
+              {canDeleteLead && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLeadToArchive(lead);
+                  }}
+                  title="Arsipkan Lead"
+                  aria-label="Arsipkan Lead"
+                >
+                  <Archive className="h-4 w-4 text-[#D92D20]" />
+                </Button>
+              )}
             </div>
           );
         },
       },
     ],
-    [router],
+    [canDeleteLead, canUpdateLead, router],
   );
 
   const locationOptions = useMemo(
@@ -479,38 +487,40 @@ export default function LeadsPage() {
                 <Upload className="mr-2 h-4 w-4" />
                 Import Leads
               </Button>
-              <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Lead
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-[#D6E4FF] bg-[#FBFCFF] p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
-                  <DialogHeader className="border-b border-[#DCE7F8] bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#0B63F6] shadow-sm">
-                        <UserRound className="size-5" />
-                      </span>
-                      <div>
-                        <DialogTitle className="text-xl font-bold tracking-tight text-[#121B41]">
-                          Add New Lead
-                        </DialogTitle>
-                        <DialogDescription className="mt-1 text-xs text-[#667085]">
-                          Tambah data prospek baru ke dalam sistem CRM.
-                        </DialogDescription>
+              {canCreateLead && (
+                <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button>
+                      <Plus className="mr-2 h-4 w-4" />
+                      Add Lead
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-[#D6E4FF] bg-[#FBFCFF] p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
+                    <DialogHeader className="border-b border-[#DCE7F8] bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
+                      <div className="flex items-start gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#0B63F6] shadow-sm">
+                          <UserRound className="size-5" />
+                        </span>
+                        <div>
+                          <DialogTitle className="text-xl font-bold tracking-tight text-[#121B41]">
+                            Add New Lead
+                          </DialogTitle>
+                          <DialogDescription className="mt-1 text-xs text-[#667085]">
+                            Tambah data prospek baru ke dalam sistem CRM.
+                          </DialogDescription>
+                        </div>
                       </div>
-                    </div>
-                  </DialogHeader>
-                  <AddLeadForm
-                    onDone={() => setIsAddDialogOpen(false)}
-                    onDealRequested={(lead) => {
-                      setIsAddDialogOpen(false);
-                      setLeadForNewDeal(lead);
-                    }}
-                  />
-                </DialogContent>
-              </Dialog>
+                    </DialogHeader>
+                    <AddLeadForm
+                      onDone={() => setIsAddDialogOpen(false)}
+                      onDealRequested={(lead) => {
+                        setIsAddDialogOpen(false);
+                        setLeadForNewDeal(lead);
+                      }}
+                    />
+                  </DialogContent>
+                </Dialog>
+              )}
               {leadForNewDeal && (
                 <AddDealDialog
                   pendingLead={leadForNewDeal}
