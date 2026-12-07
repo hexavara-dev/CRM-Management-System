@@ -141,6 +141,14 @@ export default function DealDetailPage() {
         fileSize: attachment.fileSize || 0,
         uploadedAt: new Date(attachment.createdAt),
         uploadedByName: attachment.uploadedBy?.name || undefined,
+        leadActivityId: attachment.leadActivityId || undefined,
+        dealActivityId: attachment.dealActivityId || undefined,
+        activityLabel: attachment.leadActivityId
+          ? `Riwayat Lead · ${
+              dealActivities.find((activity) => activity.id === attachment.leadActivityId)?.activityType.replaceAll("_", " ") ||
+              "Aktivitas"
+            }`
+          : undefined,
       }),
     );
     return { activities, attachments };

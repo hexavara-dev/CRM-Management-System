@@ -213,27 +213,27 @@ export function AttachmentsTab({
         </Empty>
       ) : (
         <div className="rounded-lg border bg-background overflow-hidden">
-          <Table>
+          <Table className="min-w-[980px] table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[35%]">Nama Dokumen</TableHead>
-                <TableHead>Kategori</TableHead>
-                <TableHead>Tipe</TableHead>
-                <TableHead>Aktivitas</TableHead>
-                <TableHead>Tanggal Upload</TableHead>
-                <TableHead>Pengunggah</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="w-[30%]">Nama Dokumen</TableHead>
+                <TableHead className="w-[12%]">Kategori</TableHead>
+                <TableHead className="w-[9%]">Tipe</TableHead>
+                <TableHead className="w-[16%]">Aktivitas</TableHead>
+                <TableHead className="w-[12%]">Tanggal Upload</TableHead>
+                <TableHead className="w-[13%]">Pengunggah</TableHead>
+                <TableHead className="w-[8%] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {attachments.map((attachment) => (
                 <TableRow key={attachment.id} className="group">
-                  <TableCell>
-                    <div className="flex items-center gap-2.5">
+                  <TableCell className="max-w-0">
+                    <div className="flex min-w-0 items-start gap-2.5">
                       <div className="size-8 rounded border bg-muted/30 flex items-center justify-center shrink-0">
                         <FileText className="size-4 text-muted-foreground" />
                       </div>
-                      <span className="font-medium text-sm truncate">
+                      <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">
                         {attachment.name}
                       </span>
                     </div>

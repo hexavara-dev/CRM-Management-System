@@ -215,17 +215,7 @@ export class CreateDealUseCase {
             leadId: lead.id,
             actorId: userId,
             activityType: 'conversion',
-            notes: { create: { tenantId, content: `Lead converted to deal: ${refCode}` } },
-          },
-        });
-        await tx.dealActivity.create({
-          data: {
-            tenantId,
-            dealId,
-            actorId: userId,
-            customerId: lead.customerId,
-            activityType: 'deal_created',
-            notes: { create: { tenantId, content: 'Deal dibuat dari Lead.' } },
+            notes: { create: { tenantId, content: `Lead dikonversi menjadi Deal: ${refCode}` } },
           },
         });
         await tx.auditLog.create({

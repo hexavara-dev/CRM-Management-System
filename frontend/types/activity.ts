@@ -40,6 +40,7 @@ export interface AttachmentRecord {
   createdAt: string;
   uploadedBy?: { id: string; name?: string | null } | null;
   leadActivityId?: string | null;
+  dealActivityId?: string | null;
 }
 
 export interface CallLog {
