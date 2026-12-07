@@ -27,6 +27,21 @@ export class AuthUseCases {
     return safeUser;
   }
 
+  private async effectivePermissionCodes(userId: string, tenantId: string, roleCode: string) {
+    if (!this.prisma) return [];
+    const [permissions, role, overrides] = await Promise.all([
+      this.prisma.permission.findMany({ select: { id: true, code: true } }),
+      this.prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } }),
+      this.prisma.userPermission.findMany({ where: { companyId: tenantId, userId }, select: { permissionId: true, isAllowed: true } }),
+    ]);
+    const baselineIds = role
+      ? (await this.prisma.rolePermission.findMany({ where: { companyId: tenantId, roleId: role.id }, select: { permissionId: true } })).map((item) => item.permissionId)
+      : [];
+    const baseline = new Set(baselineIds);
+    const overridesByPermission = new Map(overrides.map((item) => [item.permissionId, item.isAllowed]));
+    return permissions.filter((permission) => overridesByPermission.get(permission.id) ?? baseline.has(permission.id)).map((permission) => permission.code);
+  }
+
   private validateEmail(email: unknown): asserts email is string {
     if (
       typeof email !== 'string' ||
@@ -161,6 +176,7 @@ export class AuthUseCases {
         name: user.name,
         role: user.role,
         tenantId: user.tenantId,
+        permissions: await this.effectivePermissionCodes(user.id, user.tenantId, user.role),
       },
     };
   }
@@ -190,7 +206,10 @@ export class AuthUseCases {
   async getMe(userId: string) {
     const user = await this.userRepository.findById(userId);
     if (!user) throw new Error('User not found');
-    return this.publicUser(user);
+    return {
+      ...this.publicUser(user),
+      permissions: await this.effectivePermissionCodes(user.id, user.tenantId, user.role),
+    };
   }
 
   /** Semua role bisa mengganti password sendiri dengan menyertakan password lama. */

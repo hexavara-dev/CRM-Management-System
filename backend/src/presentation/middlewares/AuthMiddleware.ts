@@ -113,3 +113,41 @@ export const requireRole = (role: string) => {
     next();
   };
 };
+
+/** Memeriksa permission RBAC berdasarkan role code yang tersimpan pada user. */
+export const requirePermission = (permissionCode: string) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const role = (req as any).user?.role;
+    const userId = (req as any).user?.userId;
+    const companyId = (req as any).user?.tenantId;
+    if (typeof role !== 'string' || typeof userId !== 'string' || typeof companyId !== 'string') {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+    }
+
+    try {
+      const permission = await prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } });
+      if (!permission) return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+
+      const override = await prisma.userPermission.findUnique({
+        where: { companyId_userId_permissionId: { companyId, userId, permissionId: permission.id } },
+        select: { isAllowed: true },
+      });
+      if (override) return override.isAllowed ? next() : res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+
+      const roleRecord = await prisma.role.findUnique({ where: { code: role }, select: { id: true } });
+      const rolePermission = roleRecord
+        ? await prisma.rolePermission.findUnique({
+            where: { companyId_roleId_permissionId: { companyId, roleId: roleRecord.id, permissionId: permission.id } },
+            select: { permissionId: true },
+          })
+        : null;
+
+      if (!rolePermission) {
+        return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};

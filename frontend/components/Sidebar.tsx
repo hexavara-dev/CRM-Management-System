@@ -36,6 +36,7 @@ import {
   Handshake,
   ListChecks,
   Settings2,
+  ShieldCheck,
   Shapes,
   Sparkles,
   Tag,
@@ -191,7 +192,8 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
 ];
 
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
-export function buildMenuSections(admin: boolean): MenuSection[] {
+export function buildMenuSections(admin: boolean, permissions?: string[]): MenuSection[] {
+  const can = (permission: string) => permissions ? permissions.includes(permission) : admin;
   return [
     {
       visible: true,
@@ -206,7 +208,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           title: "Product Management",
           url: "/projects",
           icon: CreditCard,
-          visible: true,
+          visible: can("projects.view"),
           children: [
             { title: "Products", url: "/projects", icon: TextAlignStart },
             { title: "Types", url: "/types", icon: Barcode },
@@ -225,7 +227,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           title: "Availability & Reservation",
           url: "/availability",
           icon: Building,
-          visible: true,
+          visible: can("reservations.view"),
           children: [
             { title: "Availability", url: "/availability", icon: Building },
             {
@@ -239,7 +241,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           title: "Pricing Management",
           url: "/pricing",
           icon: FileClock,
-          visible: true,
+          visible: admin || can("projects.manage"),
           children: [
             { title: "Pricing", url: "/pricing", icon: DollarSign },
           ],
@@ -254,7 +256,7 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           title: "Leads Management",
           url: "/leads",
           icon: Users,
-          visible: true,
+          visible: can("leads.view"),
           children: [
             { title: "Daftar Leads", url: "/leads", icon: ListChecks },
             { title: "Visit Schedule Leads", url: "/viewings", icon: CalendarCheck2 },
@@ -265,13 +267,13 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
           title: "Deals Management",
           url: "/deals",
           icon: Handshake,
-          visible: true,
+          visible: can("deals.view"),
         },
         {
           title: "CRM Configuration",
           url: "/crm-configuration",
           icon: Settings2,
-          visible: admin,
+          visible: can("settings.view"),
           children: [
             { title: "Konfigurasi Leads Label", url: "/crm-configuration/leads-label", icon: Tag },
             { title: "Konfigurasi Form Template", url: "/crm-configuration/form-template", icon: FileText },
@@ -289,6 +291,8 @@ export function buildMenuSections(admin: boolean): MenuSection[] {
       visible: admin,
       items: [
         { title: "Team", url: "/team", icon: UserPlus, visible: admin },
+        { title: "Role Management", url: "/settings/roles", icon: ShieldCheck, visible: admin },
+      { title: "Access Control", url: "/settings/access-control", icon: ShieldCheck, visible: admin },
       ],
     },
   ];
@@ -319,7 +323,7 @@ export function AppSidebar({
   };
 
   const admin = isAdmin();
-  const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin);
+  const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin, authUser?.permissions);
 
   const handleLogout = () => {
     logout();

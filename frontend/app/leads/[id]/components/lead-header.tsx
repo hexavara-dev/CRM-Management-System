@@ -8,6 +8,8 @@ import type { Lead } from "@/types/lead";
 import { Archive, ArrowLeft, CalendarDays, Edit, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
+import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 
 interface LeadHeaderProps {
   lead: Lead;
@@ -19,6 +21,10 @@ interface LeadHeaderProps {
 
 export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvertClick, onArchiveClick }: LeadHeaderProps) {
   const router = useRouter();
+  const { user } = useAuth();
+  const canUpdateLead = hasPermission(user, "leads.update");
+  const canConvertLead = canUpdateLead && hasPermission(user, "deals.create");
+  const canDeleteLead = hasPermission(user, "leads.delete");
   const fullName = `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim();
   const initials = `${lead.customer.firstName.charAt(0)}${lead.customer.lastName?.charAt(0) || ""}`.toUpperCase();
   const createdAt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(lead.createdAt));
@@ -41,10 +47,10 @@ export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvert
           </div>
         </div>
         <div className="flex shrink-0 flex-nowrap items-center gap-2">
-          <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick} title="Jadwalkan survey"><CalendarDays className="size-4" /> Jadwalkan Survey</Button>
-          <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted} title={lead.converted ? "Lead ini sudah menjadi Deal" : "Convert Lead menjadi Deal"}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>
-          <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick} title="Arsipkan Lead ini"><Archive className="size-4" /> Arsipkan Leads</Button>
-          <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" title="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>
+          {canUpdateLead && <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick} title="Jadwalkan survey"><CalendarDays className="size-4" /> Jadwalkan Survey</Button>}
+          {canConvertLead && <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted} title={lead.converted ? "Lead ini sudah menjadi Deal" : "Convert Lead menjadi Deal"}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>}
+          {canDeleteLead && <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick} title="Arsipkan Lead ini"><Archive className="size-4" /> Arsipkan Leads</Button>}
+          {canUpdateLead && <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" title="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>}
         </div>
       </div>
     </header>

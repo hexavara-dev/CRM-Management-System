@@ -16,7 +16,7 @@ import { MAX_DEAL_DOCUMENTS } from './usecases/deal/dealDocuments.js';
 import { CreateDealController } from './presentation/controllers/CreateDealController.js';
 import { AuthController } from './presentation/controllers/AuthController.js';
 import { AuthUseCases } from './usecases/auth/AuthUseCases.js';
-import { authMiddleware, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
+import { authMiddleware, requirePermission, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
 import { requestLogMiddleware } from './presentation/middlewares/RequestLogMiddleware.js';
 import { uploadTenantAccessMiddleware } from './presentation/middlewares/UploadAccessMiddleware.js';
 import { StatisticsUseCases } from './usecases/statistics/StatisticsUseCases.js';
@@ -78,6 +78,10 @@ import { FinancingBankUseCase } from './usecases/deal/FinancingBankUseCase.js';
 import { FinancingBankController } from './presentation/controllers/FinancingBankController.js';
 import { SuperAdminController } from './presentation/controllers/SuperAdminController.js';
 import { SuperAdminUseCase } from './usecases/admin/SuperAdminUseCase.js';
+import { AccessControlController } from './presentation/controllers/AccessControlController.js';
+import { AccessControlUseCase } from './usecases/access-control/AccessControlUseCase.js';
+import { RoleManagementController } from './presentation/controllers/RoleManagementController.js';
+import { RoleManagementUseCase } from './usecases/role-management/RoleManagementUseCase.js';
 
 // Prisma returns BigInt for price columns; JSON.stringify cannot serialize it.
 // Prices stay below Number.MAX_SAFE_INTEGER (enforced by request validation).
@@ -153,13 +157,13 @@ const uploadController = new UploadController(uploadUseCases);
 app.post('/api/customer/:id/upload', authMiddleware, upload.single('document'), (req, res) =>
   uploadController.uploadCustomerDocument(req, res)
 );
-app.post('/api/lead/:id/upload', authMiddleware, upload.single('document'), (req, res) =>
+app.post('/api/lead/:id/upload', authMiddleware, requirePermission('leads.update'), upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'lead')
 );
 app.post('/api/deal/:id/upload', authMiddleware, upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'deal')
 );
-app.delete('/api/attachment/:id', authMiddleware, (req, res) =>
+app.delete('/api/attachment/:id', authMiddleware, requirePermission('leads.update'), (req, res) =>
   uploadController.deleteAttachment(req, res)
 );
 
@@ -242,26 +246,26 @@ app.get('/api/statistics', authMiddleware, (req, res) =>
 // Tambah Deal dari Lead yang ada. Didaftarkan sebelum CRUD generik agar rutenya menang.
 const createDeal = new CreateDealController(new CreateDealUseCase(prisma));
 const dealDocumentUploads = upload.array('documents', MAX_DEAL_DOCUMENTS);
-app.get('/api/lead/deal-options', authMiddleware, createDeal.leadOptions);
-app.post('/api/deal/from-lead-form', authMiddleware, dealDocumentUploads, createDeal.createFromLeadForm);
-app.post('/api/deal', authMiddleware, dealDocumentUploads, createDeal.create);
+app.get('/api/lead/deal-options', authMiddleware, requirePermission('leads.view'), createDeal.leadOptions);
+app.post('/api/deal/from-lead-form', authMiddleware, requirePermission('deals.create'), dealDocumentUploads, createDeal.createFromLeadForm);
+app.post('/api/deal', authMiddleware, requirePermission('deals.create'), dealDocumentUploads, createDeal.create);
 const dealStageTransition = new DealStageTransitionController(new DealStageTransitionUseCase(prisma));
-app.post('/api/deal/:id/set-stage', authMiddleware, dealDocumentUploads, dealStageTransition.transition);
+app.post('/api/deal/:id/set-stage', authMiddleware, requirePermission('deals.update'), dealDocumentUploads, dealStageTransition.transition);
 const leadStageTransition = new LeadStageTransitionController(new LeadStageTransitionUseCase(prisma));
 app.get('/api/lead/:id/survey-viewing', authMiddleware, leadStageTransition.getSurveyViewing);
-app.post('/api/lead/:id/transition-stage-with-viewing', authMiddleware, dealDocumentUploads, leadStageTransition.transitionWithViewing);
-app.post('/api/lead/:id/transition-stage', authMiddleware, dealDocumentUploads, leadStageTransition.transition);
+app.post('/api/lead/:id/transition-stage-with-viewing', authMiddleware, requirePermission('leads.update'), dealDocumentUploads, leadStageTransition.transitionWithViewing);
+app.post('/api/lead/:id/transition-stage', authMiddleware, requirePermission('leads.update'), dealDocumentUploads, leadStageTransition.transition);
 
 // Archive routes are explicit: archive state is not generic Lead CRUD.
 const leadArchiveController = new LeadArchiveController(new LeadArchiveUseCase(prisma));
-app.get('/api/leads/archive', authMiddleware, leadArchiveController.list);
-app.post('/api/leads/:id/archive', authMiddleware, leadArchiveController.archiveLead);
-app.post('/api/leads/:id/reactivate', authMiddleware, leadArchiveController.reactivate);
-app.patch('/api/leads/:id/archive-category', authMiddleware, leadArchiveController.changeCategory);
-app.delete('/api/leads/:id/permanent', authMiddleware, leadArchiveController.permanentDelete);
-app.post('/api/leads/archive/bulk-reactivate', authMiddleware, leadArchiveController.bulkReactivate);
-app.patch('/api/leads/archive/bulk-category', authMiddleware, leadArchiveController.bulkChangeCategory);
-app.post('/api/leads/archive/bulk-permanent-delete', authMiddleware, leadArchiveController.bulkPermanentDelete);
+app.get('/api/leads/archive', authMiddleware, requirePermission('leads.view'), leadArchiveController.list);
+app.post('/api/leads/:id/archive', authMiddleware, requirePermission('leads.delete'), leadArchiveController.archiveLead);
+app.post('/api/leads/:id/reactivate', authMiddleware, requirePermission('leads.update'), leadArchiveController.reactivate);
+app.patch('/api/leads/:id/archive-category', authMiddleware, requirePermission('leads.update'), leadArchiveController.changeCategory);
+app.delete('/api/leads/:id/permanent', authMiddleware, requirePermission('leads.delete'), leadArchiveController.permanentDelete);
+app.post('/api/leads/archive/bulk-reactivate', authMiddleware, requirePermission('leads.update'), leadArchiveController.bulkReactivate);
+app.patch('/api/leads/archive/bulk-category', authMiddleware, requirePermission('leads.update'), leadArchiveController.bulkChangeCategory);
+app.post('/api/leads/archive/bulk-permanent-delete', authMiddleware, requirePermission('leads.delete'), leadArchiveController.bulkPermanentDelete);
 
 // Setup dynamic routes
 const modelIncludes: Record<string, any> = {
@@ -300,9 +304,9 @@ const dealCrudController = new DealController(
     prisma,
   ),
 );
-app.get('/api/deal', authMiddleware, (req, res) => dealCrudController.getAll(req, res));
-app.get('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.getById(req, res));
-app.put('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.update(req, res));
+app.get('/api/deal', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getAll(req, res));
+app.get('/api/deal/:id', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getById(req, res));
+app.put('/api/deal/:id', authMiddleware, requirePermission('deals.update'), (req, res) => dealCrudController.update(req, res));
 app.delete('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.delete(req, res));
 
 models.forEach((modelName) => {
@@ -327,10 +331,10 @@ models.forEach((modelName) => {
       prisma
     );
     controller = new LeadController(useCases);
-    app.post(`/api/${routeName}/:id/set-status`, authMiddleware, (req, res) =>
+    app.post(`/api/${routeName}/:id/set-status`, authMiddleware, requirePermission('leads.update'), (req, res) =>
       controller.setStatus(req, res)
     );
-    app.post(`/api/${routeName}/:id/set-stage`, authMiddleware, (req, res) =>
+    app.post(`/api/${routeName}/:id/set-stage`, authMiddleware, requirePermission('leads.update'), (req, res) =>
       controller.setStage(req, res)
     );
   } else if (modelName === 'task') {
@@ -366,16 +370,20 @@ models.forEach((modelName) => {
     controller = new GenericController(useCases, include);
   }
 
-  app.post(`/api/${routeName}`, authMiddleware, (req, res) => controller.create(req, res));
-  app.get(`/api/${routeName}`, authMiddleware, (req, res) => controller.getAll(req, res));
+  const createPermission = modelName === 'lead' ? requirePermission('leads.create') : undefined;
+  const viewPermission = modelName === 'lead' ? requirePermission('leads.view') : undefined;
+  const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : undefined;
+  const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : undefined;
+  app.post(`/api/${routeName}`, authMiddleware, ...(createPermission ? [createPermission] : []), (req, res) => controller.create(req, res));
+  app.get(`/api/${routeName}`, authMiddleware, ...(viewPermission ? [viewPermission] : []), (req, res) => controller.getAll(req, res));
   if (typeof (controller as any).getMe === 'function') {
     app.get(`/api/${routeName}/me`, authMiddleware, (req, res) =>
       (controller as any).getMe(req, res)
     );
   }
-  app.get(`/api/${routeName}/:id`, authMiddleware, (req, res) => controller.getById(req, res));
-  app.put(`/api/${routeName}/:id`, authMiddleware, (req, res) => controller.update(req, res));
-  app.delete(`/api/${routeName}/:id`, authMiddleware, (req, res) => controller.delete(req, res));
+  app.get(`/api/${routeName}/:id`, authMiddleware, ...(viewPermission ? [viewPermission] : []), (req, res) => controller.getById(req, res));
+  app.put(`/api/${routeName}/:id`, authMiddleware, ...(updatePermission ? [updatePermission] : []), (req, res) => controller.update(req, res));
+  app.delete(`/api/${routeName}/:id`, authMiddleware, ...(deletePermission ? [deletePermission] : []), (req, res) => controller.delete(req, res));
 });
 
 // Detail Deal domain. Pipeline stages stay configurable and are read through the
@@ -415,6 +423,22 @@ app.delete('/api/admin/companies/:companyId/logo', authMiddleware, superAdminOnl
 app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly, superAdmin.createUser);
 app.put('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.updateUser);
 app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.deleteUser);
+
+// Access Control: owner mengatur permission khusus untuk user dalam company aktif.
+const accessControl = new AccessControlController(new AccessControlUseCase(prisma));
+const accessControlOwnerOnly = requireRole('owner');
+app.get('/api/access-control/users', authMiddleware, accessControlOwnerOnly, accessControl.listUsers);
+app.get('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, accessControl.getUserAccess);
+app.put('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, accessControl.updateUserAccess);
+
+// Role Management: owner mengatur role dan permission dalam company aktif.
+const roleManagement = new RoleManagementController(new RoleManagementUseCase(prisma));
+const roleManagementOwnerOnly = requireRole('owner');
+app.get('/api/roles/permissions', authMiddleware, roleManagementOwnerOnly, roleManagement.listPermissions);
+app.get('/api/roles', authMiddleware, roleManagementOwnerOnly, roleManagement.listRoles);
+app.post('/api/roles', authMiddleware, roleManagementOwnerOnly, roleManagement.createRole);
+app.put('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, roleManagement.updateRole);
+app.delete('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, roleManagement.deleteRole);
 
 // Product catalog. Owner menulis, member hanya membaca.
 const productController = new ProductController(
