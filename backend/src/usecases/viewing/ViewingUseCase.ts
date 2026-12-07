@@ -10,6 +10,16 @@ export function isManualViewingStatus(status: Pick<Status, 'name' | 'type'> | nu
   return status?.type === 'viewing' && (MANUAL_VIEWING_STATUS_NAMES as readonly string[]).includes(status.name);
 }
 
+function dateOnlyToDate(value: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('scheduledDate must use YYYY-MM-DD format');
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day!));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month! - 1 || date.getUTCDate() !== day) {
+    throw new Error('scheduledDate must be a valid date');
+  }
+  return date;
+}
+
 export class ViewingUseCase {
   constructor(
     private viewingRepository: PrismaGenericRepository<Viewing, Prisma.ViewingDelegate>,
@@ -87,7 +97,11 @@ export class ViewingUseCase {
   }
 
   async createViewing(dto: CreateViewingDTO, createdById?: string) {
-    if (!dto.tenantId || !dto.scheduledAt) {
+    const scheduledAt = dto.scheduledDate ? dateOnlyToDate(dto.scheduledDate) : dto.scheduledAt;
+    if (dto.scheduledDate && !dto.leadId) {
+      throw new Error('scheduledDate is only supported for Lead surveys');
+    }
+    if (!dto.tenantId || !scheduledAt) {
       throw new Error('Missing required fields: tenantId or scheduledAt');
     }
 
@@ -107,7 +121,7 @@ export class ViewingUseCase {
     const data: Prisma.ViewingCreateInput = {
       tenant: { connect: { id: dto.tenantId } },
       customer: { connect: { id: dto.customerId } },
-      scheduledAt: dto.scheduledAt,
+      scheduledAt,
     };
 
     if (dto.name !== undefined) data.name = dto.name;
@@ -142,7 +156,7 @@ export class ViewingUseCase {
         ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ''}`
         : undefined;
       const summary = [
-        `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleString('id-ID')}.`,
+        `Survey ${viewing.status?.name ?? 'Terjadwal'} dijadwalkan pada ${viewing.scheduledAt.toLocaleDateString('id-ID')}.`,
         unitName ? `Unit: ${unitName}.` : undefined,
         dto.notes?.trim() ? `Catatan: ${dto.notes.trim()}` : undefined,
       ]
@@ -156,7 +170,7 @@ export class ViewingUseCase {
           customerId: dto.customerId,
           actorId: createdById ?? null,
           activityType: 'visit',
-          activityDate: dto.scheduledAt,
+          activityDate: scheduledAt,
           notes: { create: { tenantId: dto.tenantId, title: 'Jadwal Survey', content: summary } },
         },
       });

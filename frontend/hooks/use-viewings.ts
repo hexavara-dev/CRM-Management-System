@@ -16,7 +16,8 @@ type UpsertViewingPayload = {
   sourceId?: string;
   unitId?: string;
   locationId?: string;
-  scheduledAt: string;
+  scheduledAt?: string;
+  scheduledDate?: string;
   durationMinutes?: number;
   name?: string;
   email?: string;

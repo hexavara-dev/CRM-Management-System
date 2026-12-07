@@ -106,6 +106,7 @@ const viewingRules: Record<string, FieldRule> = {
   name: optionalText(150, true),
   email: optionalText(255, true),
   scheduledAt: { type: 'date', nullable: false },
+  scheduledDate: { type: 'string', max: 10, allowEmpty: false },
   durationMinutes: { type: 'number', integer: true, min: 15, max: 480 },
   notes: optionalText(10000, true),
 };
@@ -202,8 +203,13 @@ export const validateLeadUpdate = (body: unknown) =>
 export const validateDealCreate = (body: unknown) => validateBody(body, dealRules, options);
 export const validateDealUpdate = (body: unknown) =>
   validateBody(body, dealRules, { ...options, partial: true });
-export const validateViewingCreate = (body: unknown) =>
-  validateBody(body, { ...viewingRules, scheduledAt: { type: 'date', required: true } }, options);
+export const validateViewingCreate = (body: unknown) => {
+  const data = validateBody(body, { ...viewingRules, scheduledAt: { type: 'date' } }, options) as Record<string, unknown>;
+  if (!data.scheduledAt && !data.scheduledDate) {
+    throw new Error('scheduledAt or scheduledDate is required');
+  }
+  return data;
+};
 export const validateViewingUpdate = (body: unknown) =>
   validateBody(body, viewingRules, { ...options, partial: true });
 export const validateStageCreate = (body: unknown) =>
