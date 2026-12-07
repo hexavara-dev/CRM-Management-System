@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/auth/auth-provider";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Dialog,
@@ -31,11 +32,12 @@ import { useLeads } from "@/hooks/use-leads";
 import { isLeadEvidenceGrandfathered } from "@/app/leads/components/lead-stage-evidence-dialog";
 import api from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
+import { hasPermission } from "@/lib/permissions";
+import type { Activity, Attachment } from "@/lib/data";
 import type { Lead } from "@/types/lead";
 import {
   Check,
   CalendarDays,
-  ChevronDown,
   ClipboardList,
   Eye,
   FileText,
@@ -56,6 +58,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ActivityTimelineTab } from "./activity-timeline-tab";
 
 const formatDate = (value?: string) =>
   value
@@ -93,6 +96,19 @@ function description(activity: NonNullable<Lead["activities"]>[number]) {
       "Panggilan dengan customer"
     );
   return activity.activityType;
+}
+
+function timelineActivityType(type: string): Activity["type"] {
+  const normalized = type.toLowerCase().replaceAll("-", "_");
+  if (normalized === "follow_up" || normalized === "task") return "follow_up";
+  if (normalized.includes("call")) return "call";
+  if (normalized.includes("email")) return "email";
+  if (normalized.includes("visit") || normalized.includes("survey")) return "visit";
+  if (normalized.includes("meeting")) return "meeting";
+  if (normalized.includes("penawaran") || normalized.includes("proposal")) return "penawaran";
+  if (normalized.includes("registration")) return "registration";
+  if (normalized.includes("conversion")) return "conversion";
+  return normalized === "note" ? "note" : "comment";
 }
 
 /** Label ringkas jenis aktivitas, dipakai juga oleh kolom "Aktivitas" di tab Documents. */
@@ -177,7 +193,6 @@ export function ActivitiesTab({
 }) {
   const [filter, setFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   const [activityType, setActivityType] = useState("follow-up");
   const [activityDescription, setActivityDescription] = useState("");
   const [targetStageId, setTargetStageId] = useState("");
@@ -196,6 +211,8 @@ export function ActivitiesTab({
   const router = useRouter();
   const queryClient = useQueryClient();
   const { setLeadStage } = useLeads();
+  const { user } = useAuth();
+  const canUpdateLead = hasPermission(user, "leads.update");
 
   const activities = useMemo(
     () =>
@@ -210,7 +227,6 @@ export function ActivitiesTab({
       : activities.filter(
           (activity) => activityTypeLabel(activity.activityType) === filter,
         );
-  const shown = showAll ? filtered : filtered.slice(0, 4);
   const count = (types: string[]) =>
     activities.filter((activity) =>
       types.some((type) => activity.activityType.toLowerCase().includes(type)),
@@ -463,6 +479,46 @@ export function ActivitiesTab({
     },
   ];
 
+  const timelineActivities = useMemo<Activity[]>(
+    () =>
+      filtered.map((activity) => ({
+        id: activity.id,
+        type: timelineActivityType(activity.activityType),
+        description: description(activity),
+        entityType: "lead",
+        entityId: lead.id,
+        createdAt: activityEffectiveDate(activity),
+      })),
+    [filtered, lead.id],
+  );
+
+  const timelineAttachments = useMemo<Attachment[]>(
+    () =>
+      (lead.attachments ?? []).map((attachment) => ({
+        id: attachment.id,
+        entityType: "lead",
+        entityId: lead.id,
+        name:
+          [attachment.documentName, attachment.fileName || attachment.name]
+            .filter(Boolean)
+            .join(" - ") || "Dokumen aktivitas",
+        fileUrl: attachment.fileUrl,
+        fileType: attachment.fileType || "application/octet-stream",
+        fileSize: attachment.fileSize || 0,
+        uploadedAt: new Date(attachment.createdAt),
+        uploadedByName: attachment.uploadedBy?.name || undefined,
+        leadActivityId: attachment.leadActivityId || undefined,
+        activityLabel: attachment.leadActivityId
+          ? `Aktivitas Lead · ${
+              lead.activities?.find(
+                (activity) => activity.id === attachment.leadActivityId,
+              )?.activityType || "Aktivitas"
+            }`
+          : undefined,
+      })),
+    [lead.activities, lead.attachments, lead.id],
+  );
+
   return (
     <div className="grid items-start gap-3 xl:grid-cols-12">
       <section className="rounded-lg border border-[#E4E7EC] bg-white p-3 xl:col-span-8">
@@ -517,7 +573,7 @@ export function ActivitiesTab({
               </SelectContent>
             </Select>
 
-            <Dialog
+            {canUpdateLead && <Dialog
               open={addOpen}
               onOpenChange={(open) => {
                 setAddOpen(open);
@@ -795,7 +851,7 @@ export function ActivitiesTab({
                   </Button>
                 </DialogFooter>
               </DialogContent>
-            </Dialog>
+            </Dialog>}
           </div>
         </div>
 
@@ -832,106 +888,16 @@ export function ActivitiesTab({
           </DialogContent>
         </Dialog>
 
-        <div className="relative mt-2.5 pl-4">
-          {shown.length > 0 && (
-            <span className="absolute top-2 bottom-2 left-[5px] w-px bg-[#C7D8F6]" />
-          )}
-          {shown.length === 0 ? (
-            <p className="rounded-md border border-dashed border-[#D9E2F2] p-7 text-center text-xs text-[#667085]">
-              Belum ada aktivitas.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {shown.map((activity) => {
-                const presentation = activityPresentation(
-                  activity.activityType,
-                );
-                const Icon = presentation.icon;
-                const activityAttachments = (lead.attachments ?? []).filter(
-                  (attachment) => attachment.leadActivityId === activity.id,
-                );
-                return (
-                  <div key={activity.id} className="relative">
-                    <span className="absolute top-5 -left-[15px] z-10 size-2 rounded-full border-2 border-white bg-[#1769FF]" />
-                    <p className="mb-1 text-[9px] font-medium text-[#667085]">
-                      {formatDate(
-                        activityEffectiveDate(activity).toISOString(),
-                      )}
-                    </p>
-                    <details className="group rounded-md border border-[#D9E2F2] bg-white">
-                      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2">
-                        <span
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-full ${presentation.iconClass}`}
-                        >
-                          <Icon className="size-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[11px] font-semibold text-[#102A56]">
-                            {presentation.label}
-                          </p>
-                        </div>
-                        <ChevronDown className="size-3.5 text-[#102A56] transition-transform group-open:rotate-180" />
-                      </summary>
-                      <div className="border-t border-[#EEF2F6] px-12 py-2 text-[10px] text-[#475467]">
-                        <p>{description(activity)}</p>
-                        {activity.tasks?.map((task) => (
-                          <p key={task.id} className="mt-1 font-medium">
-                            Follow-up: {formatDate(task.dueDate)}
-                          </p>
-                        ))}
-                        {activityAttachments.length > 0 && (
-                          <div className="mt-2 border-t border-dashed border-[#D9E2F2] pt-2">
-                            <p className="mb-1.5 text-[9px] font-semibold text-[#667085]">
-                              File terlampir ({activityAttachments.length})
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {activityAttachments.map((attachment) => {
-                                const name = attachment.fileName || attachment.name || "Dokumen aktivitas";
-                                return (
-                                  <button
-                                    key={attachment.id}
-                                    type="button"
-                                    title={`Buka ${name}`}
-                                    onClick={() => void previewActivityAttachment(attachment)}
-                                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#BFD5FF] bg-[#F5F9FF] px-2 py-1 text-left text-[9px] font-medium text-[#175CD3] transition-colors hover:bg-[#E7F0FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769FF]/40"
-                                  >
-                                    <Paperclip className="size-3 shrink-0" />
-                                    <span className="max-w-44 truncate">{name}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </details>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {filtered.length > 4 && (
-          <div className="mt-3 flex justify-center">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 text-[9px]"
-              onClick={() => setShowAll((current) => !current)}
-            >
-              {showAll ? "Tampilkan Lebih Sedikit" : "Tampilkan Lebih Banyak"}
-              <ChevronDown
-                className={`size-3 transition-transform ${showAll ? "rotate-180" : ""}`}
-              />
-            </Button>
-          </div>
-        )}
+        <ActivityTimelineTab
+          activities={timelineActivities}
+          attachments={timelineAttachments}
+          entityLabel="lead"
+          showHeader={false}
+        />
       </section>
 
       <aside className="space-y-3 xl:col-span-4">
-        <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
+        {canUpdateLead && <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
           <PanelTitle
             icon={RefreshCw}
             title="Ubah Fase Leads"
@@ -971,7 +937,7 @@ export function ActivitiesTab({
               Simpan
             </Button>
           </div>
-        </section>
+        </section>}
 
         <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
           <PanelTitle

@@ -28,19 +28,19 @@ export function DealTabs({
       onValueChange={setTab}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="border-b border-[#EAECF0] bg-white px-4">
+      <div className="sticky top-0 z-10 border-b border-[#EAECF0] bg-white/95 px-4 backdrop-blur sm:px-6">
         <TabsList
           variant="line"
-          className="h-12 justify-start gap-7 bg-transparent"
+          className="h-14 justify-start gap-6 bg-transparent"
         >
-          <TabsTrigger value="overview" className="px-0">
-            Overview
+          <TabsTrigger value="overview" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
+            Ringkasan
           </TabsTrigger>
-          <TabsTrigger value="activities" className="px-0">
-            Activities
+          <TabsTrigger value="activities" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
+            Aktivitas
           </TabsTrigger>
-          <TabsTrigger value="documents" className="px-0">
-            Documents
+          <TabsTrigger value="documents" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
+            Dokumen
             {attachments.length > 0 && (
               <Badge
                 variant="secondary"
@@ -57,7 +57,11 @@ export function DealTabs({
           {overview(setTab)}
         </TabsContent>
         <TabsContent value="activities" className="m-0 p-6">
-          <ActivityTimelineTab activities={activities} entityLabel="deal" />
+          <ActivityTimelineTab
+            activities={activities}
+            attachments={attachments}
+            entityLabel="deal"
+          />
         </TabsContent>
         <TabsContent value="documents" className="m-0 p-6">
           <AttachmentsTab

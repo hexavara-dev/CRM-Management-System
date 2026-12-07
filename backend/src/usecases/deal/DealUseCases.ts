@@ -5,10 +5,30 @@ import type { IRepository } from '../../domain/repositories/IRepository.js';
 import type { CreateDealDTO, UpdateDealDTO } from '../../presentation/dtos/DealDTO.js';
 import { DEAL_LEAD_INCLUDE, dealLookup, presentDeal, restoredLeadState } from './dealLead.js';
 
+const publicUser = { id: true, name: true, email: true } as const;
+
 const DETAIL_INCLUDE = {
   ...DEAL_LEAD_INCLUDE,
+  activities: {
+    include: {
+      notes: true,
+      tasks: { include: { assignedUser: { select: { id: true, name: true, email: true } } } },
+      callLogs: true,
+      actor: { select: publicUser },
+    },
+    orderBy: { createdAt: 'desc' },
+  },
+  attachments: {
+    include: { uploadedBy: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  },
   dealActivities: {
-    include: { notes: true, tasks: true, callLogs: true },
+    include: {
+      notes: true,
+      tasks: { include: { assignedUser: { select: { id: true, name: true, email: true } } } },
+      callLogs: true,
+      actor: { select: publicUser },
+    },
     orderBy: { createdAt: 'desc' },
   },
   dealAttachments: { include: { uploadedBy: { select: { id: true, name: true } } } },
@@ -125,9 +145,34 @@ export class DealUseCases {
     }
     const deal = await this.prisma.lead.findFirst({ where: dealLookup(id, tenantId), include: DETAIL_INCLUDE });
     if (!deal) throw new Error('Deal not found');
+
+    const activities = [
+      ...(deal.dealActivities ?? [])
+        .filter((activity) => activity.activityType !== 'deal_created')
+        .map((activity) => ({ ...activity, source: 'deal' as const })),
+      ...(deal.activities ?? []).map((activity) => ({
+        id: activity.id,
+        tenantId: activity.tenantId,
+        dealId: deal.id,
+        customerId: activity.customerId,
+        actorId: activity.actorId,
+        activityType: activity.activityType,
+        createdAt: activity.createdAt,
+        notes: activity.notes,
+        tasks: activity.tasks,
+        callLogs: activity.callLogs,
+        source: 'lead' as const,
+      })),
+    ].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+
+    const attachments = [
+      ...(deal.dealAttachments ?? []).map((attachment) => ({ ...attachment, source: 'deal' as const })),
+      ...(deal.attachments ?? []).map((attachment) => ({ ...attachment, source: 'lead' as const })),
+    ].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+
     return presentDeal(deal, {
-      activities: deal.dealActivities,
-      attachments: deal.dealAttachments,
+      activities,
+      attachments,
       payments: deal.dealPayments.map((payment) => ({ ...payment, amount: Number(payment.amount) })),
       lostRequests: deal.dealLostRequests,
     });

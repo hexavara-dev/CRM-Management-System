@@ -101,7 +101,24 @@ export interface Task {
 
 export interface Activity {
   id: string;
-  type: "call" | "email" | "comment" | "meeting" | "note";
+  type:
+    | "call"
+    | "email"
+    | "comment"
+    | "meeting"
+    | "note"
+    | "follow_up"
+    | "conversion"
+    | "stage_changed"
+    | "lost_requested"
+    | "lost_approved"
+    | "lost_rejected"
+    | "deal_created"
+    | "task"
+    | "penawaran"
+    | "visit"
+    | "survey"
+    | "registration";
   description: string;
   entityType: "lead" | "deal";
   entityId: string;
@@ -134,6 +151,8 @@ export interface Attachment {
   uploadedByName?: string;
   /** Aktivitas Lead yang menjadi asal dokumen, mis. "Visit / Survey · 25 Nov 2026". */
   activityLabel?: string;
+  leadActivityId?: string;
+  dealActivityId?: string;
 }
 
 export const initialLeads: Lead[] = [
