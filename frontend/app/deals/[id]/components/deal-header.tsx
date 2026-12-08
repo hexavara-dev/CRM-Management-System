@@ -13,7 +13,6 @@ import type { Deal } from "@/types/deal";
 import {
   Activity,
   CalendarDays,
-  ChevronLeft,
   Home,
   LockKeyhole,
   MoreVertical,
@@ -57,16 +56,6 @@ export function DealHeader({
       <div className="mb-3 flex items-center gap-2 text-xs text-[#667085]">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 rounded-full"
-          asChild
-        >
-          <Link href="/deals" aria-label="Kembali ke Deals">
-            <ChevronLeft className="size-4" />
-          </Link>
-        </Button>
         <Link href="/deals" className="hover:text-[#1570EF]">
           Deals
         </Link>
