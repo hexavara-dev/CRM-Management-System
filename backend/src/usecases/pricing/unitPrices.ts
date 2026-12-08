@@ -8,6 +8,7 @@ import {
   toDateValue,
   todayInPriceZone,
   type AdjustmentRow,
+  type PriceAdditionRow,
   type PriceLogRow,
 } from './priceRules.js';
 
@@ -16,12 +17,12 @@ export type PricedUnit = {
   id: string;
   categoryId: string;
   typeVariantId: string;
-  typeVariant: { basePrice: bigint };
+  typeVariant: { basePrice: bigint; priceAdditions?: PriceAdditionRow[] };
 };
 
 /**
  * Satu-satunya perhitungan harga jual unit:
- * harga dasar varian + penyesuaian varian/lokasi + penyesuaian unit yang berlaku.
+ * harga dasar varian + seluruh komponen biaya tambahan varian.
  */
 export function computeUnitPrices<U extends PricedUnit, A extends AdjustmentRow>(
   units: U[],
@@ -42,7 +43,15 @@ export function computeUnitPrices<U extends PricedUnit, A extends AdjustmentRow>
     const adjustment = activeAdjustment(adjustmentsByUnit.get(unit.id) ?? [], day);
     const logTotal = sumLogs(activeLogs);
     const amount = adjustment?.amount ?? BigInt(0);
-    return { unit, activeLogs, adjustment, basePrice, logTotal, amount, price: sellingPrice(basePrice, logTotal, amount) };
+    return {
+      unit,
+      activeLogs,
+      adjustment,
+      basePrice,
+      logTotal,
+      amount,
+      price: sellingPrice(basePrice, unit.typeVariant.priceAdditions ?? []),
+    };
   });
 }
 

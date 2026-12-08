@@ -80,9 +80,11 @@ describe('price rules', () => {
     expect(activeAdjustment(rows, '2026-09-01')).toBeNull();
   });
 
-  it('computes the selling price from base, logs, and adjustment', () => {
-    const total = sumLogs([log({}), log({ adjustmentPrice: big(5_000_000) })]);
-    expect(sellingPrice(big(450_000_000), total, big(10_000_000))).toBe(big(485_000_000));
+  it('computes the official selling price from base and price additions', () => {
+    expect(sellingPrice(big(450_000_000), [
+      { type: 'NOMINAL', value: big(5_000_000) },
+      { type: 'PERCENTAGE', value: 1 },
+    ])).toBe(big(459_500_000));
   });
 
   it('requires approval only below a configured minimum when approval is enabled', () => {
@@ -137,19 +139,19 @@ describe('UnitPriceUseCase.createAdjustment', () => {
     const active = { unitId: 'u-1', amount: big(40_000_000), effectiveDate: toDateValue('2026-01-01'), approvedAt: new Date(1) };
     const db = prisma({ adjustments: [active], logs: [log({ adjustmentPrice: big(10_000_000) })] });
     const row = (await new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(600_000_000))) as any;
-    expect(row.priceBefore).toBe(big(500_000_000));
+    expect(row.priceBefore).toBe(big(450_000_000));
     expect(row.priceAfter).toBe(big(600_000_000));
-    // 600jt - harga dasar 450jt - kenaikan tipe 10jt
-    expect(row.amount).toBe(big(140_000_000));
+    // Penyesuaian manual adalah selisih dari harga resmi, bukan bagian dari harga resmi.
+    expect(row.amount).toBe(big(150_000_000));
     expect(row.status).toBe('APPROVED');
-    expect(row.approvedById).toBe('owner-1');
+    expect(row.approvedById).toBeUndefined();
     expect(row.tenantId).toBe('t-1');
   });
 
   it('rejects a final price below the base price', async () => {
     const db = prisma();
     await expect(new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(449_999_999))).rejects.toThrow(
-      /tidak boleh lebih rendah dari harga dasar.*Rp 450\.000\.000/
+      /tidak boleh lebih rendah dari harga jual resmi.*Rp 450\.000\.000/
     );
     expect(db.$transaction).not.toHaveBeenCalled();
   });
@@ -160,10 +162,10 @@ describe('UnitPriceUseCase.createAdjustment', () => {
     ).rejects.toThrow(/must differ/);
   });
 
-  it('approves a price at the base price while approval is disabled', async () => {
-    const row = (await new UnitPriceUseCase(prisma({ adjustments: [{ unitId: 'u-1', amount: big(10_000_000), effectiveDate: new Date('2020-01-01'), approvedAt: null }] }) as never).createAdjustment('u-1', actor, input(450_000_000))) as any;
+  it('stores a manual adjustment without changing the official price formula', async () => {
+    const row = (await new UnitPriceUseCase(prisma({ adjustments: [{ unitId: 'u-1', amount: big(10_000_000), effectiveDate: new Date('2020-01-01'), approvedAt: null }] }) as never).createAdjustment('u-1', actor, input(460_000_000))) as any;
     expect(row.status).toBe('APPROVED');
-    expect(row.priceAfter).toBe(big(450_000_000));
+    expect(row.priceAfter).toBe(big(460_000_000));
     expect(row.minPrice).toBe(big(440_000_000));
   });
 
@@ -238,7 +240,7 @@ describe('UnitPriceUseCase.createBulkAdjustment', () => {
     // Di bawah harga dasar salah satu unit: semua ditolak.
     await expect(
       new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000))
-    ).rejects.toThrow(/harga dasar varian \(U-3\): minimal Rp 450\.000\.000/);
+    ).rejects.toThrow(/harga jual resmi \(U-3\): minimal Rp 450\.000\.000/);
     db.productUnit.findMany.mockResolvedValue([unit('u-1'), unit('u-2'), unit('u-3', { basePrice: 380_000_000 })]);
     const result = await new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000));
 
@@ -246,7 +248,7 @@ describe('UnitPriceUseCase.createBulkAdjustment', () => {
     expect(result.count).toBe(3);
     expect(result.data.map((r) => [r.code, r.priceBefore, r.priceAfter])).toEqual([
       ['U-1', big(350_000_000), big(400_000_000)],
-      ['U-2', big(360_000_000), big(400_000_000)],
+      ['U-2', big(350_000_000), big(400_000_000)],
       ['U-3', big(380_000_000), big(400_000_000)],
     ]);
     const created = db.tx.unitPriceAdjustment.create.mock.calls.map(([arg]) => (arg as { data: any }).data);

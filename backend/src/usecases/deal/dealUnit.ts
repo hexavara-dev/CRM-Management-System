@@ -91,7 +91,7 @@ export async function assertUnitSellable(tx: Tx, tenantId: string, unitId: strin
 export async function assertDealPrice(tx: Tx, tenantId: string, unitId: string, amount: number) {
   const unit = await tx.productUnit.findFirst({
     where: { id: unitId, tenantId },
-    select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true } } },
+    select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } } } } },
   });
   if (!unit) throw new Error('Unit not found');
   const minimum = (await unitSellingPrices(tx, tenantId, [unit])).get(unit.id) ?? unit.typeVariant.basePrice;

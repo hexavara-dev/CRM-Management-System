@@ -20,6 +20,11 @@ export type AdjustmentRow = {
   approvedAt: Date | null;
 };
 
+export type PriceAdditionRow = {
+  type: string;
+  value: bigint | number | string | { toString(): string };
+};
+
 /** Today in the pricing time zone as YYYY-MM-DD. */
 export function todayInPriceZone(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -97,8 +102,13 @@ export function sumLogs(logs: Pick<PriceLogRow, 'adjustmentPrice'>[]) {
   return logs.reduce((total, log) => total + log.adjustmentPrice, BigInt(0));
 }
 
-export function sellingPrice(basePrice: bigint, logTotal: bigint, adjustment: bigint) {
-  return basePrice + logTotal + adjustment;
+/** Harga resmi unit: harga dasar + seluruh komponen biaya tambahan varian. */
+export function sellingPrice(basePrice: bigint, additions: PriceAdditionRow[] = []) {
+  return basePrice + additions.reduce((total, addition) => {
+    const value = Number(addition.value);
+    const amount = addition.type === 'PERCENTAGE' ? Math.round(Number(basePrice) * value / 100) : Math.round(value);
+    return total + BigInt(amount);
+  }, BigInt(0));
 }
 
 /**

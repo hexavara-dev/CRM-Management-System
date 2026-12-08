@@ -74,7 +74,7 @@ describe('ReservationUseCase tenant isolation', () => {
     ).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
 
-  it('accepts the official price when Pricing lowers it below the base price', async () => {
+  it('uses the base price when there are no price additions', async () => {
     const run = (price: number) => {
       const tx = {
         productUnit: {
@@ -89,14 +89,13 @@ describe('ReservationUseCase tenant isolation', () => {
       const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
       return new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', customerName: 'C', price }, 'tenant-1', 'sales-1');
     };
-    // Lolos pemeriksaan harga, lalu berhenti di klaim unit.
-    await expect(run(480_000_000)).rejects.toThrow('Unit is not available');
-    await expect(run(479_999_999)).rejects.toThrow('tidak boleh lebih rendah dari harga jual');
+    await expect(run(480_000_000)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
+    await expect(run(479_999_999)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
 
   it('rejects the base price when Pricing raised the unit', async () => {
     const tx = {
-      productUnit: { findFirst: jest.fn().mockResolvedValue({ id: 'unit-1', code: 'A-01', categoryId: 'block', typeVariantId: 'tv-1', typeVariant: { basePrice: 310n } }) },
+      productUnit: { findFirst: jest.fn().mockResolvedValue({ id: 'unit-1', code: 'A-01', categoryId: 'block', typeVariantId: 'tv-1', typeVariant: { basePrice: 310n, priceAdditions: [{ type: 'NOMINAL', value: 100n }] } }) },
       ...pricing([{ unitId: 'unit-1', amount: 100n, effectiveDate: new Date('2020-01-01'), approvedAt: null }]),
       user: { findFirst: jest.fn().mockResolvedValue({ id: 'sales-1' }) },
     };
