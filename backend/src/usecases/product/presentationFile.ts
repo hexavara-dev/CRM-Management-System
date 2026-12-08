@@ -25,8 +25,15 @@ function startsWith(buffer: Buffer, signature: number[], offset = 0) {
 function displayName(originalName: string, extension: string) {
   const decoded = Buffer.from(originalName, 'latin1').toString('utf8');
   const source = decoded.includes('\uFFFD') ? originalName : decoded;
-  const base = source.split(/[\/]/).pop() ?? '';
-  const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 255);
+  const base = source.split(String.fromCharCode(92)).pop()?.split('/').pop() ?? '';
+  const cleaned = [...base]
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code > 0x1f && code !== 0x7f;
+    })
+    .join('')
+    .trim()
+    .slice(0, 255);
   return cleaned || `presentasi.${extension}`;
 }
 
