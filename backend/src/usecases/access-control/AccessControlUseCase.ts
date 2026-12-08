@@ -17,6 +17,9 @@ const PERMISSION_SELECT = {
   description: true,
 } as const;
 
+/** Permission platform hanya berlaku untuk Super Admin, bukan Access Control tenant. */
+const TENANT_PERMISSION_WHERE = { code: { notIn: ['companies.view', 'companies.manage'] } };
+
 export class AccessControlUseCase {
   constructor(private prisma: PrismaClient) {}
 
@@ -36,7 +39,7 @@ export class AccessControlUseCase {
     if (!user) throw new Error('User not found');
 
     const [permissions, role, overrides] = await Promise.all([
-      this.prisma.permission.findMany({ orderBy: [{ module: 'asc' }, { feature: 'asc' }, { name: 'asc' }], select: PERMISSION_SELECT }),
+      this.prisma.permission.findMany({ where: TENANT_PERMISSION_WHERE, orderBy: [{ module: 'asc' }, { feature: 'asc' }, { name: 'asc' }], select: PERMISSION_SELECT }),
       this.prisma.role.findUnique({ where: { code: user.role }, select: { id: true, code: true, name: true } }),
       this.prisma.userPermission.findMany({ where: { companyId, userId }, select: { permissionId: true, isAllowed: true } }),
     ]);

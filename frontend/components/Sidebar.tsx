@@ -227,13 +227,14 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           title: "Availability & Reservation",
           url: "/availability",
           icon: Building,
-          visible: can("reservations.view"),
+          visible: can("availability.view") || can("reservations.view"),
           children: [
-            { title: "Availability", url: "/availability", icon: Building },
+            { title: "Availability", url: "/availability", icon: Building, visible: can("availability.view") },
             {
               title: "Reservations",
               url: "/reservation",
               icon: CalendarCheck2,
+              visible: can("reservations.view"),
             },
           ],
         },
