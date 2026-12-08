@@ -80,9 +80,10 @@ VALUES
     ('00000000-0000-4000-8000-000000001023', 'deals.approve', 'Setujui Deal', 'CRM', 'Deals', 'Menyetujui perubahan deal tertentu.'),
     ('00000000-0000-4000-8000-000000001030', 'projects.view', 'Lihat Project', 'Product Management', 'Projects', 'Melihat project dan unit.'),
     ('00000000-0000-4000-8000-000000001031', 'projects.manage', 'Kelola Project', 'Product Management', 'Projects', 'Mengelola project, unit, dan harga.'),
-    ('00000000-0000-4000-8000-000000001040', 'reservations.view', 'Lihat Reservasi', 'Availability', 'Reservations', 'Melihat reservasi.'),
-    ('00000000-0000-4000-8000-000000001041', 'reservations.create', 'Buat Reservasi', 'Availability', 'Reservations', 'Membuat reservasi.'),
-    ('00000000-0000-4000-8000-000000001042', 'reservations.manage', 'Kelola Reservasi', 'Availability', 'Reservations', 'Mengubah status reservasi.'),
+    ('00000000-0000-4000-8000-000000001040', 'reservations.view', 'Lihat Reservasi', 'Availability & Reservation', 'Reservations', 'Melihat daftar dan detail reservasi.'),
+    ('00000000-0000-4000-8000-000000001041', 'reservations.create', 'Buat Reservasi', 'Availability & Reservation', 'Reservations', 'Membuat reservasi unit.'),
+    ('00000000-0000-4000-8000-000000001042', 'reservations.manage', 'Kelola Reservasi', 'Availability & Reservation', 'Reservations', 'Mengubah data, status, dan mengelola reservasi.'),
+    ('00000000-0000-4000-8000-000000001043', 'availability.view', 'Lihat Availability', 'Availability & Reservation', 'Availability', 'Melihat ketersediaan project, hierarchy, unit, dan harga jual.'),
     ('00000000-0000-4000-8000-000000001050', 'settings.view', 'Lihat Konfigurasi', 'Settings', 'Konfigurasi', 'Melihat konfigurasi CRM.'),
     ('00000000-0000-4000-8000-000000001051', 'settings.manage', 'Kelola Konfigurasi', 'Settings', 'Konfigurasi', 'Mengubah konfigurasi CRM.')
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `module` = VALUES(`module`), `feature` = VALUES(`feature`), `description` = VALUES(`description`);

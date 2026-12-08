@@ -493,24 +493,26 @@ app.put('/api/characteristics/:id', authMiddleware, ownerOnly, pc.updateCharacte
 app.delete('/api/characteristics/:id', authMiddleware, ownerOnly, pc.deleteCharacteristic);
 
 const reservationController = new ReservationController(new ReservationUseCase(prisma));
-app.get('/api/reservations', authMiddleware, reservationController.list);
-app.post('/api/reservations', authMiddleware, reservationController.create);
-app.get('/api/reservations/:id', authMiddleware, reservationController.get);
-app.patch('/api/reservations/:id', authMiddleware, reservationController.update);
-app.patch('/api/reservations/:id/status', authMiddleware, reservationController.updateStatus);
+app.get('/api/reservations', authMiddleware, requirePermission('reservations.view'), reservationController.list);
+app.post('/api/reservations', authMiddleware, requirePermission('reservations.create'), reservationController.create);
+app.get('/api/reservations/:id', authMiddleware, requirePermission('reservations.view'), reservationController.get);
+app.patch('/api/reservations/:id', authMiddleware, requirePermission('reservations.manage'), reservationController.update);
+app.patch('/api/reservations/:id/status', authMiddleware, requirePermission('reservations.manage'), reservationController.updateStatus);
 
 const availabilityController = new AvailabilityController(new AvailabilityUseCase(prisma));
-app.get('/api/availability', authMiddleware, availabilityController.overview);
-app.get('/api/availability/:projectRef', authMiddleware, availabilityController.project);
+app.get('/api/availability', authMiddleware, requirePermission('availability.view'), availabilityController.overview);
+app.get('/api/availability/:projectRef', authMiddleware, requirePermission('availability.view'), availabilityController.project);
 app.get(
   '/api/availability/:projectRef/hierarchy/:nodeRef',
   authMiddleware,
+  requirePermission('availability.view'),
   availabilityController.hierarchyNode
 );
-app.get('/api/availability/:projectRef/clusters/:clusterRef', authMiddleware, availabilityController.cluster);
+app.get('/api/availability/:projectRef/clusters/:clusterRef', authMiddleware, requirePermission('availability.view'), availabilityController.cluster);
 app.get(
   '/api/availability/:projectRef/clusters/:clusterRef/units/:unitRef',
   authMiddleware,
+  requirePermission('availability.view'),
   availabilityController.unit
 );
 
