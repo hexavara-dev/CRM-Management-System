@@ -14,16 +14,6 @@ export function PricingCard({
   onReserve: () => void;
   onSimulate: () => void;
 }) {
-  const additionsTotal = unit.priceAdditions.reduce(
-    (total, addition) =>
-      total +
-      (addition.type === "PERCENTAGE"
-        ? (unit.basePrice * addition.value) / 100
-        : addition.value),
-    0,
-  );
-  const referencePrice = unit.basePrice + additionsTotal;
-
   return (
     <Card className="rounded-2xl border-[#e7ebf0] shadow-none">
       <CardContent className="p-5">
@@ -31,15 +21,12 @@ export function PricingCard({
           <div>
             <div className="flex items-center gap-2">
               <p className="text-sm font-semibold text-[#475467]">
-                Harga Unit
+                Harga Dasar
               </p>
               <PriceAdditionsDialog unit={unit} />
             </div>
             <p className="mt-1.5 text-2xl font-bold leading-none text-[#101828]">
-              {formatRupiah(unit.price)}
-            </p>
-            <p className="mt-2 text-xs font-medium text-[#4b6593]">
-              Harga Acuan Jual: {formatRupiah(referencePrice)}
+              {formatRupiah(unit.basePrice)}
             </p>
           </div>
           <div className="flex min-w-[150px] items-center gap-2.5 rounded-xl bg-[#e9ffe9] px-3.5 py-2.5">
@@ -56,7 +43,7 @@ export function PricingCard({
         </div>
         <div className="mt-4 rounded-xl bg-[#e9f2ff] px-4 py-3">
           <p className="text-sm font-medium text-[#4b6593]">
-            Harga Setelah Promo
+            Harga Jual Final
           </p>
           <p className="mt-1 text-2xl font-bold text-[#075bea]">
             {formatRupiah(unit.finalPrice)}

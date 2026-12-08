@@ -22,7 +22,7 @@ describe('unitSellingPrices', () => {
       [{ unitId: 'u-1', amount: -20n, effectiveDate: past, approvedAt: past }]
     );
     const prices = await unitSellingPrices(prisma as never, 't-1', [unit('u-1'), unit('u-2'), unit('u-3', 'other')]);
-    expect(Object.fromEntries(prices)).toEqual({ 'u-1': 95n, 'u-2': 115n, 'u-3': 105n });
+    expect(Object.fromEntries(prices)).toEqual({ 'u-1': 100n, 'u-2': 100n, 'u-3': 100n });
     for (const table of [prisma.productCategory, prisma.productVariantPriceLog, prisma.unitPriceAdjustment]) {
       expect(table.findMany).toHaveBeenCalledTimes(1);
       expect(table.findMany.mock.calls[0][0].where.tenantId).toBe('t-1');
@@ -43,6 +43,6 @@ describe('unitSellingPrices', () => {
       productUnit: { findMany: fn([{ ...unit('u-1'), variant: { id: 'v' }, typeVariant: { basePrice: 100n, currentPrice: 100n } }]), count: fn(1) },
     };
     const { data } = await new ProductUnitUseCase(prisma as never).list('t-1', { page: 1, limit: 20 });
-    expect(data[0]).toMatchObject({ variant: { currentPrice: 115n }, typeVariant: { basePrice: 100n, currentPrice: 115n } });
+    expect(data[0]).toMatchObject({ variant: { currentPrice: 100n }, typeVariant: { basePrice: 100n, currentPrice: 100n } });
   });
 });

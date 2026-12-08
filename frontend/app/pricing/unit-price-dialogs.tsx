@@ -20,6 +20,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -51,6 +52,7 @@ export const todayJakarta = () =>
   );
 
 const MAX_PRICE = Number.MAX_SAFE_INTEGER;
+const ADJUSTMENT_FORM_ID = "unit-price-adjustment-form";
 
 export const adjustmentSchema = z.object({
   /** Harga jual final, berupa digit saja. */
@@ -168,30 +170,31 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number }) {
-  const change = item.priceAfter - item.priceBefore;
-  const changeColor = change > 0 ? "text-[#1E9E55]" : change < 0 ? "text-[#D64545]" : "text-[#1f1f1f]";
   const content = (
     <div className="min-w-0 flex-1 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold text-[#1f1f1f]">
           {formatPrice(item.priceBefore)} → {formatPrice(item.priceAfter)}
         </span>
-        <AdjustmentStatusBadge status={item.status} />
+        {PRICE_APPROVAL_ENABLED ? (
+          <AdjustmentStatusBadge status={item.status} />
+        ) : (
+          <span className="inline-flex rounded-full border border-[#1980C0] bg-[#E5F1FA] px-2 py-0.5 text-[10px] font-medium text-[#1980C0]">
+            Diterapkan otomatis
+          </span>
+        )}
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-y-1.5 [&>dd]:mb-2 sm:[&>dd]:mb-0">
-        <Detail label="Perubahan harga">
-          <span className={cn("font-medium", changeColor)}>
-            {change === 0 ? "Tidak berubah" : `${formatSigned(change)} (${change > 0 ? "naik" : "turun"})`}
-          </span>
-        </Detail>
-        <Detail label="Total penyesuaian unit">
+        <Detail label="Penyesuaian manual unit">
           {formatSigned(item.amount)}
           <span className="ml-1 text-xs text-[#6b6b6b]">terhadap harga dasar dan kenaikan tipe</span>
         </Detail>
         <Detail label="Tanggal efektif">{formatDay(item.effectiveDate)}</Detail>
         <Detail label="Alasan penyesuaian">{item.reason}</Detail>
-        <Detail label="Diajukan oleh">{item.requestedBy?.name ?? "-"}</Detail>
-        {item.approvedBy && (
+        <Detail label={PRICE_APPROVAL_ENABLED ? "Diajukan oleh" : "Diubah oleh"}>
+          {item.requestedBy?.name ?? "-"}
+        </Detail>
+        {PRICE_APPROVAL_ENABLED && item.approvedBy && (
           <Detail label={item.status === "REJECTED" ? "Ditolak oleh" : "Disetujui oleh"}>
             {item.approvedBy.name ?? "-"}
           </Detail>
@@ -224,10 +227,12 @@ function UnitDialog({
   title,
   size = "md",
   children,
+  footer,
 }: DialogProps & {
   title: string;
   size?: "md" | "lg" | "xl";
   children: (detail: UnitPriceDetail) => ReactNode;
+  footer?: (detail: UnitPriceDetail) => ReactNode;
 }) {
   const detail = useUnitPrice(unitId);
   const d = detail.data;
@@ -235,11 +240,11 @@ function UnitDialog({
     <Dialog open={!!unitId} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "max-h-[90vh] gap-5 overflow-y-auto p-4 sm:p-6",
+          "flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0",
           { md: "sm:max-w-xl", lg: "sm:max-w-3xl", xl: "sm:max-w-4xl" }[size],
         )}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12 sm:px-6">
           <DialogTitle>{d ? `${title} ${d.code}` : title}</DialogTitle>
           <DialogDescription>
             {d
@@ -247,15 +252,18 @@ function UnitDialog({
               : "Memuat data unit"}
           </DialogDescription>
         </DialogHeader>
-        {detail.isLoading ? (
-          <Skeleton className="h-40 rounded-lg" />
-        ) : detail.isError || !d ? (
-          <p className="text-xs text-[#D64545]">
-            {errorMessage(detail.error, "Gagal memuat data unit.")}
-          </p>
-        ) : (
-          <div className="space-y-4">{children(d)}</div>
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {detail.isLoading ? (
+            <Skeleton className="h-40 rounded-lg" />
+          ) : detail.isError || !d ? (
+            <p className="text-xs text-[#D64545]">
+              {errorMessage(detail.error, "Gagal memuat data unit.")}
+            </p>
+          ) : (
+            children(d)
+          )}
+        </div>
+        {d && footer && <div className="shrink-0 border-t bg-white px-4 py-3 sm:px-6">{footer(d)}</div>}
       </DialogContent>
     </Dialog>
   );
@@ -297,6 +305,7 @@ function AdjustmentForm({
   return (
     <FormProvider {...form}>
       <form
+        id={ADJUSTMENT_FORM_ID}
         className="space-y-5"
         onSubmit={form.handleSubmit(async (data) => {
           try {
@@ -356,17 +365,6 @@ function AdjustmentForm({
           {!belowBase && belowMin &&
             ` · di bawah harga minimum ${formatPrice(minPrice)}${PRICE_APPROVAL_ENABLED ? ", perlu approval" : ""}`}
         </div>
-        <Button
-          type="submit"
-          disabled={create.isPending || (filled && change === 0) || belowBase}
-          className="h-10 w-full rounded-lg bg-[#1980C0] text-white hover:bg-[#166ea6]"
-        >
-          {create.isPending
-            ? "Menyimpan..."
-            : PRICE_APPROVAL_ENABLED && belowMin
-              ? "Ajukan approval"
-              : "Simpan penyesuaian"}
-        </Button>
       </form>
     </FormProvider>
   );
@@ -380,6 +378,27 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
       onOpenChange={onOpenChange}
       title="Atur harga unit"
       size="xl"
+      footer={(d) => {
+        const blocked =
+          d.status === "SOLD" ||
+          (PRICE_APPROVAL_ENABLED && Boolean(d.pendingAdjustment));
+        return (
+          <DialogFooter className="m-0 border-0 bg-transparent p-0 sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Batal
+            </Button>
+            {!blocked && (
+              <Button
+                type="submit"
+                form={ADJUSTMENT_FORM_ID}
+                className="bg-[#1980C0] text-white hover:bg-[#166ea6]"
+              >
+                Simpan penyesuaian
+              </Button>
+            )}
+          </DialogFooter>
+        );
+      }}
     >
       {(d) => {
         const blocked =
@@ -396,21 +415,10 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                   <UnitStatusBadge status={d.status} />
                 </div>
                 <Row label="Harga dasar" value={formatPrice(d.basePrice)} />
-                {d.priceLogs.map((log) => (
-                  <Row
-                    key={log.id}
-                    label={log.reason}
-                    value={formatSigned(log.adjustmentPrice)}
-                  />
-                ))}
-                <Row
-                  label={
-                    d.activeAdjustment
-                      ? `Penyesuaian unit: ${d.activeAdjustment.reason}`
-                      : "Penyesuaian unit"
-                  }
-                  value={formatSigned(d.adjustment)}
-                />
+                <Row label="Komponen biaya tambahan" value={formatSigned(d.priceAdditionTotal)} />
+                <p className="mt-2 text-xs text-[#667085]">
+                  Harga jual resmi dihitung otomatis dari harga dasar + komponen biaya tambahan.
+                </p>
                 <hr className="my-2 border-[#EDEDED]" />
                 <Row
                   label="Harga jual"
@@ -493,7 +501,7 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
               <p className="mt-1 text-base font-semibold text-[#1980C0]">{formatPrice(d.sellingPrice)}</p>
             </div>
             <div>
-              <p className="text-xs text-[#6b6b6b]">Jumlah perubahan</p>
+              <p className="text-xs text-[#6b6b6b]">Penyesuaian manual</p>
               <p className="mt-1 text-sm font-medium text-[#1f1f1f]">{history.data?.meta.total ?? 0} perubahan</p>
             </div>
           </div>
@@ -507,7 +515,9 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
               <span className="flex size-10 items-center justify-center rounded-full bg-[#F3F3F3] text-[#6b6b6b]">
                 <History className="size-5" />
               </span>
-              <p className="text-sm text-[#6b6b6b]">Belum ada perubahan harga untuk unit ini.</p>
+              <p className="max-w-md text-sm text-[#6b6b6b]">
+                Belum ada penyesuaian manual untuk unit ini. Harga saat ini mengikuti harga dasar dan biaya tambahan varian, jika ada.
+              </p>
             </div>
           ) : (
             <div className="space-y-4">

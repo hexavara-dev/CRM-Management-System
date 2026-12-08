@@ -142,6 +142,7 @@ export default function PricingPage() {
         : undefined;
   const mixedPage = new Set(rows.map((row) => row.product.id)).size > 1;
   const selectableRows = lockedProject || !mixedPage ? rows.filter((row) => !lockReason(row)) : [];
+  const sellingPriceWithAdditions = (row: UnitPriceRow) => row.basePrice + row.priceAdditionTotal;
   const pageSelected = selectableRows.filter((row) => selected.has(row.unitId)).length;
   const toggleRows = (targets: UnitPriceRow[], checked: boolean) =>
     setSelected((current) => {
@@ -358,7 +359,7 @@ export default function PricingPage() {
                         <TableHead>Unit</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="text-right">Harga Dasar</TableHead>
-                        <TableHead className="text-right">Penyesuaian</TableHead>
+                        <TableHead className="text-right">Harga Tambahan</TableHead>
                         <TableHead className="text-right">Harga Jual</TableHead>
                         <TableHead className="w-10">
                           <span className="sr-only">Aksi</span>
@@ -397,27 +398,16 @@ export default function PricingPage() {
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">{formatPrice(row.basePrice)}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">
-                            {row.priceLogTotal === 0 && row.adjustment === 0 ? (
+                            {row.priceAdditionTotal === 0 ? (
                               <span className="text-[#6b6b6b]">-</span>
                             ) : (
-                              <div className="space-y-0.5">
-                                {row.priceLogTotal !== 0 && (
-                                  <p>
-                                    {formatSigned(row.priceLogTotal)}
-                                    <span className="ml-1 text-xs text-[#6b6b6b]">kenaikan tipe</span>
-                                  </p>
-                                )}
-                                {row.adjustment !== 0 && (
-                                  <p className={row.adjustment > 0 ? "text-[#1E9E55]" : "text-[#D64545]"}>
-                                    {formatSigned(row.adjustment)}
-                                    <span className="ml-1 text-xs text-[#6b6b6b]">unit</span>
-                                  </p>
-                                )}
-                              </div>
+                              <span className="font-medium text-[#1E9E55]">
+                                {formatSigned(row.priceAdditionTotal)}
+                              </span>
                             )}
                           </TableCell>
                           <TableCell className="text-right font-semibold whitespace-nowrap">
-                            {formatPrice(row.sellingPrice)}
+                            {formatPrice(sellingPriceWithAdditions(row))}
                           </TableCell>
                           <TableCell>
                             <DropdownMenu>
@@ -444,7 +434,7 @@ export default function PricingPage() {
                                     onSelect={() => setAdjustUnit(row.unitId)}
                                   >
                                     <Pencil className="size-4" />
-                                    {row.status === "SOLD" ? "Atur harga (unit terjual)" : "Atur harga"}
+                                    "Rincian harga"
                                   </DropdownMenuItem>
                                 )}
                               </DropdownMenuContent>

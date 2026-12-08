@@ -84,7 +84,15 @@ export class ProductUnitUseCase {
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
         include: {
           variant: { select: { id: true, name: true, product: { select: { id: true, name: true } } } },
-          typeVariant: { select: { id: true, name: true, basePrice: true, currentPrice: true } },
+          typeVariant: {
+            select: {
+              id: true,
+              name: true,
+              basePrice: true,
+              currentPrice: true,
+              priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } },
+            },
+          },
           category: { select: { id: true, name: true, type: true } },
         },
       }),

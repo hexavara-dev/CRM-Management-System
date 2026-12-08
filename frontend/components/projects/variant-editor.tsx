@@ -32,7 +32,6 @@ const priceAdditionTotal = (basePrice: string, additions: PriceAdditionDraft[]) 
 function PriceAdditionsEditor({ variant, onChange }: { variant: VariantDraft; onChange: (priceAdditions: PriceAdditionDraft[]) => void }) {
   const enabled = variant.priceAdditions.length > 0;
   const additionsTotal = priceAdditionTotal(variant.basePrice, variant.priceAdditions);
-  const referencePrice = (Number(variant.basePrice) || 0) + additionsTotal;
   const add = () => onChange([...variant.priceAdditions, { key: crypto.randomUUID(), name: "", type: "NOMINAL", value: "", description: "" }]);
   const update = (key: string, patch: Partial<PriceAdditionDraft>) => onChange(variant.priceAdditions.map((item) => item.key === key ? { ...item, ...patch } : item));
   const remove = (key: string) => onChange(variant.priceAdditions.filter((item) => item.key !== key));
@@ -56,10 +55,6 @@ function PriceAdditionsEditor({ variant, onChange }: { variant: VariantDraft; on
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#1f1f1f]">Total Komponen Biaya Tambahan</span>
             <span className="text-sm font-semibold text-[#1980C0]">{idr(additionsTotal)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-3 border-t border-[#C9DFEE] pt-1.5">
-            <span className="text-xs font-semibold text-[#1f1f1f]">Harga Acuan Jual</span>
-            <span className="text-sm font-bold text-[#075BEA]">{idr(referencePrice)}</span>
           </div>
         </div>
       </div>}

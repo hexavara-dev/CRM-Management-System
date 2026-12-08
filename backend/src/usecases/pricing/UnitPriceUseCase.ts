@@ -1,6 +1,7 @@
 import type { PriceAdjustmentStatus, Prisma, PrismaClient, ProductUnitStatus } from '@prisma/client';
 import { categoryWithDescendants } from '../product/catalogRules.js';
 import {
+  PRICE_APPROVAL_ENABLED,
   needsApproval,
   toDateValue,
   todayInPriceZone,
@@ -27,31 +28,52 @@ export type Actor = { tenantId: string; userId: string };
 const ZERO = BigInt(0);
 const userSelect = { select: { id: true, name: true } } as const;
 
-const unitInclude = {
-  variant: {
-    select: {
-      id: true,
-      name: true,
-      product: { select: { id: true, name: true } },
+const unitInclude = (tenantId: string) =>
+  ({
+    variant: {
+      select: {
+        id: true,
+        name: true,
+        product: { select: { id: true, name: true } },
+      },
     },
-  },
-  typeVariant: { select: { id: true, name: true, basePrice: true, minPrice: true } },
-  category: { select: { id: true, name: true, type: true } },
-} satisfies Prisma.ProductUnitInclude;
+    typeVariant: {
+      select: {
+        id: true,
+        name: true,
+        basePrice: true,
+        minPrice: true,
+        priceAdditions: {
+          where: { tenantId },
+          orderBy: { sortOrder: 'asc' },
+          select: { type: true, value: true },
+        },
+      },
+    },
+    category: { select: { id: true, name: true, type: true } },
+  }) satisfies Prisma.ProductUnitInclude;
 
-type UnitWithVariant = Prisma.ProductUnitGetPayload<{ include: typeof unitInclude }>;
+type UnitWithVariant = Prisma.ProductUnitGetPayload<{ include: ReturnType<typeof unitInclude> }>;
 
 function pricingVariant(unit: UnitWithVariant) {
   return unit.typeVariant ?? (unit.variant as unknown as UnitWithVariant['typeVariant']);
 }
 
-/** Harga dasar varian adalah batas bawah harga jual. */
-function assertAtLeastBase(priced: { unit: { code: string }; basePrice: bigint }[], price: number) {
-  const below = priced.filter((row) => BigInt(price) < row.basePrice);
+function priceAdditionTotal(basePrice: bigint, additions: { type: string; value: unknown }[] | undefined) {
+  return (additions ?? []).reduce(
+    (total, addition) =>
+      total + (addition.type === 'PERCENTAGE' ? (Number(basePrice) * Number(addition.value)) / 100 : Number(addition.value)),
+    0,
+  );
+}
+
+/** Harga dasar + biaya tambahan varian adalah batas bawah harga jual resmi. */
+function assertAtLeastOfficialPrice(priced: { unit: { code: string }; price: bigint }[], price: number) {
+  const below = priced.filter((row) => BigInt(price) < row.price);
   if (!below.length) return;
-  const lowest = below.reduce((max, row) => (row.basePrice > max ? row.basePrice : max), BigInt(0));
+  const lowest = below.reduce((max, row) => (row.price > max ? row.price : max), BigInt(0));
   throw new Error(
-    `Harga jual tidak boleh lebih rendah dari harga dasar varian (${below.map((row) => row.unit.code).slice(0, 5).join(', ')}${below.length > 5 ? `, dan ${below.length - 5} lainnya` : ''}): minimal Rp ${new Intl.NumberFormat('id-ID').format(lowest)}.`
+    `Harga jual tidak boleh lebih rendah dari harga jual resmi (${below.map((row) => row.unit.code).slice(0, 5).join(', ')}${below.length > 5 ? `, dan ${below.length - 5} lainnya` : ''}): minimal Rp ${new Intl.NumberFormat('id-ID').format(lowest)}.`
   );
 }
 
@@ -90,7 +112,7 @@ export class UnitPriceUseCase {
   private async findUnit(unitId: string, tenantId: string) {
     const unit = await this.prisma.productUnit.findFirst({
       where: { id: unitId, tenantId },
-      include: unitInclude,
+      include: unitInclude(tenantId),
     });
     if (!unit) throw new Error('Unit not found');
     return unit;
@@ -113,7 +135,7 @@ export class UnitPriceUseCase {
     // (jumlah project, status, dan nilai harga jual) mencakup seluruh hasil filter,
     // lalu dipotong per halaman untuk tabel.
     const [allUnits, pendingAdjustments] = await Promise.all([
-      this.prisma.productUnit.findMany({ where, include: unitInclude, orderBy: [{ code: 'asc' }, { id: 'asc' }] }),
+      this.prisma.productUnit.findMany({ where, include: unitInclude(tenantId), orderBy: [{ code: 'asc' }, { id: 'asc' }] }),
       this.prisma.unitPriceAdjustment.count({ where: { tenantId, status: 'PENDING' } }),
     ]);
     const total = allUnits.length;
@@ -156,6 +178,7 @@ export class UnitPriceUseCase {
       typeVariant: { id: pricingVariant(unit).id, name: pricingVariant(unit).name },
       location: { ...unit.category, path: paths.get(unit.categoryId) ?? '' },
       basePrice,
+      priceAdditionTotal: priceAdditionTotal(basePrice, pricingVariant(unit).priceAdditions),
       priceLogTotal: logTotal,
       adjustment: amount,
       sellingPrice: price,
@@ -201,6 +224,7 @@ export class UnitPriceUseCase {
       location: unit.category,
       date: day,
       basePrice,
+      priceAdditionTotal: priceAdditionTotal(basePrice, pricingVariant(unit).priceAdditions),
       priceLogs: activeLogs,
       priceLogTotal: logTotal,
       activeAdjustment: adjustment,
@@ -234,7 +258,7 @@ export class UnitPriceUseCase {
     if (unit.status === 'SOLD') throw new Error('Price of a sold unit cannot be adjusted (conflict)');
 
     const [priced] = await this.price(actor.tenantId, [unit], input.effectiveDate);
-    assertAtLeastBase([priced!], input.price);
+    assertAtLeastOfficialPrice([priced!], input.price);
     const data = this.adjustmentData(priced!, actor, input);
     if (data.priceAfter === data.priceBefore) throw new Error('price must differ from the current selling price');
 
@@ -263,9 +287,9 @@ export class UnitPriceUseCase {
     actor: Actor,
     input: AdjustmentInput
   ) {
-    const { unit, basePrice, logTotal, price } = priced;
+    const { unit, price } = priced;
     const priceAfter = BigInt(input.price);
-    const amount = priceAfter - basePrice - logTotal;
+    const amount = priceAfter - price;
     const minPrice = pricingVariant(unit).minPrice;
     const status: PriceAdjustmentStatus = needsApproval(priceAfter, minPrice) ? 'PENDING' : 'APPROVED';
     return {
@@ -279,7 +303,9 @@ export class UnitPriceUseCase {
       effectiveDate: toDateValue(input.effectiveDate),
       status,
       requestedById: actor.userId,
-      ...(status === 'APPROVED' ? { approvedById: actor.userId, approvedAt: new Date() } : {}),
+      ...(status === 'APPROVED' && PRICE_APPROVAL_ENABLED
+        ? { approvedById: actor.userId, approvedAt: new Date() }
+        : {}),
     };
   }
 
@@ -293,7 +319,7 @@ export class UnitPriceUseCase {
 
     const units = await this.prisma.productUnit.findMany({
       where: { id: { in: unitIds }, tenantId: actor.tenantId },
-      include: unitInclude,
+      include: unitInclude(actor.tenantId),
       orderBy: [{ code: 'asc' }, { id: 'asc' }],
     });
     const found = new Set(units.map((u) => u.id));
@@ -309,7 +335,7 @@ export class UnitPriceUseCase {
     }
 
     const priced = await this.price(actor.tenantId, units, input.effectiveDate);
-    assertAtLeastBase(priced, input.price);
+    assertAtLeastOfficialPrice(priced, input.price);
     const rows = priced
       .map((p) => this.adjustmentData(p, actor, input))
       .filter((r) => r.priceAfter !== r.priceBefore);

@@ -313,7 +313,7 @@ export class ReservationUseCase {
       const [unit, sales] = await Promise.all([
         tx.productUnit.findFirst({
           where: { id: dto.unitId, tenantId },
-          select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true } }, variant: { select: { product: { select: { isActive: true } } } } },
+          select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } } } }, variant: { select: { product: { select: { isActive: true } } } } },
         }),
         tx.user.findFirst({ where: { id: salesId, tenantId }, select: { id: true } }),
       ]);
@@ -401,7 +401,7 @@ export class ReservationUseCase {
       if (price !== Number(current.price) || priceUnitId !== current.unitId) {
         const priceUnit = await tx.productUnit.findFirst({
           where: { id: priceUnitId, tenantId },
-          select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true } }, variant: { select: { product: { select: { isActive: true } } } } },
+          select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } } } }, variant: { select: { product: { select: { isActive: true } } } } },
         });
         if (!priceUnit) throw new Error('Unit not found');
         if (priceUnitId !== current.unitId) assertProjectActive(priceUnit);
