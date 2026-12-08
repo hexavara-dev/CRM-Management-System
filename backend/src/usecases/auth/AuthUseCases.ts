@@ -112,7 +112,7 @@ export class AuthUseCases {
             tenant: { connect: { id: newTenant.id } },
             ...status,
             defaultGuard: status.isDefaultStatus ? status.type : null,
-            closingGuard: null,
+            closingGuard: 'isClosingStatus' in status && status.isClosingStatus ? status.type : null,
           });
         }
       }

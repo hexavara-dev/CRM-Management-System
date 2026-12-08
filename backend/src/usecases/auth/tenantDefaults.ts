@@ -5,6 +5,9 @@ import { defaultFinancingBanks } from '../deal/defaultFinancingBanks.js';
 
 /** Status kunjungan bawaan setiap company baru. */
 export const DEFAULT_STATUSES = [
+  { name: 'Open', type: 'deal', isDefaultStatus: true, priority: 1, isSystemStatus: true },
+  { name: 'Won', type: 'deal', isClosingStatus: true, priority: 2, isSystemStatus: true },
+  { name: 'Lost', type: 'deal', isFailedStatus: true, priority: 3, isSystemStatus: true },
   { name: 'Terjadwal', type: 'viewing', isDefaultStatus: true, priority: 1 },
   { name: 'Reschedule', type: 'viewing', priority: 2 },
   { name: 'Selesai', type: 'viewing', isClosingStatus: true, priority: 3 },
@@ -21,7 +24,7 @@ export async function createTenantDefaults(tx: Prisma.TransactionClient, tenantI
       ...status,
       tenantId,
       defaultGuard: 'isDefaultStatus' in status && status.isDefaultStatus ? status.type : null,
-      closingGuard: null,
+      closingGuard: 'isClosingStatus' in status && status.isClosingStatus ? status.type : null,
     })),
   });
   await tx.leadActivityType.createMany({ data: defaultLeadActivityTypes(tenantId) });
