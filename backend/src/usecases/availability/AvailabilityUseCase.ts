@@ -219,7 +219,6 @@ export class AvailabilityUseCase {
         media: {
           where: { tenantId, mediaType: 'IMAGE', variantId: null, unitId: null },
           orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-          take: 1,
           select: { fileUrl: true },
         },
       },
@@ -299,6 +298,7 @@ export class AvailabilityUseCase {
         location: locationOf(product),
         companyName: product.tenant?.name ?? '',
         image: product.media[0]?.fileUrl ?? null,
+        images: product.media.map((media) => media.fileUrl),
         minPrice: prices.length ? Math.min(...prices) : null,
         maxPrice: prices.length ? Math.max(...prices) : null,
         typeCount: product.variants.length,
