@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { RichTextContent } from "@/app/projects/create/rich-text";
 import { FacilityIcon } from "@/components/projects/facility-icon";
+import { ProjectImageDialog } from "@/components/availability/project-image-dialog";
 import type { ProjectAvailabilityDetail } from "./types";
 
 const formatPercent = (value: number, total: number) =>
@@ -47,19 +48,25 @@ function ProjectImageGallery({
       }
     >
       <div className="group relative h-full min-h-52 overflow-hidden rounded-xl bg-[#EEF5FA]">
-        {activeImage ? (
-          <Image
-            src={activeImage}
-            alt={`${project.name} - foto ${activeIndex + 1}`}
-            fill
-            unoptimized
-            className="object-cover transition-opacity duration-200"
-          />
-        ) : (
-          <div className="absolute inset-0 grid place-items-center bg-[linear-gradient(135deg,#E9F5FF,#DCEBF8)]">
-            <Building2 className="size-12 text-[#72B7E4]" strokeWidth={1.5} />
-          </div>
-        )}
+        <ProjectImageDialog
+          title={project.name}
+          images={images}
+          className="absolute inset-0 block size-full cursor-zoom-in text-left"
+        >
+          {activeImage ? (
+            <Image
+              src={activeImage}
+              alt={`${project.name} - foto ${activeIndex + 1}`}
+              fill
+              unoptimized
+              className="object-cover transition-opacity duration-200"
+            />
+          ) : (
+            <div className="absolute inset-0 grid place-items-center bg-[linear-gradient(135deg,#E9F5FF,#DCEBF8)]">
+              <Building2 className="size-12 text-[#72B7E4]" strokeWidth={1.5} />
+            </div>
+          )}
+        </ProjectImageDialog>
 
         {multiple && (
           <>
