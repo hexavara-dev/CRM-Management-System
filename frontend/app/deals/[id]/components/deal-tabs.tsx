@@ -7,19 +7,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Activity, Attachment } from "@/lib/data";
 import { useState } from "react";
 
-type AttachmentFormData = { name: string; file: FileList };
-
 export function DealTabs({
   overview,
   activities,
   attachments,
-  onAddAttachment,
 }: {
   /** Menerima fungsi untuk berpindah tab, mis. dari "Lihat Semua" Dokumen Penting. */
   overview: (openTab: (tab: string) => void) => React.ReactNode;
   activities: Activity[];
   attachments: Attachment[];
-  onAddAttachment: (data: AttachmentFormData) => void;
 }) {
   const [tab, setTab] = useState("overview");
   return (
@@ -66,7 +62,6 @@ export function DealTabs({
         <TabsContent value="documents" className="m-0 p-6">
           <AttachmentsTab
             attachments={attachments}
-            onAddAttachment={onAddAttachment}
             entityLabel="deal"
           />
         </TabsContent>

@@ -239,8 +239,8 @@ export default function LeadDetailPage() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
-        <div className="flex h-full flex-col">
+      <SidebarInset className="min-w-0 overflow-x-hidden">
+        <div className="flex h-full min-w-0 flex-col overflow-x-hidden">
           <LeadHeader
             lead={lead}
             onEditClick={handleOpenEdit}
@@ -248,8 +248,8 @@ export default function LeadDetailPage() {
             onConvertClick={handleOpenConvert}
             onArchiveClick={() => setIsArchiveDialogOpen(true)}
           />
-          <div className="flex-1 overflow-y-auto bg-[#FAFBFC] p-4">
-            <div className="mx-auto max-w-[1500px] space-y-3">
+          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#FAFBFC] p-4">
+            <div className="mx-auto min-w-0 max-w-[1500px] space-y-3">
               <LeadSummary lead={lead} />
               <LeadTabs
                 lead={lead}

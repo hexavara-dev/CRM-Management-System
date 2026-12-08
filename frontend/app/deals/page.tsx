@@ -52,6 +52,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 
@@ -591,11 +592,17 @@ export default function DealsPage() {
                                   1}
                               </td>
                               <td className="px-1.5 py-1.5 align-top text-[11px]">
-                                <p className="truncate font-medium">
-                                  {customer
-                                    ? `${customer.firstName} ${customer.lastName ?? ""}`.trim()
-                                    : "-"}
-                                </p>
+                                {customer && deal.leadId ? (
+                                  <Link
+                                    href={`/deals/${deal.id}`}
+                                    className="block truncate font-medium hover:text-[#155EEF] hover:underline"
+                                    title="Buka detail Deal"
+                                  >
+                                    {`${customer.firstName} ${customer.lastName ?? ""}`.trim()}
+                                  </Link>
+                                ) : (
+                                  <p className="truncate font-medium">-</p>
+                                )}
                                 <p className="whitespace-nowrap text-[10px] text-muted-foreground">
                                   {customer?.phoneNumber || "-"}
                                 </p>

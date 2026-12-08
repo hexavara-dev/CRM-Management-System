@@ -21,7 +21,6 @@ import { useDealDetail, useDealUnits, useDeals } from "@/hooks/use-deals";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stages";
 import { useProjects } from "@/hooks/use-projects";
-import { useUpload } from "@/hooks/use-upload";
 import { useUsers } from "@/hooks/use-users";
 import type { Activity, Attachment } from "@/lib/data";
 import type {
@@ -55,7 +54,6 @@ export default function DealDetailPage() {
   const { users } = useUsers();
   const { data: banks = [] } = useFinancingBanks(true);
   const { createLeadActivity, isCreatingActivity } = useActivities();
-  const { uploadFile } = useUpload();
   const workflow = useDealDetailWorkflow(params.id);
 
   const [lostOpen, setLostOpen] = useState(false);
@@ -270,11 +268,6 @@ export default function DealDetailPage() {
     setLostOpen(false);
   };
 
-  const addAttachment = async (data: { name: string; file: FileList }) => {
-    if (!data.file[0]) return;
-    await uploadFile({ dealId: deal.id, file: data.file[0], name: data.name });
-  };
-
   const createPayment = async (
     data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string },
     evidence: File | null,
@@ -337,7 +330,6 @@ export default function DealDetailPage() {
           )}
           activities={mapped.activities}
           attachments={mapped.attachments}
-          onAddAttachment={addAttachment}
         />
       </div>
 
