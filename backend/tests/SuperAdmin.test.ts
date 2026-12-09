@@ -16,6 +16,9 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     leadActivityType: { createMany: fn({}) },
     projectFacility: { createMany: fn({}) },
     financingBank: { createMany: fn({}) },
+    role: { findMany: fn([{ id: 'r-owner', code: 'owner' }]) },
+    permission: { findMany: fn([{ id: 'p-1', code: 'leads.view' }]) },
+    rolePermission: { createMany: fn({}) },
   };
   const prisma = {
     company: {
@@ -58,7 +61,7 @@ describe('SuperAdminUseCase', () => {
     const data = tx.user.create.mock.calls[0]![0].data;
     expect(data).toMatchObject({ tenantId: 'c-1', email: 'a@ampro.id', role: 'owner' });
     expect(data.password).not.toBe('rahasia123');
-    for (const model of [tx.status, tx.leadActivityType, tx.projectFacility, tx.financingBank]) expect(model.createMany).toHaveBeenCalled();
+    for (const model of [tx.status, tx.leadActivityType, tx.projectFacility, tx.financingBank, tx.rolePermission]) expect(model.createMany).toHaveBeenCalled();
     expect(result.users).toHaveLength(1);
   });
 

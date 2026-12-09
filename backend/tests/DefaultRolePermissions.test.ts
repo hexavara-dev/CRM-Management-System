@@ -46,3 +46,35 @@ describe('default role permissions', () => {
     for (const role of ['owner', 'member', 'super_admin', undefined, 1]) expect(isCostOnlyRole(role)).toBe(false);
   });
 });
+
+describe('createDefaultRolePermissions', () => {
+  it('grants each role its default permissions in the new company', async () => {
+    const { createDefaultRolePermissions } = await import('../src/usecases/auth/tenantDefaults.js');
+    const { jest } = await import('@jest/globals');
+    const permissions = [
+      { id: 'p-lead', code: 'leads.view' },
+      { id: 'p-cost-view', code: 'cost.projects.view' },
+      { id: 'p-cost-approve', code: 'cost.out.approve' },
+    ];
+    const createMany = jest.fn<(args: any) => Promise<unknown>>().mockResolvedValue({});
+    const tx = {
+      role: {
+        findMany: jest.fn<() => Promise<unknown>>().mockResolvedValue([
+          { id: 'r-owner', code: 'owner' },
+          { id: 'r-member', code: 'member' },
+          { id: 'r-mandor', code: 'mandor' },
+        ]),
+      },
+      permission: { findMany: jest.fn<() => Promise<unknown>>().mockResolvedValue(permissions) },
+      rolePermission: { createMany },
+    };
+    await createDefaultRolePermissions(tx as never, 'c-new');
+    const { data, skipDuplicates } = createMany.mock.calls[0]![0];
+    const granted = (roleId: string) => data.filter((row: any) => row.roleId === roleId).map((row: any) => row.permissionId).sort();
+    expect(skipDuplicates).toBe(true);
+    expect(data.every((row: any) => row.companyId === 'c-new')).toBe(true);
+    expect(granted('r-owner')).toEqual(['p-cost-approve', 'p-cost-view', 'p-lead']);
+    expect(granted('r-member')).toEqual(['p-lead']);
+    expect(granted('r-mandor')).toEqual(['p-cost-view']);
+  });
+});
