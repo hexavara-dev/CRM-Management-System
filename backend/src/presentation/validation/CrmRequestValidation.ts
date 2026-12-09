@@ -150,7 +150,7 @@ const noteRules: Record<string, FieldRule> = {
 const accountUpdateRules: Record<string, FieldRule> = {
   userId: { ...id(), required: true },
   name: optionalText(150),
-  role: { type: 'string', values: ['owner', 'member'] },
+  role: { type: 'string', values: ['owner', 'member', 'project_manager', 'mandor'] },
   password: { type: 'string', min: 8, max: 128 },
 };
 

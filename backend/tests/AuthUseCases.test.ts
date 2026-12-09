@@ -72,3 +72,33 @@ describe('AuthUseCases login status', () => {
     ).resolves.toMatchObject({ user: { id: 'u-1' } });
   });
 });
+
+describe('AuthUseCases team members', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  function setup() {
+    const userRepository = {
+      findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue(null),
+      create: jest.fn(async (data: any) => ({ id: 'u-new', ...data })),
+    };
+    return { userRepository, useCases: new AuthUseCases(userRepository as never, {} as never) };
+  }
+
+  it('creates sales by default and cost management roles on request', async () => {
+    const { userRepository, useCases } = setup();
+    await useCases.register('rahasia123', 'A', 'a@b.id', 't-1');
+    await useCases.register('rahasia123', 'B', 'b@b.id', 't-1', 'project_manager');
+    await useCases.register('rahasia123', 'C', 'c@b.id', 't-1', 'mandor');
+    expect(userRepository.create.mock.calls.map(([data]: any) => data.role)).toEqual(['member', 'project_manager', 'mandor']);
+  });
+
+  it('does not let the team page create admins or super admins', async () => {
+    const { userRepository, useCases } = setup();
+    for (const role of ['owner', 'super_admin', 'hacker']) {
+      await expect(useCases.register('rahasia123', 'A', 'a@b.id', 't-1', role)).rejects.toThrow(/Invalid role/);
+    }
+    expect(userRepository.create).not.toHaveBeenCalled();
+  });
+});

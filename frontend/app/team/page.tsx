@@ -23,7 +23,8 @@ import { DataTable } from "@/components/ui/data-table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useUsers } from "@/hooks/use-users";
-import { roleLabel } from "@/lib/roles";
+import FormSelect from "@/components/ui/form-select";
+import { roleLabel, TEAM_ROLE_OPTIONS } from "@/lib/roles";
 import type { User } from "@/types/user";
 import { createUserSchema, CreateUserFormData } from "@/schemas/user.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -101,6 +102,7 @@ export default function TeamPage() {
       email: "",
       name: "",
       password: "",
+      role: "member",
     },
   });
 
@@ -174,16 +176,16 @@ export default function TeamPage() {
                       name="password"
                       label="Password"
                       type="password"
-                      placeholder="Min 6 characters"
+                      placeholder="Minimal 8 karakter"
                     />
-                    {/* <div className="col-span-2">
+                    <div className="col-span-2">
                       <FormSelect
                         name="role"
                         label="Role"
-                        options={roleOptions}
-                        placeholder="Select role"
+                        options={TEAM_ROLE_OPTIONS}
+                        placeholder="Pilih role"
                       />
-                    </div> */}
+                    </div>
                     <div className="col-span-2">
                       <DialogFooter>
                         <Button
