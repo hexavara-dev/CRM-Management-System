@@ -71,6 +71,9 @@ model Company {
   dealLostRequests                 DealLostRequest[]
   rolePermissions                  RolePermission[]
   userPermissions                  UserPermission[]
+  costCategories                   CostCategory[]
+  costVendors                      CostVendor[]
+  costItemDescriptions             CostItemDescription[]
 
   @@map("company")
 }
@@ -106,6 +109,7 @@ model User {
   reviewedDealLosses        DealLostRequest[]         @relation("DealLostReviewer")
   uploadedAttachments       Attachment[]              @relation("AttachmentUploader")
   userPermissions           UserPermission[]
+  createdCostCategories     CostCategory[]            @relation("CostCategoryCreator")
 
   @@map("user")
 }
@@ -1435,4 +1439,68 @@ model LeadInterest {
   @@index([leadId])
   @@index([variantId])
   @@map("lead_interests")
+}
+
+// ---------------------------------------------------------------------------
+// Cost Management (penggabungan CBS): master data per company.
+// ---------------------------------------------------------------------------
+
+/// Tipe biaya kategori CBS: dihitung per item atau borongan.
+enum CostCategoryType {
+  PER_ITEM
+  BORONGAN
+}
+
+/// Kategori CBS (Cost Breakdown Structure), mis. Material, Upah, Alat.
+model CostCategory {
+  id          String           @id @default(uuid()) @db.VarChar(36)
+  tenantId    String           @map("company_id") @db.VarChar(36)
+  name        String           @db.VarChar(100)
+  costType    CostCategoryType @map("cost_type")
+  description String?          @db.Text
+  isActive    Boolean          @default(true) @map("is_active")
+  createdById String?          @map("created_by_id") @db.VarChar(36)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant      Company          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy   User?            @relation("CostCategoryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@index([createdById])
+  @@map("cost_categories")
+}
+
+/// Vendor atau subkontraktor proyek konstruksi.
+model CostVendor {
+  id            String   @id @default(uuid()) @db.VarChar(36)
+  tenantId      String   @map("company_id") @db.VarChar(36)
+  name          String   @db.VarChar(150)
+  contactPerson String?  @map("contact_person") @db.VarChar(150)
+  phone         String?  @db.VarChar(30)
+  email         String?  @db.VarChar(255)
+  address       String?  @db.Text
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant        Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("cost_vendors")
+}
+
+/// Nama item biaya untuk isian cepat saat mencatat pengeluaran.
+model CostItemDescription {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  tenantId    String   @map("company_id") @db.VarChar(36)
+  description String   @db.VarChar(191)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant      Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, description])
+  @@index([tenantId, isActive])
+  @@map("cost_item_descriptions")
 }
