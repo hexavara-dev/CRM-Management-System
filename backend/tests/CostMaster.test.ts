@@ -86,3 +86,39 @@ describe('CostMasterUseCase', () => {
     expect(prisma.costVendor.delete).toHaveBeenCalledWith({ where: { id: 'v-1' } });
   });
 });
+
+describe('cost master validation', () => {
+  it('reads category, vendor and item description input', async () => {
+    const { validateCostMasterInput } = await import('../src/presentation/validation/costMaster.js');
+    expect(validateCostMasterInput('categories', { name: ' Material ', costType: 'PER_ITEM', description: '' })).toEqual({
+      name: 'Material', costType: 'PER_ITEM', description: null,
+    });
+    expect(validateCostMasterInput('vendors', { name: 'PT Baja', phone: ' +62 812-3456 ', email: 'a@b.id', contactPerson: '' })).toEqual({
+      name: 'PT Baja', phone: '+62 812-3456', email: 'a@b.id', contactPerson: null,
+    });
+    expect(validateCostMasterInput('item-descriptions', { description: 'Semen 50kg' })).toEqual({ description: 'Semen 50kg' });
+    expect(validateCostMasterInput('categories', { isActive: false }, true)).toEqual({ isActive: false });
+  });
+
+  it('rejects bad input', async () => {
+    const { validateCostMasterInput } = await import('../src/presentation/validation/costMaster.js');
+    expect(() => validateCostMasterInput('categories', { name: 'A' })).toThrow(/costType is required/);
+    expect(() => validateCostMasterInput('categories', { name: 'A', costType: 'HARIAN' })).toThrow(/costType must be one of/);
+    expect(() => validateCostMasterInput('categories', { name: '   ', costType: 'PER_ITEM' })).toThrow(/cannot be empty/);
+    expect(() => validateCostMasterInput('vendors', { name: 'A', email: 'bukan' })).toThrow(/Invalid email/);
+    expect(() => validateCostMasterInput('vendors', { name: 'A', phone: 'abc' })).toThrow(/Invalid phone/);
+    expect(() => validateCostMasterInput('vendors', { name: 'A', tenantId: 't-2' })).toThrow(/Unsupported field/);
+    expect(() => validateCostMasterInput('item-descriptions', {}, true)).toThrow(/At least one supported field/);
+  });
+
+  it('reads list queries and unknown kinds', async () => {
+    const { validateCostMasterQuery, parseCostMasterKind } = await import('../src/presentation/validation/costMaster.js');
+    expect(validateCostMasterQuery('categories', { page: '2', limit: '25', search: ' a ', isActive: 'false', costType: 'BORONGAN' })).toEqual({
+      page: 2, limit: 25, search: 'a', isActive: false, costType: 'BORONGAN',
+    });
+    expect(validateCostMasterQuery('vendors', { costType: 'BORONGAN' }).costType).toBeUndefined();
+    expect(() => validateCostMasterQuery('categories', { isActive: 'ya' })).toThrow(/isActive must be/);
+    expect(() => validateCostMasterQuery('categories', { limit: '500' })).toThrow(/at most 100/);
+    expect(() => parseCostMasterKind('users')).toThrow(/not found/);
+  });
+});

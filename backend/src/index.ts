@@ -45,6 +45,8 @@ import { ProductUnitUseCase } from './usecases/product/ProductUnitUseCase.js';
 import { AttributeUseCase } from './usecases/product/AttributeUseCase.js';
 import { ProjectFacilityUseCase } from './usecases/product/ProjectFacilityUseCase.js';
 import { ProjectFacilityController } from './presentation/controllers/ProjectFacilityController.js';
+import { CostMasterController } from './presentation/controllers/CostMasterController.js';
+import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -486,6 +488,13 @@ app.get('/api/project-facilities', authMiddleware, projectFacilities.list);
 app.post('/api/project-facilities', authMiddleware, ownerOnly, projectFacilities.create);
 app.put('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.update);
 app.delete('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.remove);
+
+// Cost Management (penggabungan CBS) — master data: /api/cost/master/:kind (categories, vendors, item-descriptions).
+const costMaster = new CostMasterController(new CostMasterUseCase(prisma));
+app.get('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.view'), costMaster.list);
+app.post('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.manage'), costMaster.create);
+app.put('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.update);
+app.delete('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.remove);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);
