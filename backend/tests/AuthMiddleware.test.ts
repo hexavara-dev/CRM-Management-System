@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
-import { createAuthMiddleware } from '../src/presentation/middlewares/AuthMiddleware.js';
+import { createAuthMiddleware, isCostOnlyPath } from '../src/presentation/middlewares/AuthMiddleware.js';
 
 function responseMock() {
   const response: any = {};
@@ -139,5 +139,47 @@ describe('authMiddleware super admin company access', () => {
     const { response, next } = await run('super_admin', COMPANY, null);
     expect(response.status).toHaveBeenCalledWith(404);
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('authMiddleware cost management roles', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  async function run(role: string, originalUrl: string) {
+    const token = jwt.sign({ userId: 'user-1', tenantId: 'tenant-1', role }, process.env.JWT_SECRET!);
+    const prisma = { user: { findFirst: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', role, isActive: true, tenant: { isActive: true } }) } };
+    const response = responseMock();
+    const next = jest.fn();
+    await createAuthMiddleware(prisma as never)({ headers: { authorization: `Bearer ${token}` }, originalUrl } as Request, response, next);
+    return { allowed: next.mock.calls.length === 1, status: (response.status as jest.Mock).mock.calls[0]?.[0] };
+  }
+
+  it.each(['project_manager', 'mandor'])('keeps %s out of the CRM endpoints', async (role) => {
+    for (const url of ['/api/lead', '/api/lead/1', '/api/deal/1/payments', '/api/products', '/api/customers/1/profile', '/api/statistics', '/api/admin/users', '/api/roles']) {
+      expect(await run(role, url)).toEqual({ allowed: false, status: 403 });
+    }
+  });
+
+  it.each(['project_manager', 'mandor'])('lets %s use auth, Cost Management and uploads', async (role) => {
+    for (const url of ['/api/auth/me', '/api/auth/me/password', '/api/cost', '/api/cost/projects?page=1', '/uploads/tenant-1/cost/nota.jpg']) {
+      expect((await run(role, url)).allowed).toBe(true);
+    }
+  });
+
+  it('does not change anything for admins and sales', async () => {
+    for (const role of ['owner', 'member']) {
+      expect((await run(role, '/api/lead')).allowed).toBe(true);
+      expect((await run(role, '/api/products')).allowed).toBe(true);
+    }
+  });
+
+  it('matches only real Cost Management prefixes', () => {
+    expect(isCostOnlyPath('/api/costing')).toBe(false);
+    expect(isCostOnlyPath('/api/authx')).toBe(false);
+    expect(isCostOnlyPath('/api/cost/../lead')).toBe(false);
+    expect(isCostOnlyPath('/uploads')).toBe(false);
+    expect(isCostOnlyPath('/api/cost?x=/api/lead')).toBe(true);
   });
 });

@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../../infrastructure/database/prisma.js';
+import { isCostOnlyRole } from '../../usecases/auth/defaultRolePermissions.js';
 
 const SUPER_ADMIN = 'super_admin';
 /** Cookie berisi id company yang sedang dibuka super admin. */
@@ -67,6 +68,11 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
     if (user.role !== SUPER_ADMIN && user.tenant?.isActive === false) {
       return res.status(401).json({ error: 'Company Anda tidak aktif. Hubungi administrator.' });
     }
+    // Project Manager dan Mandor hanya untuk Cost Management. Banyak endpoint CRM belum memakai requirePermission dan
+    // menganggap selain owner sebagai Sales, jadi role ini dibatasi ke daftar jalur yang diizinkan.
+    if (isCostOnlyRole(user.role) && !isCostOnlyPath(req.originalUrl ?? req.url ?? '')) {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+    }
 
     // Super admin bisa membuka company lain (cookie actAsCompany) dengan hak Admin Perusahaan.
     // Hanya berlaku untuk akun super_admin; role asli tetap tersedia lewat superAdmin.
@@ -96,6 +102,16 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
 };
 
 export const authMiddleware = createAuthMiddleware(prisma);
+
+/** Jalur yang boleh diakses role Cost Management: akun sendiri, modul Cost Management, dan file upload company-nya. */
+const COST_ONLY_PATHS = [/^\/api\/auth(\/|$)/, /^\/api\/cost(\/|$)/, /^\/uploads\//];
+
+export function isCostOnlyPath(url: string) {
+  const path = url.split('?')[0] ?? '';
+  // Jalur dengan ".." ditolak agar tidak bisa keluar dari prefix yang diizinkan.
+  if (path.includes('..')) return false;
+  return COST_ONLY_PATHS.some((pattern) => pattern.test(path));
+}
 
 /** Endpoint pengelolaan company: memeriksa akun super admin, termasuk saat sedang membuka company lain. */
 export const requireSuperAdmin = (req: Request, res: Response, next: NextFunction) => {
