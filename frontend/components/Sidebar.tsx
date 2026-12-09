@@ -49,6 +49,7 @@ import {
   ChartColumn,
   ChevronDown,
   ChevronRight,
+  Database,
   ClipboardList,
   CreditCard,
   DollarSign,
@@ -127,6 +128,14 @@ const NAV_SUB_BUTTON_CLASS =
 
 function isPathActive(pathname: string, url: string) {
   return url === "/" ? pathname === "/" : pathname.startsWith(url);
+}
+
+/** Menu aktif kecuali ada menu sejajar yang URL-nya lebih spesifik dan juga cocok (mis. /cost vs /cost/master). */
+function isMostSpecificActive(pathname: string, item: MenuItem, siblings: MenuItem[]) {
+  if (!isPathActive(pathname, item.url)) return false;
+  return !siblings.some(
+    (other) => other !== item && other.visible && other.url.length > item.url.length && isPathActive(pathname, other.url),
+  );
 }
 
 function isSubmenuPathActive(pathname: string, url: string) {
@@ -294,7 +303,10 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
       // Penggabungan CBS: menu ditambahkan per tahap sesuai modul yang sudah selesai.
       label: "Cost Management",
       visible: hasCostAccess,
-      items: [{ title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess }],
+      items: [
+        { title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess },
+        { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
+      ],
     },
     {
       label: "Settings",
@@ -389,7 +401,7 @@ export function AppSidebar({
                             <SidebarMenuButton
                               asChild
                               className={NAV_BUTTON_CLASS}
-                              isActive={isPathActive(pathname, item.url)}
+                              isActive={isMostSpecificActive(pathname, item, section.items)}
                             >
                               <Link href={item.url}>
                                 <item.icon />
