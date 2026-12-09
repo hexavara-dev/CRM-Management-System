@@ -34,5 +34,8 @@ export const USER_STATUS_OPTIONS = [
   { value: "inactive", label: "Inactive" },
 ];
 
+/** Halaman yang boleh dibuka role Cost Management: modulnya sendiri dan profil. */
+export const isCostOnlyPagePath = (pathname: string) => pathname === "/cost" || pathname.startsWith("/cost/") || pathname === "/profile";
+
 /** Halaman yang boleh dibuka super admin; menu CRM tidak berlaku untuknya. */
 export const isSuperAdminPath = (pathname: string) => pathname.startsWith("/admin") || pathname === "/profile";

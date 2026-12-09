@@ -33,6 +33,7 @@ import {
   CalendarDays,
   Columns3,
   GitBranch,
+  HardHat,
   Handshake,
   ListChecks,
   Settings2,
@@ -194,6 +195,7 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
 export function buildMenuSections(admin: boolean, permissions?: string[]): MenuSection[] {
   const can = (permission: string) => permissions ? permissions.includes(permission) : admin;
+  const hasCostAccess = permissions ? permissions.some((permission) => permission.startsWith("cost.")) : admin;
   return [
     {
       visible: true,
@@ -251,7 +253,8 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
     },
     {
       label: "CRM",
-      visible: true,
+      // Disembunyikan bila tidak ada menu CRM yang boleh dibuka (mis. role Cost Management).
+      visible: can("leads.view") || can("deals.view") || can("settings.view"),
       items: [
         {
           title: "Leads Management",
@@ -286,6 +289,12 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           ],
         },
       ],
+    },
+    {
+      // Penggabungan CBS: menu ditambahkan per tahap sesuai modul yang sudah selesai.
+      label: "Cost Management",
+      visible: hasCostAccess,
+      items: [{ title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess }],
     },
     {
       label: "Settings",
