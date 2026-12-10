@@ -116,6 +116,7 @@ model User {
   assignedCostProjectMembers    CostProjectMember[]       @relation("CostProjectMemberAssigner")
   selectedCostProjectCategories CostProjectCategory[]     @relation("CostProjectCategorySelector")
   createdCostWbsItems           CostWbsItem[]             @relation("CostWbsItemCreator")
+  createdCostTermins            CostTermin[]              @relation("CostTerminCreator")
 
   @@map("user")
 }
@@ -1543,6 +1544,7 @@ model CostProject {
   members            CostProjectMember[]
   categories         CostProjectCategory[]
   wbsItems           CostWbsItem[]
+  termins            CostTermin[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1586,21 +1588,22 @@ model CostProjectCategory {
 
 /// Pekerjaan WBS proyek konstruksi. Kode (1, 1.2, ...) dihitung dari urutan; leaf = tanpa anak.
 model CostWbsItem {
-  id          String        @id @default(uuid()) @db.VarChar(36)
-  projectId   String        @map("project_id") @db.VarChar(36)
-  parentId    String?       @map("parent_id") @db.VarChar(36)
-  description String        @db.VarChar(500)
-  volume      Decimal       @default(0) @db.Decimal(18, 3)
-  unit        String?       @db.VarChar(20)
-  sortOrder   Int           @default(0) @map("sort_order")
-  createdById String?       @map("created_by_id") @db.VarChar(36)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.DateTime(6)
-  project     CostProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  parent      CostWbsItem?  @relation("CostWbsTree", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  children    CostWbsItem[] @relation("CostWbsTree")
-  createdBy   User?         @relation("CostWbsItemCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  id          String                 @id @default(uuid()) @db.VarChar(36)
+  projectId   String                 @map("project_id") @db.VarChar(36)
+  parentId    String?                @map("parent_id") @db.VarChar(36)
+  description String                 @db.VarChar(500)
+  volume      Decimal                @default(0) @db.Decimal(18, 3)
+  unit        String?                @db.VarChar(20)
+  sortOrder   Int                    @default(0) @map("sort_order")
+  createdById String?                @map("created_by_id") @db.VarChar(36)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
+  project     CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      CostWbsItem?           @relation("CostWbsTree", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  children    CostWbsItem[]          @relation("CostWbsTree")
+  createdBy   User?                  @relation("CostWbsItemCreator", fields: [createdById], references: [id], onDelete: SetNull)
   costs       CostWbsCost[]
+  allocations CostTerminAllocation[]
 
   @@index([projectId, parentId, sortOrder])
   @@index([parentId])
@@ -1621,4 +1624,45 @@ model CostWbsCost {
   @@unique([wbsItemId, categoryId])
   @@index([categoryId])
   @@map("cost_wbs_costs")
+}
+
+enum CostTerminCategory {
+  TERMIN
+  ADENDUM
+}
+
+/// Termin penagihan atau adendum proyek konstruksi. Nomor ditampilkan dari urutan `sequence` per kategori.
+model CostTermin {
+  id              String                 @id @default(uuid()) @db.VarChar(36)
+  projectId       String                 @map("project_id") @db.VarChar(36)
+  category        CostTerminCategory     @default(TERMIN)
+  sequence        Int                    @default(0)
+  description     String?                @db.VarChar(255)
+  nominal         Decimal                @default(0) @db.Decimal(18, 2)
+  progressPercent Decimal?               @map("progress_percent") @db.Decimal(5, 2)
+  createdById     String?                @map("created_by_id") @db.VarChar(36)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
+  project         CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy       User?                  @relation("CostTerminCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  allocations     CostTerminAllocation[]
+
+  @@index([projectId, category, sequence])
+  @@index([createdById])
+  @@map("cost_termins")
+}
+
+/// Rencana volume pekerjaan WBS (leaf) yang dikerjakan pada sebuah termin.
+model CostTerminAllocation {
+  id        String      @id @default(uuid()) @db.VarChar(36)
+  terminId  String      @map("termin_id") @db.VarChar(36)
+  wbsItemId String      @map("wbs_item_id") @db.VarChar(36)
+  volume    Decimal     @db.Decimal(18, 3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.DateTime(6)
+  termin    CostTermin  @relation(fields: [terminId], references: [id], onDelete: Cascade)
+  wbsItem   CostWbsItem @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+
+  @@unique([terminId, wbsItemId])
+  @@index([wbsItemId])
+  @@map("cost_termin_allocations")
 }
