@@ -19,12 +19,11 @@ export interface ReservationActor {
   role: string;
 }
 
+/** Mengganti lead menyalin ulang nama/email/telepon pemesan dari lead baru. */
 export interface UpdateReservationDTO {
   unitId?: string;
   salesId?: string;
-  customerName?: string;
-  customerEmail?: string | null;
-  customerPhone?: string | null;
+  leadId?: string;
   price?: number;
   status?: ReservationStatus;
   notes?: string | null;

@@ -78,11 +78,10 @@ export class ReservationController {
 
   updateStatus = async (req: Request, res: Response) => {
     try {
-      const { tenantId } = authContext(req as AuthenticatedRequest);
       const payload = validateReservationStatus(req.body) as { status: string };
       const status = parseReservationStatus(payload.status);
       if (!status) throw new Error('status is required');
-      res.json(await this.reservations.updateStatus(String(req.params.id), tenantId, status));
+      res.json(await this.reservations.updateStatus(String(req.params.id), authContext(req as AuthenticatedRequest), status));
     } catch (error) {
       respondWithError(res, error);
     }
@@ -90,9 +89,8 @@ export class ReservationController {
 
   update = async (req: Request, res: Response) => {
     try {
-      const { tenantId } = authContext(req as AuthenticatedRequest);
       const payload = validateReservationUpdate(req.body) as UpdateReservationDTO;
-      res.json(await this.reservations.update(String(req.params.id), tenantId, payload));
+      res.json(await this.reservations.update(String(req.params.id), authContext(req as AuthenticatedRequest), payload));
     } catch (error) {
       respondWithError(res, error);
     }

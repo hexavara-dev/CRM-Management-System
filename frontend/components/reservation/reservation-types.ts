@@ -42,6 +42,8 @@ export type Reservation = {
   clusterId: string | null;
   blockId: string;
   hierarchy: { id: string; name: string; type: string }[];
+  /** Lead pemesan; null untuk reservasi lama yang dibuat sebelum terhubung ke leads. */
+  leadId: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
   expiresAt: string | null;
@@ -98,9 +100,7 @@ export type ReservationLeadOption = {
 export type UpdateReservationPayload = {
   unitId?: string;
   salesId: string;
-  customerName: string;
-  customerEmail: string | null;
-  customerPhone: string | null;
+  leadId: string;
   price: number;
   status: ReservationStatusCode;
   notes: string | null;

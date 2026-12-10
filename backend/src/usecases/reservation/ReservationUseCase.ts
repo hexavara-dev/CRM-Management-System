@@ -178,6 +178,7 @@ function responseOf(row: ReservationWithRelations) {
     blockId: block.id,
     hierarchy: hierarchy.map((item) => ({ id: item.id, name: item.name, type: item.type })),
     customer: row.customerName,
+    leadId: row.leadId,
     customerEmail: row.customerEmail,
     customerPhone: row.customerPhone,
     reservationDate: row.reservedAt,
@@ -417,13 +418,30 @@ export class ReservationUseCase {
     return this.get(id, tenantId);
   }
 
-  async update(id: string, tenantId: string, dto: UpdateReservationDTO) {
+  async update(id: string, actor: ReservationActor, dto: UpdateReservationDTO) {
+    const { tenantId } = actor;
     await this.prisma.$transaction(async (tx) => {
       const current = await tx.reservation.findFirst({
         where: { id, tenantId },
-        select: { id: true, unitId: true, status: true, price: true },
+        select: { id: true, unitId: true, status: true, price: true, leadId: true },
       });
       if (!current) throw new Error('Reservation not found');
+
+      // Lead hanya diperiksa bila diganti; pemesan disalin ulang dari lead baru.
+      let customer: { leadId: string; customerName: string; customerEmail: string | null; customerPhone: string | null } | null = null;
+      if (dto.leadId !== undefined && dto.leadId !== current.leadId) {
+        const lead = await tx.lead.findFirst({
+          where: { id: dto.leadId, ...leadScope(actor) },
+          select: { id: true, customer: { select: { firstName: true, lastName: true, email: true, phoneNumber: true } } },
+        });
+        if (!lead) throw new Error('Lead not found');
+        customer = {
+          leadId: lead.id,
+          customerName: customerName(lead.customer),
+          customerEmail: lead.customer?.email ?? null,
+          customerPhone: lead.customer?.phoneNumber ?? null,
+        };
+      }
 
       const wasActive = current.status === 'ACTIVE' || current.status === 'PAYMENT_PENDING';
       const nextStatus = dto.status ?? current.status;
@@ -479,9 +497,7 @@ export class ReservationUseCase {
         data: {
           ...(dto.unitId !== undefined ? { unitId: dto.unitId } : {}),
           ...(dto.salesId !== undefined ? { salesId: dto.salesId } : {}),
-          ...(dto.customerName !== undefined ? { customerName: dto.customerName.trim() } : {}),
-          ...(dto.customerEmail !== undefined ? { customerEmail: dto.customerEmail || null } : {}),
-          ...(dto.customerPhone !== undefined ? { customerPhone: dto.customerPhone || null } : {}),
+          ...(customer ?? {}),
           ...(dto.price !== undefined ? { price: BigInt(dto.price) } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes || null } : {}),
@@ -505,7 +521,7 @@ export class ReservationUseCase {
     return this.get(id, tenantId);
   }
 
-  async updateStatus(id: string, tenantId: string, status: ReservationStatus) {
-    return this.update(id, tenantId, { status });
+  async updateStatus(id: string, actor: ReservationActor, status: ReservationStatus) {
+    return this.update(id, actor, { status });
   }
 }
