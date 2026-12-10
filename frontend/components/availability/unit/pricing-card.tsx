@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Calculator, Percent, ShoppingBag } from "lucide-react";
+import { Calculator, CircleCheck, Percent, ShoppingBag } from "lucide-react";
 import { formatRupiah } from "./format";
 import { PriceAdditionsDialog } from "./price-additions-dialog";
 import type { UnitDetail } from "./types";
@@ -43,16 +43,22 @@ export function PricingCard({
         </div>
         <div className="mt-4 space-y-3">
           <Button
-            className="h-11 w-full rounded-xl bg-[#0878ff] text-sm font-semibold hover:bg-[#006be8]"
+            className={`h-11 w-full rounded-xl text-sm font-semibold ${unit.status === "Sold" ? "bg-[#e4e7ec] text-[#667085] hover:bg-[#e4e7ec] disabled:opacity-100" : "bg-[#0878ff] hover:bg-[#006be8]"}`}
             onClick={onReserve}
             disabled={unit.status !== "Available" || !unit.projectActive}
           >
-            <ShoppingBag className="mr-2 size-4" />
+            {unit.status === "Sold" ? (
+              <CircleCheck className="mr-2 size-4" />
+            ) : (
+              <ShoppingBag className="mr-2 size-4" />
+            )}
             {!unit.projectActive
               ? "Project Tidak Aktif"
               : unit.status === "Available"
                 ? "Pesan Unit Ini"
-                : "Unit Tidak Tersedia"}
+                : unit.status === "Sold"
+                  ? "Unit Sold"
+                  : "Unit Tidak Tersedia"}
           </Button>
           <Button
             variant="outline"
