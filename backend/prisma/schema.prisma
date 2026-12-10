@@ -117,6 +117,7 @@ model User {
   selectedCostProjectCategories CostProjectCategory[]     @relation("CostProjectCategorySelector")
   createdCostWbsItems           CostWbsItem[]             @relation("CostWbsItemCreator")
   createdCostTermins            CostTermin[]              @relation("CostTerminCreator")
+  createdCostIns                CostIn[]                  @relation("CostInCreator")
 
   @@map("user")
 }
@@ -1545,6 +1546,7 @@ model CostProject {
   categories         CostProjectCategory[]
   wbsItems           CostWbsItem[]
   termins            CostTermin[]
+  costIns            CostIn[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1633,19 +1635,20 @@ enum CostTerminCategory {
 
 /// Termin penagihan atau adendum proyek konstruksi. Nomor ditampilkan dari urutan `sequence` per kategori.
 model CostTermin {
-  id              String                 @id @default(uuid()) @db.VarChar(36)
-  projectId       String                 @map("project_id") @db.VarChar(36)
-  category        CostTerminCategory     @default(TERMIN)
-  sequence        Int                    @default(0)
-  description     String?                @db.VarChar(255)
-  nominal         Decimal                @default(0) @db.Decimal(18, 2)
-  progressPercent Decimal?               @map("progress_percent") @db.Decimal(5, 2)
-  createdById     String?                @map("created_by_id") @db.VarChar(36)
-  createdAt       DateTime               @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt       DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
-  project         CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy       User?                  @relation("CostTerminCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  allocations     CostTerminAllocation[]
+  id                String                 @id @default(uuid()) @db.VarChar(36)
+  projectId         String                 @map("project_id") @db.VarChar(36)
+  category          CostTerminCategory     @default(TERMIN)
+  sequence          Int                    @default(0)
+  description       String?                @db.VarChar(255)
+  nominal           Decimal                @default(0) @db.Decimal(18, 2)
+  progressPercent   Decimal?               @map("progress_percent") @db.Decimal(5, 2)
+  createdById       String?                @map("created_by_id") @db.VarChar(36)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
+  project           CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy         User?                  @relation("CostTerminCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  allocations       CostTerminAllocation[]
+  costInAllocations CostInAllocation[]
 
   @@index([projectId, category, sequence])
   @@index([createdById])
@@ -1665,4 +1668,40 @@ model CostTerminAllocation {
   @@unique([terminId, wbsItemId])
   @@index([wbsItemId])
   @@map("cost_termin_allocations")
+}
+
+/// Pemasukan (Cost In) dari pemberi kerja beserta bukti; nominal dibagi ke termin lewat CostInAllocation.
+model CostIn {
+  id              String             @id @default(uuid()) @db.VarChar(36)
+  projectId       String             @map("project_id") @db.VarChar(36)
+  category        CostTerminCategory @default(TERMIN)
+  transactionDate DateTime           @map("transaction_date") @db.Date
+  description     String             @db.VarChar(255)
+  amount          Decimal            @db.Decimal(18, 2)
+  proofFileName   String             @map("proof_file_name") @db.VarChar(255)
+  proofFileUrl    String             @map("proof_file_url") @db.VarChar(1024)
+  proofFileType   String             @map("proof_file_type") @db.VarChar(100)
+  createdById     String?            @map("created_by_id") @db.VarChar(36)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.DateTime(6)
+  project         CostProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy       User?              @relation("CostInCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  allocations     CostInAllocation[]
+
+  @@index([projectId, transactionDate])
+  @@index([createdById])
+  @@map("cost_ins")
+}
+
+/// Bagian pemasukan yang masuk ke sebuah termin.
+model CostInAllocation {
+  id       String     @id @default(uuid()) @db.VarChar(36)
+  costInId String     @map("cost_in_id") @db.VarChar(36)
+  terminId String     @map("termin_id") @db.VarChar(36)
+  amount   Decimal    @db.Decimal(18, 2)
+  costIn   CostIn     @relation(fields: [costInId], references: [id], onDelete: Cascade)
+  termin   CostTermin @relation(fields: [terminId], references: [id], onDelete: Cascade)
+
+  @@unique([costInId, terminId])
+  @@index([terminId])
+  @@map("cost_in_allocations")
 }
