@@ -167,7 +167,7 @@ export function CreateReservationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>Buat Reservasi</DialogTitle>
           <DialogDescription>
@@ -179,7 +179,7 @@ export function CreateReservationDialog({
 
         <FormProvider {...form}>
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            <div className="min-h-[min(440px,calc(100dvh-12rem))] flex-1 overflow-y-auto px-6 py-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <FormSelect
@@ -195,6 +195,7 @@ export function CreateReservationDialog({
                     searchable={!initialSelection}
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari project..."
                     isLoading={!initialSelection && projectsQuery.isLoading}
                     disabled={!!initialSelection || !!projectError}
@@ -224,6 +225,7 @@ export function CreateReservationDialog({
                     searchable={!initialSelection}
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari kode unit atau lokasi..."
                     isLoading={!initialSelection && !!projectId && unitsQuery.isLoading}
                     disabled={!!initialSelection || !projectId || !!unitError}
@@ -253,6 +255,7 @@ export function CreateReservationDialog({
                     searchable
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari nama, email, atau telepon..."
                     isLoading={leadsQuery.isLoading}
                     disabled={!!leadError}
@@ -279,6 +282,7 @@ export function CreateReservationDialog({
                     searchable
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari nama atau email..."
                     isLoading={usersLoading}
                     disabled={!usersLoading && salesOptions.length === 0}

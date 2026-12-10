@@ -269,7 +269,7 @@ export function ReservationDetailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>
             {mode === "edit" ? "Ubah Reservasi" : "Detail Reservasi"}
@@ -448,6 +448,7 @@ export function ReservationDetailDialog({
                     searchable
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari nama, email, atau telepon..."
                     isLoading={leadsQuery.isLoading}
                     disabled={!!leadError}
@@ -473,6 +474,7 @@ export function ReservationDetailDialog({
                     searchable
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari nama atau email..."
                     placeholder="Pilih sales"
                     isLoading={usersLoading}

@@ -39,6 +39,8 @@ type InputSelectProps = {
   searchable?: boolean;
   filterOptionsBySearch?: boolean;
   portalInsideDialog?: boolean;
+  /** Kelas tinggi daftar pilihan (searchable); bawaan max-h-56. */
+  listClassName?: string;
   searchValue?: string;
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -60,6 +62,7 @@ export default function FormSelect({
   searchable = false,
   filterOptionsBySearch = false,
   portalInsideDialog = false,
+  listClassName,
   searchValue,
   searchPlaceholder = "Search...",
   onSearchChange,
@@ -153,7 +156,7 @@ export default function FormSelect({
                       else setInternalSearch(event.target.value);
                     }}
                   />
-                  <div className="max-h-56 overflow-y-auto overscroll-contain">
+                  <div className={cn("max-h-56 overflow-y-auto overscroll-contain", listClassName)}>
                     {isLoading ? (
                       <div className="px-2 py-3 text-sm text-muted-foreground">
                         Searching...
