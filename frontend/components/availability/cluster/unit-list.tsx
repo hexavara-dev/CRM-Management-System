@@ -1,6 +1,9 @@
+"use client";
+
 import { Building2, SearchX } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AvailabilityEmptyState } from "../availability-empty-state";
 import { unitPath } from "../routes";
 import { formatRupiah, formatUnitType } from "./format";
@@ -21,6 +24,7 @@ export function ClusterUnitList({
   availabilityId,
   clusterId,
 }: UnitListProps) {
+  const router = useRouter();
   if (units.length === 0) {
     return (
       <AvailabilityEmptyState
@@ -67,7 +71,8 @@ export function ClusterUnitList({
             {units.map((unit) => (
               <tr
                 key={unit.id}
-                className="border-b border-[#edf0f3] transition-colors last:border-b-0 hover:bg-[#fbfdff]"
+                onClick={() => router.push(unitPath(availabilityId, clusterId, unit.id))}
+                className="cursor-pointer border-b border-[#edf0f3] transition-colors last:border-b-0 hover:bg-[#fbfdff]"
               >
                 <td className="px-4 py-3">
                   <Link
