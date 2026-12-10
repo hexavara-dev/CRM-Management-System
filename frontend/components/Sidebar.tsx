@@ -49,6 +49,7 @@ import {
   ChartColumn,
   ChevronDown,
   ChevronRight,
+  Construction,
   Database,
   ClipboardList,
   CreditCard,
@@ -305,6 +306,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
       visible: hasCostAccess,
       items: [
         { title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess },
+        { title: "Proyek Konstruksi", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
         { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
       ],
     },
