@@ -120,6 +120,7 @@ model User {
   createdCostIns                CostIn[]                  @relation("CostInCreator")
   submittedCostOuts             CostOut[]                 @relation("CostOutSubmitter")
   reviewedCostOuts              CostOut[]                 @relation("CostOutReviewer")
+  costProgressReports           CostProgressReport[]      @relation("CostProgressReporter")
 
   @@map("user")
 }
@@ -1552,6 +1553,7 @@ model CostProject {
   termins            CostTermin[]
   costIns            CostIn[]
   costOuts           CostOut[]
+  progressReports    CostProgressReport[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1595,23 +1597,24 @@ model CostProjectCategory {
 
 /// Pekerjaan WBS proyek konstruksi. Kode (1, 1.2, ...) dihitung dari urutan; leaf = tanpa anak.
 model CostWbsItem {
-  id          String                 @id @default(uuid()) @db.VarChar(36)
-  projectId   String                 @map("project_id") @db.VarChar(36)
-  parentId    String?                @map("parent_id") @db.VarChar(36)
-  description String                 @db.VarChar(500)
-  volume      Decimal                @default(0) @db.Decimal(18, 3)
-  unit        String?                @db.VarChar(20)
-  sortOrder   Int                    @default(0) @map("sort_order")
-  createdById String?                @map("created_by_id") @db.VarChar(36)
-  createdAt   DateTime               @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt   DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
-  project     CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  parent      CostWbsItem?           @relation("CostWbsTree", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  children    CostWbsItem[]          @relation("CostWbsTree")
-  createdBy   User?                  @relation("CostWbsItemCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  costs       CostWbsCost[]
-  allocations CostTerminAllocation[]
-  costOuts    CostOut[]
+  id              String                 @id @default(uuid()) @db.VarChar(36)
+  projectId       String                 @map("project_id") @db.VarChar(36)
+  parentId        String?                @map("parent_id") @db.VarChar(36)
+  description     String                 @db.VarChar(500)
+  volume          Decimal                @default(0) @db.Decimal(18, 3)
+  unit            String?                @db.VarChar(20)
+  sortOrder       Int                    @default(0) @map("sort_order")
+  createdById     String?                @map("created_by_id") @db.VarChar(36)
+  createdAt       DateTime               @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.DateTime(6)
+  project         CostProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent          CostWbsItem?           @relation("CostWbsTree", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  children        CostWbsItem[]          @relation("CostWbsTree")
+  createdBy       User?                  @relation("CostWbsItemCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  costs           CostWbsCost[]
+  allocations     CostTerminAllocation[]
+  costOuts        CostOut[]
+  progressReports CostProgressReport[]
 
   @@index([projectId, parentId, sortOrder])
   @@index([parentId])
@@ -1772,4 +1775,38 @@ model CostOutItem {
   @@index([costOutId])
   @@index([categoryId])
   @@map("cost_out_items")
+}
+
+/// Laporan progres lapangan: tambahan volume yang diselesaikan untuk satu pekerjaan WBS paling bawah.
+model CostProgressReport {
+  id           String              @id @default(uuid()) @db.VarChar(36)
+  projectId    String              @map("project_id") @db.VarChar(36)
+  wbsItemId    String              @map("wbs_item_id") @db.VarChar(36)
+  reportDate   DateTime            @map("report_date") @db.Date
+  volume       Decimal             @db.Decimal(18, 3)
+  description  String              @db.VarChar(500)
+  reportedById String?             @map("reported_by_id") @db.VarChar(36)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.DateTime(6)
+  project      CostProject         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  wbsItem      CostWbsItem         @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+  reportedBy   User?               @relation("CostProgressReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  photos       CostProgressPhoto[]
+
+  @@index([projectId, reportDate])
+  @@index([wbsItemId])
+  @@index([reportedById])
+  @@map("cost_progress_reports")
+}
+
+model CostProgressPhoto {
+  id        String             @id @default(uuid()) @db.VarChar(36)
+  reportId  String             @map("report_id") @db.VarChar(36)
+  fileName  String             @map("file_name") @db.VarChar(255)
+  fileUrl   String             @map("file_url") @db.VarChar(1024)
+  fileType  String             @map("file_type") @db.VarChar(100)
+  sortOrder Int                @default(0) @map("sort_order")
+  report    CostProgressReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("cost_progress_photos")
 }
