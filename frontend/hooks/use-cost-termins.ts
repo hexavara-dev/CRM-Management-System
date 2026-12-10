@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import type { CostTerminPaymentStatus } from "@/hooks/use-cost-in";
 import { errorMessage } from "@/hooks/use-projects";
 
 /** Termin, adendum, dan alokasi volume (/api/cost/projects/:id/termins). Angka dikirim sebagai string desimal. */
@@ -18,6 +19,9 @@ export interface CostTerminRow {
   nominal: string;
   progressPercent: string | null;
   plannedValue: string;
+  /** Pemasukan yang sudah masuk ke termin ini (tahap Cost In). */
+  received: string;
+  status: CostTerminPaymentStatus;
   allocations: { wbsItemId: string; volume: string }[];
 }
 

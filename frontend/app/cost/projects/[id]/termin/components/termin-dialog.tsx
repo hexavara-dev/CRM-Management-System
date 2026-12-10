@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { COST_TERMIN_CATEGORY_LABEL, type CostTerminCategory, type CostTerminRow, useCostTerminMutations } from "@/hooks/use-cost-termins";
+import { formatRupiah } from "@/lib/helper";
 
 // Sama dengan validasi backend (presentation/validation/costTermin.ts). Urutan persentase diperiksa backend.
 const schema = z.object({
@@ -21,9 +22,15 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-/** Persentase wajib untuk termin (bukan adendum) di proyek berbasis progress. */
-const withPercentRule = (byProgress: boolean) =>
+/**
+ * Persentase wajib untuk termin (bukan adendum) di proyek berbasis progress.
+ * Nominal tidak boleh kurang dari pemasukan yang sudah diterima termin ini.
+ */
+const withPercentRule = (byProgress: boolean, received: number) =>
   schema.superRefine((value, ctx) => {
+    if (received > 0 && value.nominal !== "" && value.nominal < received) {
+      ctx.addIssue({ code: "custom", path: ["nominal"], message: `Tidak boleh kurang dari yang sudah diterima (${formatRupiah(received)}).` });
+    }
     if (byProgress && value.category === "TERMIN" && value.progressPercent === "") {
       ctx.addIssue({ code: "custom", path: ["progressPercent"], message: "Wajib diisi untuk proyek berbasis progress." });
     }
@@ -47,7 +54,7 @@ export function TerminDialog({
 }) {
   const { save } = useCostTerminMutations(projectId);
   const form = useForm<FormValues>({
-    resolver: zodResolver(withPercentRule(byProgress)),
+    resolver: zodResolver(withPercentRule(byProgress, Number(termin?.received ?? 0))),
     defaultValues: {
       category: termin?.category ?? "TERMIN",
       description: termin?.description ?? "",
@@ -94,7 +101,14 @@ export function TerminDialog({
           <form onSubmit={submit} className="grid gap-4">
             {!termin && <FormSelect name="category" label="Kategori" options={CATEGORY_OPTIONS} placeholder="Pilih kategori" />}
             <FormInput name="description" label="Keterangan" placeholder={category === "ADENDUM" ? "Tambahan pekerjaan pagar" : "Uang muka"} />
-            <FormInput name="nominal" label="Nominal" currency placeholder="0" required />
+            <FormInput
+              name="nominal"
+              label="Nominal"
+              currency
+              placeholder="0"
+              required
+              helperText={Number(termin?.received ?? 0) > 0 ? `Sudah diterima ${formatRupiah(Number(termin?.received))}.` : undefined}
+            />
             {usesPercent && (
               <FormInput
                 name="progressPercent"

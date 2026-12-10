@@ -19,6 +19,7 @@ import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { PaymentStatusBadge } from "../cost-in/components/payment-status";
 import { AllocationDialog } from "./components/allocation-dialog";
 import { TerminDialog } from "./components/termin-dialog";
 
@@ -151,7 +152,7 @@ export default function CostTerminPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
-                    <Table className="min-w-[760px]">
+                    <Table className="min-w-[960px]">
                       <TableHeader>
                         <TableRow className="bg-[#F8FAFC]">
                           <TableHead>Termin</TableHead>
@@ -159,6 +160,8 @@ export default function CostTerminPage() {
                           {byProgress && <TableHead className="text-right">Progress</TableHead>}
                           <TableHead className="text-right">Nominal</TableHead>
                           <TableHead className="text-right">Nilai Rencana Pekerjaan</TableHead>
+                          <TableHead className="text-right">Diterima</TableHead>
+                          <TableHead>Status</TableHead>
                           {canManage && <TableHead className="text-right">Aksi</TableHead>}
                         </TableRow>
                       </TableHeader>
@@ -174,6 +177,10 @@ export default function CostTerminPage() {
                             )}
                             <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.nominal))}</TableCell>
                             <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.plannedValue))}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.received))}</TableCell>
+                            <TableCell>
+                              <PaymentStatusBadge status={termin.status} />
+                            </TableCell>
                             {canManage && (
                               <TableCell>
                                 <div className="flex justify-end gap-1">
@@ -188,6 +195,8 @@ export default function CostTerminPage() {
                                     variant="ghost"
                                     size="icon-sm"
                                     aria-label={`Hapus ${termin.label}`}
+                                    disabled={Number(termin.received) > 0}
+                                    title={Number(termin.received) > 0 ? "Termin sudah menerima pemasukan" : undefined}
                                     className="text-[#D64545] hover:text-[#D64545]"
                                     onClick={() => setDeleting(termin)}
                                   >
