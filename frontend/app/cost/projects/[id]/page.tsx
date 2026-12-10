@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarRange, HandCoins, ListTree, Pencil, Tags, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarRange, HandCoins, ListTree, Receipt, Pencil, Tags, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -61,6 +61,7 @@ export default function CostProjectDetailPage() {
   const canManage = hasPermission(user, "cost.projects.manage");
   const canViewPlanning = hasPermission(user, "cost.planning.view");
   const canViewCostIn = hasPermission(user, "cost.in.view");
+  const canViewCostOut = hasPermission(user, "cost.out.view");
   const project = useCostProject(id);
   const { remove, setMembers, setCategories } = useCostProjectMutations();
   const [editing, setEditing] = useState(false);
@@ -140,6 +141,14 @@ export default function CostProjectDetailPage() {
                         <Link href={`/cost/projects/${data.id}/cost-in`}>
                           <HandCoins className="size-4" />
                           Cost In
+                        </Link>
+                      </Button>
+                    )}
+                    {canViewCostOut && (
+                      <Button asChild variant="outline">
+                        <Link href={`/cost/projects/${data.id}/cost-out`}>
+                          <Receipt className="size-4" />
+                          Cost Control
                         </Link>
                       </Button>
                     )}
