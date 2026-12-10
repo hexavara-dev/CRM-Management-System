@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { Activity, ArrowLeft, CalendarCheck, Gauge, History, ListChecks, Plus, Target, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
+import { Activity, CalendarCheck, Gauge, History, ListChecks, Plus, Target, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -97,10 +97,6 @@ export default function CostProgressPage() {
       <SidebarInset className="w-0">
         <PageHeader title="Progress" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Progress"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {overview.isLoading ? (
             <div className="space-y-4">

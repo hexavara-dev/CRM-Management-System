@@ -1,7 +1,6 @@
 "use client";
 
-import { Activity, ArrowLeft, ChartColumn, CalendarRange, HandCoins, ListTree, Receipt, Pencil, Tags, Trash2, Users } from "lucide-react";
-import Link from "next/link";
+import { Pencil, Tags, Trash2, Users } from "lucide-react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
@@ -59,11 +58,6 @@ export default function CostProjectDetailPage() {
   const router = useRouter();
   const canView = hasPermission(user, "cost.projects.view");
   const canManage = hasPermission(user, "cost.projects.manage");
-  const canViewPlanning = hasPermission(user, "cost.planning.view");
-  const canViewCostIn = hasPermission(user, "cost.in.view");
-  const canViewCostOut = hasPermission(user, "cost.out.view");
-  const canViewProgress = hasPermission(user, "cost.progress.view");
-  const canViewReport = hasPermission(user, "cost.report.view");
   const project = useCostProject(id);
   const { remove, setMembers, setCategories } = useCostProjectMutations();
   const [editing, setEditing] = useState(false);
@@ -94,10 +88,6 @@ export default function CostProjectDetailPage() {
       <SidebarInset className="w-0">
         <PageHeader title={data?.name ?? "Detail Proyek"} breadcrumbs={[...trail, data?.name ?? "Detail"]} />
         <div className="space-y-4 p-4">
-          <Link href="/cost/projects" className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke daftar proyek
-          </Link>
 
           {project.isLoading ? (
             <div className="space-y-4">
@@ -122,54 +112,6 @@ export default function CostProjectDetailPage() {
                     <ProjectStatusBadge status={data.status} />
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    {canViewPlanning && (
-                      <Button asChild className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
-                        <Link href={`/cost/projects/${data.id}/wbs`}>
-                          <ListTree className="size-4" />
-                          WBS & RAB
-                        </Link>
-                      </Button>
-                    )}
-                    {canViewPlanning && (
-                      <Button asChild variant="outline">
-                        <Link href={`/cost/projects/${data.id}/termin`}>
-                          <CalendarRange className="size-4" />
-                          Termin
-                        </Link>
-                      </Button>
-                    )}
-                    {canViewCostIn && (
-                      <Button asChild variant="outline">
-                        <Link href={`/cost/projects/${data.id}/cost-in`}>
-                          <HandCoins className="size-4" />
-                          Cost In
-                        </Link>
-                      </Button>
-                    )}
-                    {canViewCostOut && (
-                      <Button asChild variant="outline">
-                        <Link href={`/cost/projects/${data.id}/cost-out`}>
-                          <Receipt className="size-4" />
-                          Cost Control
-                        </Link>
-                      </Button>
-                    )}
-                    {canViewProgress && (
-                      <Button asChild variant="outline">
-                        <Link href={`/cost/projects/${data.id}/progress`}>
-                          <Activity className="size-4" />
-                          Progress
-                        </Link>
-                      </Button>
-                    )}
-                    {canViewReport && (
-                      <Button asChild variant="outline">
-                        <Link href={`/cost/projects/${data.id}/report`}>
-                          <ChartColumn className="size-4" />
-                          Cost Report
-                        </Link>
-                      </Button>
-                    )}
                     {canManage && (
                       <>
                         <Button type="button" variant="outline" onClick={() => setEditing(true)}>

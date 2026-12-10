@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { ArrowLeft, CheckCircle2, FileSignature, FileText, HandCoins, Plus, ReceiptText, Trash2, Wallet, type LucideIcon } from "lucide-react";
+import { CheckCircle2, FileSignature, FileText, HandCoins, Plus, ReceiptText, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -71,10 +71,6 @@ export default function CostInPage() {
       <SidebarInset className="w-0">
         <PageHeader title="Cost In" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Cost In"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {overview.isLoading ? (
             <div className="space-y-4">

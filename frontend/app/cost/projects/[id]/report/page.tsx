@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { ArrowLeft, BanknoteArrowDown, BanknoteArrowUp, Clock, FileSignature, Gauge, Layers, ListTree, PiggyBank, Wallet, type LucideIcon } from "lucide-react";
+import { BanknoteArrowDown, BanknoteArrowUp, Clock, FileSignature, Gauge, Layers, ListTree, PiggyBank, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -75,10 +75,6 @@ export default function CostReportPage() {
       <SidebarInset className="w-0">
         <PageHeader title="Cost Report" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Cost Report"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {loading ? (
             <div className="space-y-4">

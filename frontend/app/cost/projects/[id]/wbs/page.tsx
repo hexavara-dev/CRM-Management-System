@@ -1,8 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, ChevronRight, ListTree, Pencil, Plus, Scale, Trash2, Wallet, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ListTree, Pencil, Plus, Scale, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -105,10 +104,6 @@ export default function CostWbsPage() {
       <SidebarInset className="w-0">
         <PageHeader title="WBS & RAB" breadcrumbs={[...trail, data?.project.name ?? "Detail", "WBS & RAB"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {wbs.isLoading ? (
             <div className="space-y-4">

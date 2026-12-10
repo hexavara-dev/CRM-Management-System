@@ -1,8 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { ArrowLeft, CheckCircle2, Clock, Plus, Receipt, Wallet, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { CheckCircle2, Clock, Plus, Receipt, Wallet, type LucideIcon } from "lucide-react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -70,10 +69,6 @@ export default function CostOutPage() {
       <SidebarInset className="w-0">
         <PageHeader title="Cost Control" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Cost Control"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {list.isLoading && !data ? (
             <div className="space-y-4">

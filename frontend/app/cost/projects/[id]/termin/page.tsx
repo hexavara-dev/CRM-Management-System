@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { AlertTriangle, ArrowLeft, CalendarRange, FileSignature, Layers, Pencil, Plus, ReceiptText, Trash2, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarRange, FileSignature, Layers, Pencil, Plus, ReceiptText, Trash2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -72,10 +72,6 @@ export default function CostTerminPage() {
       <SidebarInset className="w-0">
         <PageHeader title="Termin" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Termin"]} />
         <div className="space-y-4 p-4">
-          <Link href={`/cost/projects/${id}`} className="inline-flex items-center gap-1.5 text-sm text-[#1980C0] hover:underline">
-            <ArrowLeft className="size-4" />
-            Kembali ke detail proyek
-          </Link>
 
           {overview.isLoading ? (
             <div className="space-y-4">
