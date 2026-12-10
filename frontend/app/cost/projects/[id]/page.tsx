@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Pencil, Tags, Trash2, Users } from "lucide-react";
+import { ArrowLeft, ListTree, Pencil, Tags, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -59,6 +59,7 @@ export default function CostProjectDetailPage() {
   const router = useRouter();
   const canView = hasPermission(user, "cost.projects.view");
   const canManage = hasPermission(user, "cost.projects.manage");
+  const canViewPlanning = hasPermission(user, "cost.planning.view");
   const project = useCostProject(id);
   const { remove, setMembers, setCategories } = useCostProjectMutations();
   const [editing, setEditing] = useState(false);
@@ -116,18 +117,28 @@ export default function CostProjectDetailPage() {
                     <h1 className="text-xl font-semibold break-words text-[#1f1f1f]">{data.name}</h1>
                     <ProjectStatusBadge status={data.status} />
                   </div>
-                  {canManage && (
-                    <div className="flex shrink-0 gap-2">
-                      <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-                        <Pencil className="size-4" />
-                        Ubah
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {canViewPlanning && (
+                      <Button asChild className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                        <Link href={`/cost/projects/${data.id}/wbs`}>
+                          <ListTree className="size-4" />
+                          WBS & RAB
+                        </Link>
                       </Button>
-                      <Button type="button" variant="outline" className="text-[#D64545] hover:text-[#D64545]" onClick={() => setDeleting(true)}>
-                        <Trash2 className="size-4" />
-                        Hapus
-                      </Button>
-                    </div>
-                  )}
+                    )}
+                    {canManage && (
+                      <>
+                        <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+                          <Pencil className="size-4" />
+                          Ubah
+                        </Button>
+                        <Button type="button" variant="outline" className="text-[#D64545] hover:text-[#D64545]" onClick={() => setDeleting(true)}>
+                          <Trash2 className="size-4" />
+                          Hapus
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Info label="Lokasi">{data.location || "-"}</Info>

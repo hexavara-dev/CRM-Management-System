@@ -52,7 +52,7 @@ export class CostWbsUseCase {
       this.loadItems(this.prisma, projectId),
       this.prisma.costProjectCategory.findMany({
         where: { projectId },
-        orderBy: { selectedAt: 'asc' },
+        orderBy: [{ selectedAt: 'asc' }, { category: { name: 'asc' } }],
         select: { category: { select: { id: true, name: true, costType: true, isActive: true } } },
       }),
     ]);

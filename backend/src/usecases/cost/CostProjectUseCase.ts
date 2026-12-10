@@ -34,7 +34,7 @@ const DETAIL_INCLUDE = {
     select: { id: true, assignedAt: true, user: { select: { id: true, name: true, email: true, role: true, isActive: true } } },
   },
   categories: {
-    orderBy: { selectedAt: 'asc' },
+    orderBy: [{ selectedAt: 'asc' }, { category: { name: 'asc' } }],
     select: { id: true, selectedAt: true, category: { select: { id: true, name: true, costType: true, isActive: true } } },
   },
 } satisfies Prisma.CostProjectInclude;
