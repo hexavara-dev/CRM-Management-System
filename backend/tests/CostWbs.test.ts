@@ -38,6 +38,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
       delete: fn({}),
     },
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
+    costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, useCase: new CostWbsUseCase(prisma as never) };
@@ -162,6 +163,19 @@ describe('CostWbsUseCase', () => {
     ]);
     await expect(useCase.move(MANAGER, 'p-1', 'a', 'up')).rejects.toThrow(/paling atas/);
     await expect(useCase.move(MANAGER, 'p-1', 'c', 'down')).rejects.toThrow(/paling bawah/);
+  });
+
+  it('keeps termin allocations valid', async () => {
+    const { prisma, useCase } = setup([item({ id: 'a', parentId: null, volume: '10' })]);
+    prisma.costTerminAllocation.count.mockResolvedValue(2);
+    await expect(useCase.create(MANAGER, 'p-1', { parentId: 'a', description: 'Sub' })).rejects.toThrow(/Conflict: "Pekerjaan a" sudah dialokasikan ke 2 termin/);
+    expect(prisma.costWbsCost.deleteMany).not.toHaveBeenCalled();
+
+    prisma.costTerminAllocation.aggregate.mockResolvedValue({ _sum: { volume: '6.000' } });
+    await expect(useCase.update(MANAGER, 'p-1', 'a', { volume: 5.5 })).rejects.toThrow(/sudah dialokasikan 6.000/);
+    expect(prisma.costTerminAllocation.aggregate).toHaveBeenCalledWith({ where: { wbsItemId: 'a' }, _sum: { volume: true } });
+    await useCase.update(MANAGER, 'p-1', 'a', { volume: 6 });
+    expect(prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { volume: 6 } });
   });
 
   it('deletes items of the project only', async () => {

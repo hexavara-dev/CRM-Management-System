@@ -133,6 +133,10 @@ export class CostWbsUseCase {
         }
         // Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi.
         if (!items.some((item) => item.parentId === parentId)) {
+          const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parentId } });
+          if (allocated > 0) {
+            throw new Error(`Conflict: "${parent.description}" sudah dialokasikan ke ${allocated} termin, hapus alokasinya terlebih dahulu`);
+          }
           await tx.costWbsCost.deleteMany({ where: { wbsItemId: parentId } });
           await tx.costWbsItem.update({ where: { id: parentId }, data: { volume: 0, unit: null } });
         }
@@ -169,6 +173,13 @@ export class CostWbsUseCase {
         throw new Error('Invalid item: volume, satuan, dan biaya hanya untuk pekerjaan paling bawah');
       }
       if (input.costs?.length) await this.assertProjectCategories(tx, projectId, input.costs);
+      if (input.volume !== undefined) {
+        const { _sum } = await tx.costTerminAllocation.aggregate({ where: { wbsItemId: itemId }, _sum: { volume: true } });
+        const allocated = D(_sum.volume ?? 0);
+        if (D(input.volume).lt(allocated)) {
+          throw new Error(`Invalid volume: sudah dialokasikan ${allocated.toFixed(3)} ke termin, volume tidak boleh lebih kecil`);
+        }
+      }
       const { costs, ...fields } = input;
       if (Object.keys(fields).length > 0) await tx.costWbsItem.update({ where: { id: itemId }, data: fields });
       if (costs !== undefined) {
