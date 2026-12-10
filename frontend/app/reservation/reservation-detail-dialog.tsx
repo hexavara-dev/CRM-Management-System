@@ -32,6 +32,7 @@ import {
 } from "@/hooks/use-reservations";
 import { errorMessage, useProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
+import { leadSelectOption, renderLeadOption } from "./lead-option";
 import { ReservationPriceInput } from "./reservation-price-input";
 
 const schema = z.object({
@@ -184,14 +185,17 @@ export function ReservationDetailDialog({
   }
 
   const leadOptions = (leadsQuery.data ?? []).map((lead) => ({
-    value: lead.id,
-    label: [lead.name, lead.email, lead.phone].filter(Boolean).join(" · ") + (lead.isDeal ? " (Deal)" : ""),
+    ...leadSelectOption(lead),
     contact: [lead.email, lead.phone].filter(Boolean).join(" · "),
   }));
+  const dealLeadIds = new Set((leadsQuery.data ?? []).filter((lead) => lead.isDeal).map((lead) => lead.id));
   if (reservation?.leadId && !leadOptions.some((lead) => lead.value === reservation.leadId)) {
     // Lead saat ini tetap bisa dipertahankan walau sudah tidak ada di daftar pilihan (diarsip atau milik sales lain).
     const contact = [reservation.customerEmail, reservation.customerPhone].filter(Boolean).join(" · ");
-    leadOptions.unshift({ value: reservation.leadId, label: [reservation.customer, contact].filter(Boolean).join(" · "), contact });
+    leadOptions.unshift({
+      ...leadSelectOption({ id: reservation.leadId, name: reservation.customer, email: reservation.customerEmail, phone: reservation.customerPhone }),
+      contact,
+    });
   }
   const selectedLeadId = useWatch({ control: form.control, name: "leadId" });
   const selectedLead = leadOptions.find((lead) => lead.value === selectedLeadId);
@@ -265,7 +269,7 @@ export function ReservationDetailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>
             {mode === "edit" ? "Ubah Reservasi" : "Detail Reservasi"}
@@ -439,6 +443,7 @@ export function ReservationDetailDialog({
                     label="Nama pemesan"
                     labelClassname="mb-2 block"
                     options={leadOptions.map(({ value, label }) => ({ value, label }))}
+                    renderOption={renderLeadOption(dealLeadIds)}
                     placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
                     searchable
                     filterOptionsBySearch

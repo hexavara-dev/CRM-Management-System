@@ -26,6 +26,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { leadSelectOption, renderLeadOption } from "./lead-option";
 import { ReservationPriceInput } from "./reservation-price-input";
 import type { Reservation } from "@/components/reservation/reservation-types";
 
@@ -159,13 +160,14 @@ export function CreateReservationDialog({
     ? reservationErrorMessage(createReservation.error)
     : undefined;
   const selectedLead = leadsQuery.data?.find((lead) => lead.id === leadId);
+  const dealLeadIds = new Set((leadsQuery.data ?? []).filter((lead) => lead.isDeal).map((lead) => lead.id));
   const selectedUnitAvailable =
     !initialSelection ||
     unitsQuery.data?.some((unit) => unit.id === initialSelection.unitId);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>Buat Reservasi</DialogTitle>
           <DialogDescription>
@@ -245,10 +247,8 @@ export function CreateReservationDialog({
                     name="leadId"
                     label="Nama pemesan"
                     labelClassname="mb-2 block"
-                    options={(leadsQuery.data ?? []).map((lead) => ({
-                      value: lead.id,
-                      label: [lead.name, lead.email, lead.phone].filter(Boolean).join(" · ") + (lead.isDeal ? " (Deal)" : ""),
-                    }))}
+                    options={(leadsQuery.data ?? []).map(leadSelectOption)}
+                    renderOption={renderLeadOption(dealLeadIds)}
                     placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
                     searchable
                     filterOptionsBySearch
