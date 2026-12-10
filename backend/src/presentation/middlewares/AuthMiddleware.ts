@@ -141,24 +141,7 @@ export const requirePermission = (permissionCode: string) => {
     }
 
     try {
-      const permission = await prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } });
-      if (!permission) return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
-
-      const override = await prisma.userPermission.findUnique({
-        where: { companyId_userId_permissionId: { companyId, userId, permissionId: permission.id } },
-        select: { isAllowed: true },
-      });
-      if (override) return override.isAllowed ? next() : res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
-
-      const roleRecord = await prisma.role.findUnique({ where: { code: role }, select: { id: true } });
-      const rolePermission = roleRecord
-        ? await prisma.rolePermission.findUnique({
-            where: { companyId_roleId_permissionId: { companyId, roleId: roleRecord.id, permissionId: permission.id } },
-            select: { permissionId: true },
-          })
-        : null;
-
-      if (!rolePermission) {
+      if (!(await hasPermission({ role, userId, tenantId: companyId }, permissionCode))) {
         return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
       }
       next();
@@ -167,3 +150,24 @@ export const requirePermission = (permissionCode: string) => {
     }
   };
 };
+
+/** Override per user didahulukan; jika tidak ada, mengikuti permission role di company tersebut. */
+export async function hasPermission(user: { role: string; userId: string; tenantId: string }, permissionCode: string) {
+  const { role, userId, tenantId: companyId } = user;
+  const permission = await prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } });
+  if (!permission) return false;
+
+  const override = await prisma.userPermission.findUnique({
+    where: { companyId_userId_permissionId: { companyId, userId, permissionId: permission.id } },
+    select: { isAllowed: true },
+  });
+  if (override) return override.isAllowed;
+
+  const roleRecord = await prisma.role.findUnique({ where: { code: role }, select: { id: true } });
+  if (!roleRecord) return false;
+  const rolePermission = await prisma.rolePermission.findUnique({
+    where: { companyId_roleId_permissionId: { companyId, roleId: roleRecord.id, permissionId: permission.id } },
+    select: { permissionId: true },
+  });
+  return Boolean(rolePermission);
+}

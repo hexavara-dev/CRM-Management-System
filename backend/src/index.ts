@@ -47,6 +47,8 @@ import { ProjectFacilityUseCase } from './usecases/product/ProjectFacilityUseCas
 import { ProjectFacilityController } from './presentation/controllers/ProjectFacilityController.js';
 import { CostMasterController } from './presentation/controllers/CostMasterController.js';
 import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
+import { CostProjectController } from './presentation/controllers/CostProjectController.js';
+import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -495,6 +497,18 @@ app.get('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master
 app.post('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.manage'), costMaster.create);
 app.put('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.update);
 app.delete('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.remove);
+
+const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
+const viewCostProjects = requirePermission('cost.projects.view');
+const manageCostProjects = requirePermission('cost.projects.manage');
+app.get('/api/cost/projects', authMiddleware, viewCostProjects, costProjects.list);
+app.post('/api/cost/projects', authMiddleware, manageCostProjects, costProjects.create);
+app.get('/api/cost/projects/member-options', authMiddleware, manageCostProjects, costProjects.memberOptions);
+app.get('/api/cost/projects/:id', authMiddleware, viewCostProjects, costProjects.detail);
+app.put('/api/cost/projects/:id', authMiddleware, manageCostProjects, costProjects.update);
+app.delete('/api/cost/projects/:id', authMiddleware, manageCostProjects, costProjects.remove);
+app.put('/api/cost/projects/:id/members', authMiddleware, manageCostProjects, costProjects.setMembers);
+app.put('/api/cost/projects/:id/categories', authMiddleware, manageCostProjects, costProjects.setCategories);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);

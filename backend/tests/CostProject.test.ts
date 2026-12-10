@@ -159,3 +159,42 @@ describe('CostProjectUseCase', () => {
     expect(prisma.costProject.delete).toHaveBeenCalledWith({ where: { id: 'p-1' } });
   });
 });
+
+describe('cost project validation', () => {
+  it('reads project input with date-only values', async () => {
+    const { validateCostProjectInput } = await import('../src/presentation/validation/costProject.js');
+    expect(
+      validateCostProjectInput({ name: ' Gudang A ', location: '', budget: 1500000.5, startDate: '2026-01-01', endDate: '2026-06-30', isTerminByProgress: true })
+    ).toEqual({
+      name: 'Gudang A',
+      location: null,
+      budget: 1500000.5,
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2026-06-30T00:00:00.000Z'),
+      isTerminByProgress: true,
+    });
+    expect(validateCostProjectInput({ status: 'HOLD' }, true)).toEqual({ status: 'HOLD' });
+  });
+
+  it('rejects bad project input', async () => {
+    const { validateCostProjectInput } = await import('../src/presentation/validation/costProject.js');
+    expect(() => validateCostProjectInput({ name: 'A', startDate: '2026-01-01' })).toThrow(/endDate is required/);
+    expect(() => validateCostProjectInput({ name: 'A', startDate: '2026-02-30', endDate: '2026-03-01' })).toThrow(/Invalid startDate/);
+    expect(() => validateCostProjectInput({ name: 'A', startDate: '01/01/2026', endDate: '2026-03-01' })).toThrow(/Invalid startDate/);
+    expect(() => validateCostProjectInput({ budget: -1 }, true)).toThrow(/at least 0/);
+    expect(() => validateCostProjectInput({ status: 'DONE' }, true)).toThrow(/status must be one of/);
+    expect(() => validateCostProjectInput({ progress: 50 }, true)).toThrow(/Unsupported field/);
+    expect(() => validateCostProjectInput({ tenantId: 't-2' }, true)).toThrow(/Unsupported field/);
+    expect(() => validateCostProjectInput({ name: '   ' }, true)).toThrow(/cannot be empty/);
+  });
+
+  it('reads list queries and id lists', async () => {
+    const { validateCostProjectQuery, validateIdList } = await import('../src/presentation/validation/costProject.js');
+    expect(validateCostProjectQuery({ page: '2', search: ' a ', status: 'FINISH' })).toEqual({ page: 2, limit: 10, search: 'a', status: 'FINISH' });
+    expect(() => validateCostProjectQuery({ status: 'x' })).toThrow(/status must be one of/);
+    expect(validateIdList({ userIds: ['u-1'] }, 'userIds')).toEqual(['u-1']);
+    expect(validateIdList({ categoryIds: [] }, 'categoryIds')).toEqual([]);
+    expect(() => validateIdList({ userIds: [1] }, 'userIds')).toThrow(/Invalid userIds/);
+    expect(() => validateIdList({}, 'categoryIds')).toThrow(/categoryIds is required/);
+  });
+});
