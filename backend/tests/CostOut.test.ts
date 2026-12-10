@@ -133,7 +133,7 @@ describe('CostOutUseCase', () => {
     const data = prisma.costOut.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ projectId: 'p-1', submittedById: 'u-md', notaFileName: 'nota toko.pdf' });
     expect(data.totalAmount.toFixed(2)).toBe('652560.00');
-    expect(data.items.create.map((item: any) => item.total.toFixed(2))).toEqual(['650005.00', '2555.00']);
+    expect(data.items.create.map((item: any) => [item.sortOrder, item.total.toFixed(2)])).toEqual([[0, '650005.00'], [1, '2555.00']]);
     expect(data.status).toBeUndefined();
   });
 

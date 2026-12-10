@@ -89,7 +89,7 @@ export class CostOutUseCase {
         rejectionReason: true,
         updatedAt: true,
         items: {
-          orderBy: { id: 'asc' },
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           select: { id: true, description: true, unitCost: true, quantity: true, total: true, category: { select: { id: true, name: true, costType: true } } },
         },
       },
@@ -167,7 +167,8 @@ export class CostOutUseCase {
             notaFileType: nota.mimetype,
             submittedById: actor.userId,
             items: {
-              create: items.map((item) => ({
+              create: items.map((item, index) => ({
+                sortOrder: index,
                 categoryId: item.categoryId,
                 description: item.description,
                 unitCost: item.unitCost,

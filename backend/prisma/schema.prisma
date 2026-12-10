@@ -1765,6 +1765,7 @@ model CostOutItem {
   unitCost    Decimal      @map("unit_cost") @db.Decimal(18, 2)
   quantity    Decimal      @db.Decimal(18, 3)
   total       Decimal      @db.Decimal(18, 2)
+  sortOrder   Int          @default(0) @map("sort_order")
   costOut     CostOut      @relation(fields: [costOutId], references: [id], onDelete: Cascade)
   category    CostCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
