@@ -115,6 +115,7 @@ model User {
   costProjectMemberships        CostProjectMember[]       @relation("CostProjectMemberUser")
   assignedCostProjectMembers    CostProjectMember[]       @relation("CostProjectMemberAssigner")
   selectedCostProjectCategories CostProjectCategory[]     @relation("CostProjectCategorySelector")
+  createdCostWbsItems           CostWbsItem[]             @relation("CostWbsItemCreator")
 
   @@map("user")
 }
@@ -1470,6 +1471,7 @@ model CostCategory {
   tenant      Company               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy   User?                 @relation("CostCategoryCreator", fields: [createdById], references: [id], onDelete: SetNull)
   projects    CostProjectCategory[]
+  wbsCosts    CostWbsCost[]
 
   @@unique([tenantId, name])
   @@index([tenantId, isActive])
@@ -1540,6 +1542,7 @@ model CostProject {
   createdBy          User?                 @relation("CostProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
   members            CostProjectMember[]
   categories         CostProjectCategory[]
+  wbsItems           CostWbsItem[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1579,4 +1582,43 @@ model CostProjectCategory {
   @@index([categoryId])
   @@index([selectedById])
   @@map("cost_project_categories")
+}
+
+/// Pekerjaan WBS proyek konstruksi. Kode (1, 1.2, ...) dihitung dari urutan; leaf = tanpa anak.
+model CostWbsItem {
+  id          String        @id @default(uuid()) @db.VarChar(36)
+  projectId   String        @map("project_id") @db.VarChar(36)
+  parentId    String?       @map("parent_id") @db.VarChar(36)
+  description String        @db.VarChar(500)
+  volume      Decimal       @default(0) @db.Decimal(18, 3)
+  unit        String?       @db.VarChar(20)
+  sortOrder   Int           @default(0) @map("sort_order")
+  createdById String?       @map("created_by_id") @db.VarChar(36)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.DateTime(6)
+  project     CostProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      CostWbsItem?  @relation("CostWbsTree", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  children    CostWbsItem[] @relation("CostWbsTree")
+  createdBy   User?         @relation("CostWbsItemCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  costs       CostWbsCost[]
+
+  @@index([projectId, parentId, sortOrder])
+  @@index([parentId])
+  @@index([createdById])
+  @@map("cost_wbs_items")
+}
+
+/// RAB: harga per kategori CBS pada pekerjaan leaf.
+model CostWbsCost {
+  id         String       @id @default(uuid()) @db.VarChar(36)
+  wbsItemId  String       @map("wbs_item_id") @db.VarChar(36)
+  categoryId String       @map("category_id") @db.VarChar(36)
+  unitCost   Decimal      @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.DateTime(6)
+  wbsItem    CostWbsItem  @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+  category   CostCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([wbsItemId, categoryId])
+  @@index([categoryId])
+  @@map("cost_wbs_costs")
 }
