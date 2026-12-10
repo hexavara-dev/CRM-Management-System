@@ -107,9 +107,13 @@ export class CostMasterUseCase {
     return delegate.update({ where: { id }, data: input });
   }
 
-  /** Tahap 2 belum ada data yang memakai master; aturan "masih dipakai" ditambahkan saat modul pemakainya dibuat. */
+  /** Kategori yang dipakai proyek tidak bisa dihapus; cukup dinonaktifkan. */
   async remove(kind: CostMasterKind, id: string, tenantId: string) {
     await this.assertExists(kind, id, tenantId);
+    if (kind === 'categories') {
+      const used = await this.prisma.costProjectCategory.count({ where: { categoryId: id } });
+      if (used > 0) throw new Error(`Conflict: Kategori CBS masih dipakai ${used} proyek, nonaktifkan saja`);
+    }
     await this.config(kind).delegate.delete({ where: { id } });
     return { message: `${this.config(kind).label} deleted` };
   }

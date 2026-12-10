@@ -24,7 +24,7 @@ function setup(over: { exists?: unknown; duplicate?: unknown } = {}) {
     );
     return d;
   };
-  const prisma = { costCategory: make(), costVendor: make(), costItemDescription: make() };
+  const prisma = { costCategory: make(), costVendor: make(), costItemDescription: make(), costProjectCategory: { count: fn(0) } };
   return { prisma, useCase: new CostMasterUseCase(prisma as never) };
 }
 
@@ -84,6 +84,14 @@ describe('CostMasterUseCase', () => {
     expect(prisma.costCategory.update.mock.calls[0]![0]).toEqual({ where: { id: 'c-1' }, data: { isActive: false } });
     await useCase.remove('vendors', 'v-1', 't-1');
     expect(prisma.costVendor.delete).toHaveBeenCalledWith({ where: { id: 'v-1' } });
+  });
+
+  it('keeps categories that a project still uses', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costProjectCategory.count.mockResolvedValue(2);
+    await expect(useCase.remove('categories', 'c-1', 't-1')).rejects.toThrow(/Conflict: Kategori CBS masih dipakai 2 proyek/);
+    expect(prisma.costProjectCategory.count).toHaveBeenCalledWith({ where: { categoryId: 'c-1' } });
+    expect(prisma.costCategory.delete).not.toHaveBeenCalled();
   });
 });
 

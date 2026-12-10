@@ -1,0 +1,161 @@
+import { jest } from '@jest/globals';
+import { CostProjectUseCase, type CostProjectActor } from '../src/usecases/cost/CostProjectUseCase.js';
+
+type Mock = jest.Mock<(...args: any[]) => any>;
+const fn = (value?: unknown): Mock => jest.fn<(...args: any[]) => any>().mockResolvedValue(value);
+
+const MANAGER: CostProjectActor = { tenantId: 't-1', userId: 'u-pm', canManage: true };
+const MANDOR: CostProjectActor = { tenantId: 't-1', userId: 'u-md', canManage: false };
+const START = new Date('2026-01-01');
+const END = new Date('2026-06-30');
+
+function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } = {}) {
+  const prisma = {
+    costProject: {
+      findMany: fn([]),
+      count: fn(0),
+      groupBy: fn([]),
+      // findFirst dipakai untuk: cek duplikat nama, cek milik company (select), dan detail (include).
+      findFirst: jest.fn(async (args: any) => {
+        if ('name' in args.where) return over.duplicate ?? null;
+        if (args.include) return 'detail' in over ? over.detail : { id: args.where.id };
+        return 'owned' in over ? over.owned : { id: args.where.id, startDate: START, endDate: END };
+      }),
+      create: fn({ id: 'p-new' }),
+      update: fn({}),
+      delete: fn({}),
+    },
+    costProjectMember: { deleteMany: fn({}), createMany: fn({}) },
+    costProjectCategory: { deleteMany: fn({}), createMany: fn({}), findMany: fn([]) },
+    costCategory: { findMany: fn([]) },
+    user: { findMany: fn([]) },
+    $transaction: fn([]),
+  };
+  return { prisma, useCase: new CostProjectUseCase(prisma as never) };
+}
+
+describe('CostProjectUseCase', () => {
+  it('lists every company project for managers with search, status, pagination and a summary', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costProject.count.mockResolvedValue(21);
+    prisma.costProject.groupBy.mockResolvedValue([
+      { status: 'ONGOING', _count: { _all: 3 }, _sum: { budget: '1500000.50' } },
+      { status: 'FINISH', _count: { _all: 1 }, _sum: { budget: null } },
+    ]);
+    const result = await useCase.list(MANAGER, { page: 2, limit: 10, search: ' gudang ', status: 'ONGOING' });
+    const args = prisma.costProject.findMany.mock.calls[0]![0];
+    expect(args.where).toEqual({
+      tenantId: 't-1',
+      status: 'ONGOING',
+      OR: [{ name: { contains: 'gudang' } }, { location: { contains: 'gudang' } }],
+    });
+    expect([args.skip, args.take]).toEqual([10, 10]);
+    expect(prisma.costProject.groupBy.mock.calls[0]![0].where).toEqual({ tenantId: 't-1' });
+    expect(result.meta).toEqual({ total: 21, page: 2, limit: 10, totalPages: 3 });
+    expect(result.summary).toEqual({ totalProjects: 4, totalBudget: 1500000.5, byStatus: { ONGOING: 3, FINISH: 1 } });
+  });
+
+  it('limits mandor to projects they are a member of', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.list(MANDOR, { page: 1, limit: 10 });
+    const memberScope = { tenantId: 't-1', members: { some: { userId: 'u-md' } } };
+    expect(prisma.costProject.findMany.mock.calls[0]![0].where).toEqual(memberScope);
+    expect(prisma.costProject.groupBy.mock.calls[0]![0].where).toEqual(memberScope);
+    await useCase.detail(MANDOR, 'p-1');
+    expect(prisma.costProject.findFirst.mock.calls[0]![0].where).toEqual({ id: 'p-1', ...memberScope });
+  });
+
+  it('treats hidden or other-company projects as missing', async () => {
+    const { prisma, useCase } = setup({ owned: null, detail: null });
+    await expect(useCase.detail(MANDOR, 'p-9')).rejects.toThrow(/Proyek not found/);
+    await expect(useCase.update(MANAGER, 'p-9', { name: 'X' })).rejects.toThrow(/Proyek not found/);
+    await expect(useCase.remove(MANAGER, 'p-9')).rejects.toThrow(/Proyek not found/);
+    await expect(useCase.setMembers(MANAGER, 'p-9', [])).rejects.toThrow(/Proyek not found/);
+    expect(prisma.costProject.findFirst.mock.calls[1]![0].where).toEqual({ id: 'p-9', tenantId: 't-1' });
+    expect(prisma.costProject.update).not.toHaveBeenCalled();
+    expect(prisma.costProject.delete).not.toHaveBeenCalled();
+  });
+
+  it('only lets managers change projects', async () => {
+    const { prisma, useCase } = setup();
+    await expect(useCase.create(MANDOR, { name: 'A', startDate: START, endDate: END })).rejects.toThrow(/Unauthorized/);
+    await expect(useCase.update(MANDOR, 'p-1', { name: 'A' })).rejects.toThrow(/Unauthorized/);
+    await expect(useCase.remove(MANDOR, 'p-1')).rejects.toThrow(/Unauthorized/);
+    await expect(useCase.setCategories(MANDOR, 'p-1', [])).rejects.toThrow(/Unauthorized/);
+    await expect(useCase.memberOptions(MANDOR)).rejects.toThrow(/Unauthorized/);
+    expect(prisma.costProject.create).not.toHaveBeenCalled();
+  });
+
+  it('creates a project in the actor company and checks name and dates', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.create(MANAGER, { name: 'Gudang A', budget: 1000, startDate: START, endDate: END });
+    expect(prisma.costProject.create.mock.calls[0]![0].data).toEqual({
+      name: 'Gudang A', budget: 1000, startDate: START, endDate: END, tenantId: 't-1', createdById: 'u-pm',
+    });
+    await expect(useCase.create(MANAGER, { name: 'B', startDate: END, endDate: START })).rejects.toThrow(/Invalid date range/);
+    // Saat ubah, tanggal yang tidak dikirim diambil dari data lama.
+    await expect(useCase.update(MANAGER, 'p-1', { endDate: new Date('2025-12-31') })).rejects.toThrow(/Invalid date range/);
+  });
+
+  it('rejects duplicate names within the company only', async () => {
+    const { prisma, useCase } = setup({ duplicate: { id: 'other' } });
+    await expect(useCase.create(MANAGER, { name: 'Gudang A', startDate: START, endDate: END })).rejects.toThrow(/Conflict: Proyek "Gudang A"/);
+    expect(prisma.costProject.findFirst.mock.calls[0]![0].where).toEqual({ tenantId: 't-1', name: 'Gudang A' });
+    await expect(useCase.update(MANAGER, 'p-1', { name: 'Gudang A' })).rejects.toThrow(/Conflict/);
+    expect(prisma.costProject.findFirst.mock.calls.at(-1)![0].where).toEqual({ tenantId: 't-1', name: 'Gudang A', id: { not: 'p-1' } });
+  });
+
+  it('replaces members with active project managers and mandor of the company', async () => {
+    const { prisma, useCase } = setup();
+    prisma.user.findMany.mockResolvedValue([{ id: 'u-1' }, { id: 'u-2' }]);
+    await useCase.setMembers(MANAGER, 'p-1', ['u-1', 'u-2', 'u-1']);
+    expect(prisma.user.findMany.mock.calls[0]![0].where).toEqual({
+      id: { in: ['u-1', 'u-2'] }, tenantId: 't-1', isActive: true, role: { in: ['project_manager', 'mandor'] },
+    });
+    expect(prisma.costProjectMember.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p-1', userId: { notIn: ['u-1', 'u-2'] } } });
+    expect(prisma.costProjectMember.createMany.mock.calls[0]![0]).toEqual({
+      data: [
+        { projectId: 'p-1', userId: 'u-1', assignedById: 'u-pm' },
+        { projectId: 'p-1', userId: 'u-2', assignedById: 'u-pm' },
+      ],
+      skipDuplicates: true,
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects members outside the company, inactive, or with other roles', async () => {
+    const { prisma, useCase } = setup();
+    prisma.user.findMany.mockResolvedValue([{ id: 'u-1' }]);
+    await expect(useCase.setMembers(MANAGER, 'p-1', ['u-1', 'u-sales'])).rejects.toThrow(/Invalid members/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('replaces CBS categories, allowing inactive ones only if already selected', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costProjectCategory.findMany.mockResolvedValue([{ categoryId: 'c-old' }]);
+    prisma.costCategory.findMany.mockResolvedValue([{ id: 'c-1' }, { id: 'c-old' }]);
+    await useCase.setCategories(MANAGER, 'p-1', ['c-1', 'c-old']);
+    expect(prisma.costCategory.findMany.mock.calls[0]![0].where).toEqual({
+      id: { in: ['c-1', 'c-old'] }, tenantId: 't-1', OR: [{ isActive: true }, { id: { in: ['c-old'] } }],
+    });
+    expect(prisma.costProjectCategory.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p-1', categoryId: { notIn: ['c-1', 'c-old'] } } });
+
+    prisma.costCategory.findMany.mockResolvedValue([]);
+    await expect(useCase.setCategories(MANAGER, 'p-1', ['c-other-company'])).rejects.toThrow(/Invalid categories/);
+  });
+
+  it('clears members when given an empty list, and lists member options', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.setMembers(MANAGER, 'p-1', []);
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    expect(prisma.costProjectMember.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p-1', userId: { notIn: [] } } });
+    await useCase.memberOptions(MANAGER);
+    expect(prisma.user.findMany.mock.calls[0]![0].where).toEqual({ tenantId: 't-1', isActive: true, role: { in: ['project_manager', 'mandor'] } });
+  });
+
+  it('deletes own projects', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.remove(MANAGER, 'p-1');
+    expect(prisma.costProject.delete).toHaveBeenCalledWith({ where: { id: 'p-1' } });
+  });
+});
