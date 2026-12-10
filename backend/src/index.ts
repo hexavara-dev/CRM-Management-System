@@ -59,6 +59,8 @@ import { CostOutController } from './presentation/controllers/CostOutController.
 import { CostOutUseCase } from './usecases/cost/CostOutUseCase.js';
 import { CostProgressController } from './presentation/controllers/CostProgressController.js';
 import { CostProgressUseCase } from './usecases/cost/CostProgressUseCase.js';
+import { CostReportController } from './presentation/controllers/CostReportController.js';
+import { CostReportUseCase } from './usecases/cost/CostReportUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -564,6 +566,11 @@ app.get('/api/cost/projects/:id/progress', authMiddleware, viewCostProgress, cos
 app.get('/api/cost/projects/:id/progress/reports', authMiddleware, viewCostProgress, costProgress.reports);
 app.post('/api/cost/projects/:id/progress/reports', authMiddleware, createCostProgress, upload.array('photos', 5), costProgress.create);
 app.delete('/api/cost/projects/:id/progress/reports/:reportId', authMiddleware, createCostProgress, costProgress.remove);
+
+const costReport = new CostReportController(new CostReportUseCase(prisma));
+const viewCostReport = requirePermission('cost.report.view');
+app.get('/api/cost/projects/:id/report', authMiddleware, viewCostReport, costReport.overview);
+app.get('/api/cost/projects/:id/report/wbs/:wbsItemId', authMiddleware, viewCostReport, costReport.itemDetail);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);
