@@ -172,7 +172,7 @@ function GroupCard({
 const DEFAULT_ROW_HEIGHT = 40;
 /** Baris cadangan di atas/bawah area terlihat agar scroll cepat tidak menampakkan ruang kosong. */
 const ROW_OVERSCAN = 10;
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 5;
 
 const UnitRow = memo(function UnitRow({ unit }: { unit: ClusterUnit }) {
   return (
@@ -180,10 +180,6 @@ const UnitRow = memo(function UnitRow({ unit }: { unit: ClusterUnit }) {
       data-unit-row
       className="h-10 border-t border-[#EDEDED] text-[#1f1f1f]"
     >
-      <td className="px-3 py-2">{unit.location}</td>
-      <td className="px-3 py-2 text-[#667085]">
-        {formatHierarchyLevel(unit.locationLevel)}
-      </td>
       <td className="px-3 py-2 font-medium">{unit.code}</td>
       <td className="px-3 py-2">{unit.type}</td>
       <td className="px-3 py-2">{unit.variant}</td>
@@ -268,12 +264,10 @@ function UnitTable({ units }: { units: readonly ClusterUnit[] }) {
       viewportRef={viewportRef}
       className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]"
     >
-      <div className="min-w-[980px] pb-2">
+      <div className="min-w-[760px] pb-2">
         <table className="w-full text-left text-[11px] [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
           <thead className="sticky top-0 z-10 bg-surface text-[#6b6b6b]">
             <tr>
-              <th className="px-3 py-2 font-medium">Lokasi</th>
-              <th className="px-3 py-2 font-medium">Level</th>
               <th className="px-3 py-2 font-medium">No. Unit</th>
               <th className="px-3 py-2 font-medium">Tipe</th>
               <th className="px-3 py-2 font-medium">Varian</th>
