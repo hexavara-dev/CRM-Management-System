@@ -51,6 +51,8 @@ import { CostProjectController } from './presentation/controllers/CostProjectCon
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { CostWbsController } from './presentation/controllers/CostWbsController.js';
 import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
+import { CostTerminController } from './presentation/controllers/CostTerminController.js';
+import { CostTerminUseCase } from './usecases/cost/CostTerminUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -520,6 +522,13 @@ app.post('/api/cost/projects/:id/wbs', authMiddleware, manageCostPlanning, costW
 app.put('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.update);
 app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.remove);
 app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
+
+const costTermins = new CostTerminController(new CostTerminUseCase(prisma));
+app.get('/api/cost/projects/:id/termins', authMiddleware, viewCostPlanning, costTermins.overview);
+app.post('/api/cost/projects/:id/termins', authMiddleware, manageCostPlanning, costTermins.create);
+app.put('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.update);
+app.delete('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.remove);
+app.put('/api/cost/projects/:id/termins/:terminId/allocations', authMiddleware, manageCostPlanning, costTermins.setAllocations);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);

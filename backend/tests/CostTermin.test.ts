@@ -165,3 +165,31 @@ describe('CostTerminUseCase', () => {
     expect(prisma.costTermin.delete).toHaveBeenCalledWith({ where: { id: 't-x' } });
   });
 });
+
+describe('cost termin validation', () => {
+  it('reads termin and allocation bodies', async () => {
+    const { validateCostTerminInput, validateCostTerminUpdate, validateTerminAllocations } = await import('../src/presentation/validation/costTermin.js');
+    expect(validateCostTerminInput({ category: 'TERMIN', description: ' DP ', nominal: 1500000.5, progressPercent: 30.25 })).toEqual({
+      category: 'TERMIN', description: 'DP', nominal: 1500000.5, progressPercent: 30.25,
+    });
+    expect(validateCostTerminUpdate({ description: '', progressPercent: null })).toEqual({ description: null, progressPercent: null });
+    expect(validateTerminAllocations({ allocations: [{ wbsItemId: 'w-1', volume: 2.125 }] })).toEqual([{ wbsItemId: 'w-1', volume: 2.125 }]);
+    expect(validateTerminAllocations({ allocations: [] })).toEqual([]);
+  });
+
+  it('rejects bad bodies', async () => {
+    const { validateCostTerminInput, validateCostTerminUpdate, validateTerminAllocations } = await import('../src/presentation/validation/costTermin.js');
+    expect(() => validateCostTerminInput({ nominal: 1 })).toThrow(/category is required/);
+    expect(() => validateCostTerminInput({ category: 'BONUS', nominal: 1 })).toThrow(/category must be one of/);
+    expect(() => validateCostTerminInput({ category: 'TERMIN' })).toThrow(/nominal is required/);
+    expect(() => validateCostTerminInput({ category: 'TERMIN', nominal: -1 })).toThrow(/at least 0/);
+    expect(() => validateCostTerminInput({ category: 'TERMIN', nominal: 1.005 })).toThrow(/maksimal 2 angka/);
+    expect(() => validateCostTerminInput({ category: 'TERMIN', nominal: 1, progressPercent: 100.5 })).toThrow(/at most 100/);
+    expect(() => validateCostTerminUpdate({ category: 'ADENDUM' })).toThrow(/Unsupported field/);
+    expect(() => validateCostTerminInput({ category: 'TERMIN', nominal: 1, projectId: 'p-2' })).toThrow(/Unsupported field/);
+    expect(() => validateTerminAllocations({ allocations: [{ wbsItemId: 'w', volume: 0 }] })).toThrow(/lebih dari 0/);
+    expect(() => validateTerminAllocations({ allocations: [{ wbsItemId: 'w', volume: 1.0001 }] })).toThrow(/maksimal 3 angka/);
+    expect(() => validateTerminAllocations({ allocations: [{ wbsItemId: 'w', volume: 1 }, { wbsItemId: 'w', volume: 2 }] })).toThrow(/ganda/);
+    expect(() => validateTerminAllocations({})).toThrow(/allocations is required/);
+  });
+});
