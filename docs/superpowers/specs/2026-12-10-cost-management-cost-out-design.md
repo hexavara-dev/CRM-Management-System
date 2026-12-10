@@ -40,14 +40,14 @@ Tidak masuk:
 ## Data
 
 `cost_outs`
-- `id`, `project_id` → `cost_projects` (Cascade, penjagaan di use case), `wbs_item_id` → `cost_wbs_items` (Restrict)
-- `vendor_id` → `cost_vendors` (Restrict), `activity_name` (150), `transaction_date` (Date), `total_amount` Decimal(18,2)
+- `id`, `project_id` → `cost_projects` (Cascade, penjagaan di use case), `wbs_item_id` → `cost_wbs_items` (Cascade, penjagaan di use case)
+- `vendor_id` → `cost_vendors` (Cascade, penjagaan di use case), `activity_name` (150), `transaction_date` (Date), `total_amount` Decimal(18,2)
 - `status` enum `CostOutStatus { PENDING, IN_REVIEW, APPROVED, REJECTED }`
 - `nota_file_name/url/type`, `payment_proof_file_name/url/type` (null sampai disetujui)
 - `submitted_by_id`, `reviewed_by_id`, `reviewed_at`, `rejection_reason` (Text), `created_at`, `updated_at`
 
 `cost_out_items`
-- `cost_out_id` → `cost_outs` (Cascade), `category_id` → `cost_categories` (Restrict)
+- `cost_out_id` → `cost_outs` (Cascade), `category_id` → `cost_categories` (Cascade, penjagaan di use case)
 - `description` (191), `unit_cost` Decimal(18,2), `quantity` Decimal(18,3), `total` Decimal(18,2)
 
 Aturan:
