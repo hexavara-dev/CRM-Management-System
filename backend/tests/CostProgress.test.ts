@@ -214,3 +214,37 @@ describe('CostProgressUseCase', () => {
     expect((await useCase.reports(PM, 'p-1')).reports[0]!.canDelete).toBe(true);
   });
 });
+
+describe('cost progress validation', () => {
+  const NOW = new Date('2026-12-10T20:00:00Z'); // 11 Des 03:00 WIB
+  const body = (over: Record<string, unknown> = {}) => ({ wbsItemId: 'w-1', reportDate: '2026-12-11', volume: '2.125', description: ' Galian utara ', ...over });
+  const file = (mimetype: string) => ({ originalname: 'a', mimetype, buffer: Buffer.from('x') }) as Express.Multer.File;
+
+  it('reads a multipart body and allows today in Jakarta', async () => {
+    const { validateCostProgressInput } = await import('../src/presentation/validation/costProgress.js');
+    expect(validateCostProgressInput(body(), NOW)).toEqual({ wbsItemId: 'w-1', reportDate: new Date('2026-12-11T00:00:00Z'), volume: 2.125, description: 'Galian utara' });
+  });
+
+  it.each([
+    ['future date', { reportDate: '2026-12-12' }, 'masa depan'],
+    ['impossible date', { reportDate: '2026-02-30' }, 'Invalid reportDate'],
+    ['zero volume', { volume: '0' }, 'lebih dari 0'],
+    ['negative volume', { volume: '-1' }, 'Invalid volume'],
+    ['4-decimal volume', { volume: '1.0005' }, 'Invalid volume'],
+    ['blank description', { description: '  ' }, 'cannot be empty'],
+    ['long description', { description: 'x'.repeat(501) }, 'at most 500'],
+    ['tenant id', { tenantId: 't-2' }, 'Unsupported field'],
+  ])('rejects %s', async (_name, over, message) => {
+    const { validateCostProgressInput } = await import('../src/presentation/validation/costProgress.js');
+    expect(() => validateCostProgressInput(body(over), NOW)).toThrow(message);
+  });
+
+  it('requires 1 to 5 image photos', async () => {
+    const { validateCostProgressPhotos } = await import('../src/presentation/validation/costProgress.js');
+    expect(() => validateCostProgressPhotos(undefined)).toThrow('photos is required');
+    expect(() => validateCostProgressPhotos([])).toThrow('photos is required');
+    expect(() => validateCostProgressPhotos(Array.from({ length: 6 }, () => file('image/png')))).toThrow('maksimal 5 foto');
+    expect(() => validateCostProgressPhotos([file('image/png'), file('application/pdf')])).toThrow('JPG, PNG, atau WEBP');
+    expect(validateCostProgressPhotos([file('image/webp'), file('image/jpeg')]).map((photo) => photo.mimetype)).toEqual(['image/webp', 'image/jpeg']);
+  });
+});

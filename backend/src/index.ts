@@ -57,6 +57,8 @@ import { CostInController } from './presentation/controllers/CostInController.js
 import { CostInUseCase } from './usecases/cost/CostInUseCase.js';
 import { CostOutController } from './presentation/controllers/CostOutController.js';
 import { CostOutUseCase } from './usecases/cost/CostOutUseCase.js';
+import { CostProgressController } from './presentation/controllers/CostProgressController.js';
+import { CostProgressUseCase } from './usecases/cost/CostProgressUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -554,6 +556,14 @@ app.delete(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, costOuts.rem
 app.post(`${COST_OUT}/:costOutId/process`, authMiddleware, approveCostOut, costOuts.process);
 app.post(`${COST_OUT}/:costOutId/approve`, authMiddleware, approveCostOut, upload.single('paymentProof'), costOuts.approve);
 app.post(`${COST_OUT}/:costOutId/reject`, authMiddleware, approveCostOut, costOuts.reject);
+
+const costProgress = new CostProgressController(new CostProgressUseCase(prisma));
+const viewCostProgress = requirePermission('cost.progress.view');
+const createCostProgress = requirePermission('cost.progress.create');
+app.get('/api/cost/projects/:id/progress', authMiddleware, viewCostProgress, costProgress.overview);
+app.get('/api/cost/projects/:id/progress/reports', authMiddleware, viewCostProgress, costProgress.reports);
+app.post('/api/cost/projects/:id/progress/reports', authMiddleware, createCostProgress, upload.array('photos', 5), costProgress.create);
+app.delete('/api/cost/projects/:id/progress/reports/:reportId', authMiddleware, createCostProgress, costProgress.remove);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);
