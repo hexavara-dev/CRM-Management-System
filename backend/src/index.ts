@@ -49,6 +49,8 @@ import { CostMasterController } from './presentation/controllers/CostMasterContr
 import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
+import { CostWbsController } from './presentation/controllers/CostWbsController.js';
+import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -509,6 +511,15 @@ app.put('/api/cost/projects/:id', authMiddleware, manageCostProjects, costProjec
 app.delete('/api/cost/projects/:id', authMiddleware, manageCostProjects, costProjects.remove);
 app.put('/api/cost/projects/:id/members', authMiddleware, manageCostProjects, costProjects.setMembers);
 app.put('/api/cost/projects/:id/categories', authMiddleware, manageCostProjects, costProjects.setCategories);
+
+const costWbs = new CostWbsController(new CostWbsUseCase(prisma));
+const viewCostPlanning = requirePermission('cost.planning.view');
+const manageCostPlanning = requirePermission('cost.planning.manage');
+app.get('/api/cost/projects/:id/wbs', authMiddleware, viewCostPlanning, costWbs.tree);
+app.post('/api/cost/projects/:id/wbs', authMiddleware, manageCostPlanning, costWbs.create);
+app.put('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.update);
+app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.remove);
+app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);

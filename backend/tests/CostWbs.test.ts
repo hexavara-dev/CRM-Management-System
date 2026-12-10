@@ -173,3 +173,29 @@ describe('CostWbsUseCase', () => {
     await expect(useCase.remove(MANAGER, 'p-1', 'w-other')).rejects.toThrow(/Pekerjaan not found/);
   });
 });
+
+describe('cost WBS validation', () => {
+  it('reads create and update bodies', async () => {
+    const { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove } = await import('../src/presentation/validation/costWbs.js');
+    expect(
+      validateCostWbsInput({ parentId: 'w-1', description: ' Galian ', volume: 12.125, unit: ' m3 ', costs: [{ categoryId: 'c-1', unitCost: 85000.5 }] })
+    ).toEqual({ parentId: 'w-1', description: 'Galian', volume: 12.125, unit: 'm3', costs: [{ categoryId: 'c-1', unitCost: 85000.5 }] });
+    expect(validateCostWbsUpdate({ unit: '', costs: [] })).toEqual({ unit: null, costs: [] });
+    expect(validateWbsMove({ direction: 'down' })).toBe('down');
+  });
+
+  it('rejects bad bodies', async () => {
+    const { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove } = await import('../src/presentation/validation/costWbs.js');
+    expect(() => validateCostWbsInput({})).toThrow(/description is required/);
+    expect(() => validateCostWbsInput({ description: '  ' })).toThrow(/cannot be empty/);
+    expect(() => validateCostWbsInput({ description: 'A', volume: -1 })).toThrow(/at least 0/);
+    expect(() => validateCostWbsInput({ description: 'A', volume: 1.2345 })).toThrow(/maksimal 3 angka/);
+    expect(() => validateCostWbsInput({ description: 'A', costs: [{ categoryId: 'c', unitCost: 1.005 }] })).toThrow(/maksimal 2 angka/);
+    expect(() => validateCostWbsInput({ description: 'A', costs: [{ categoryId: 'c', unitCost: -5 }] })).toThrow(/at least 0/);
+    expect(() => validateCostWbsInput({ description: 'A', costs: [{ categoryId: 'c', unitCost: 1 }, { categoryId: 'c', unitCost: 2 }] })).toThrow(/ganda/);
+    expect(() => validateCostWbsInput({ description: 'A', costs: [{ unitCost: 1 }] })).toThrow(/categoryId is required/);
+    expect(() => validateCostWbsUpdate({ parentId: 'w-2' })).toThrow(/Unsupported field/);
+    expect(() => validateCostWbsInput({ description: 'A', projectId: 'p-2' })).toThrow(/Unsupported field/);
+    expect(() => validateWbsMove({ direction: 'left' })).toThrow(/direction must be one of/);
+  });
+});
