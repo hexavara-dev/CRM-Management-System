@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ListTree, Pencil, Tags, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarRange, ListTree, Pencil, Tags, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -123,6 +123,14 @@ export default function CostProjectDetailPage() {
                         <Link href={`/cost/projects/${data.id}/wbs`}>
                           <ListTree className="size-4" />
                           WBS & RAB
+                        </Link>
+                      </Button>
+                    )}
+                    {canViewPlanning && (
+                      <Button asChild variant="outline">
+                        <Link href={`/cost/projects/${data.id}/termin`}>
+                          <CalendarRange className="size-4" />
+                          Termin
                         </Link>
                       </Button>
                     )}
