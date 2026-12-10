@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { usePathname } from "next/navigation";
+import { CostProjectNav, costProjectIdFromPath } from "@/components/CostProjectNav";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -349,6 +350,7 @@ export function AppSidebar({
   };
 
   const admin = isAdmin();
+  const costProjectId = costProjectIdFromPath(pathname);
   const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin, authUser?.permissions);
 
   const handleLogout = () => {
@@ -382,7 +384,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {menuSections.map(
+        {costProjectId ? <CostProjectNav projectId={costProjectId} pathname={pathname} /> : menuSections.map(
           (section) =>
             section.visible && (
               <SidebarGroup key={section.label ?? "primary"}>
