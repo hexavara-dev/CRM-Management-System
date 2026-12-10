@@ -141,6 +141,10 @@ export class CostWbsUseCase {
           if (spent > 0) {
             throw new Error(`Conflict: "${parent.description}" sudah memiliki ${spent} pengeluaran, tidak bisa diberi sub-pekerjaan`);
           }
+          const reported = await tx.costProgressReport.count({ where: { wbsItemId: parentId } });
+          if (reported > 0) {
+            throw new Error(`Conflict: "${parent.description}" sudah memiliki ${reported} laporan progres, tidak bisa diberi sub-pekerjaan`);
+          }
           await tx.costWbsCost.deleteMany({ where: { wbsItemId: parentId } });
           await tx.costWbsItem.update({ where: { id: parentId }, data: { volume: 0, unit: null } });
         }
@@ -183,6 +187,11 @@ export class CostWbsUseCase {
         if (D(input.volume).lt(allocated)) {
           throw new Error(`Invalid volume: sudah dialokasikan ${allocated.toFixed(3)} ke termin, volume tidak boleh lebih kecil`);
         }
+        const progress = await tx.costProgressReport.aggregate({ where: { wbsItemId: itemId }, _sum: { volume: true } });
+        const reported = D(progress._sum.volume ?? 0);
+        if (D(input.volume).lt(reported)) {
+          throw new Error(`Invalid volume: sudah dilaporkan ${reported.toFixed(3)} di progres, volume tidak boleh lebih kecil`);
+        }
       }
       const { costs, ...fields } = input;
       if (Object.keys(fields).length > 0) await tx.costWbsItem.update({ where: { id: itemId }, data: fields });
@@ -208,6 +217,8 @@ export class CostWbsUseCase {
     }
     const spent = await this.prisma.costOut.count({ where: { wbsItemId: { in: branch } } });
     if (spent > 0) throw new Error(`Conflict: pekerjaan ini sudah memiliki ${spent} pengeluaran, tidak bisa dihapus`);
+    const reported = await this.prisma.costProgressReport.count({ where: { wbsItemId: { in: branch } } });
+    if (reported > 0) throw new Error(`Conflict: pekerjaan ini sudah memiliki ${reported} laporan progres, tidak bisa dihapus`);
     await this.prisma.costWbsItem.delete({ where: { id: itemId } });
     return this.tree(actor, projectId);
   }

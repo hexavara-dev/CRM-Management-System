@@ -40,6 +40,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
     costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
     costOut: { count: fn(0) },
+    costProgressReport: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, useCase: new CostWbsUseCase(prisma as never) };
@@ -164,6 +165,18 @@ describe('CostWbsUseCase', () => {
     ]);
     await expect(useCase.move(MANAGER, 'p-1', 'a', 'up')).rejects.toThrow(/paling atas/);
     await expect(useCase.move(MANAGER, 'p-1', 'c', 'down')).rejects.toThrow(/paling bawah/);
+  });
+
+  it('protects WBS items that already have progress reports', async () => {
+    const { prisma, useCase } = setup([item({ id: 'a', parentId: null, volume: '10' }), item({ id: 'b', parentId: 'a', volume: '4' })]);
+    prisma.costProgressReport.count.mockResolvedValue(3);
+    await expect(useCase.remove(MANAGER, 'p-1', 'a')).rejects.toThrow('Conflict: pekerjaan ini sudah memiliki 3 laporan progres');
+    expect(prisma.costProgressReport.count).toHaveBeenCalledWith({ where: { wbsItemId: { in: ['a', 'b'] } } });
+    await expect(useCase.create(MANAGER, 'p-1', { parentId: 'b', description: 'Sub' })).rejects.toThrow('sudah memiliki 3 laporan progres');
+    prisma.costProgressReport.aggregate.mockResolvedValue({ _sum: { volume: '3.500' } });
+    await expect(useCase.update(MANAGER, 'p-1', 'b', { volume: 3 })).rejects.toThrow('sudah dilaporkan 3.500 di progres');
+    expect(prisma.costWbsItem.delete).not.toHaveBeenCalled();
+    expect(prisma.costWbsItem.update).not.toHaveBeenCalled();
   });
 
   it('keeps termin allocations valid', async () => {
