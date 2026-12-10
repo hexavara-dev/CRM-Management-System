@@ -227,3 +227,60 @@ describe('CostOutUseCase', () => {
     expect(result.costOuts[0].project).toEqual({ id: 'p-1', name: 'Gudang' });
   });
 });
+
+describe('cost out validation', () => {
+  const NOW = new Date('2026-12-10T20:00:00Z'); // 11 Des 03:00 WIB
+  const items = [{ categoryId: 'c-1', description: ' Semen ', unitCost: 65000.5, quantity: 2.125 }];
+  const body = (over: Record<string, unknown> = {}) => ({
+    wbsItemId: 'w-1',
+    vendorId: 'v-1',
+    activityName: ' Beli semen ',
+    transactionDate: '2026-12-11',
+    items: JSON.stringify(items),
+    ...over,
+  });
+
+  it('reads a multipart body with JSON items', async () => {
+    const { validateCostOutInput } = await import('../src/presentation/validation/costOut.js');
+    expect(validateCostOutInput(body(), NOW)).toEqual({
+      wbsItemId: 'w-1',
+      vendorId: 'v-1',
+      activityName: 'Beli semen',
+      transactionDate: new Date('2026-12-11T00:00:00Z'),
+      items: [{ categoryId: 'c-1', description: 'Semen', unitCost: 65000.5, quantity: 2.125 }],
+    });
+  });
+
+  it.each([
+    ['future date', { transactionDate: '2026-12-12' }, 'masa depan'],
+    ['impossible date', { transactionDate: '2026-02-30' }, 'Invalid transactionDate'],
+    ['broken JSON', { items: '[{' }, 'format rincian item'],
+    ['no items', { items: '[]' }, 'minimal satu item'],
+    ['too many items', { items: JSON.stringify(Array.from({ length: 101 }, () => items[0])) }, 'maksimal 100 item'],
+    ['zero quantity', { items: JSON.stringify([{ ...items[0], quantity: 0 }]) }, 'jumlah harus lebih dari 0'],
+    ['negative price', { items: JSON.stringify([{ ...items[0], unitCost: -1 }]) }, 'at least 0'],
+    ['3-decimal price', { items: JSON.stringify([{ ...items[0], unitCost: 1.005 }]) }, 'Invalid unitCost'],
+    ['4-decimal quantity', { items: JSON.stringify([{ ...items[0], quantity: 1.0005 }]) }, 'Invalid quantity'],
+    ['blank item description', { items: JSON.stringify([{ ...items[0], description: '  ' }]) }, 'cannot be empty'],
+    ['client total', { items: JSON.stringify([{ ...items[0], total: 1 }]) }, 'Unsupported field'],
+    ['blank activity', { activityName: '   ' }, 'cannot be empty'],
+    ['tenant id', { tenantId: 't-2' }, 'Unsupported field'],
+  ])('rejects %s', async (_name, over, message) => {
+    const { validateCostOutInput } = await import('../src/presentation/validation/costOut.js');
+    expect(() => validateCostOutInput(body(over), NOW)).toThrow(message);
+  });
+
+  it('requires files, a reject reason and a known status filter', async () => {
+    const { validateCostOutFile, validateCostOutReject, validateCostOutStatus } = await import('../src/presentation/validation/costOut.js');
+    const file = (mimetype: string) => ({ originalname: 'a', mimetype, buffer: Buffer.from('x') }) as Express.Multer.File;
+    expect(() => validateCostOutFile(undefined, 'nota')).toThrow('nota is required');
+    expect(() => validateCostOutFile(file('application/msword'), 'paymentProof')).toThrow('Invalid paymentProof');
+    expect(validateCostOutFile(file('image/jpeg'), 'nota').mimetype).toBe('image/jpeg');
+    expect(validateCostOutReject({ reason: ' Nota buram ' })).toBe('Nota buram');
+    expect(() => validateCostOutReject({ reason: '  ' })).toThrow('cannot be empty');
+    expect(() => validateCostOutReject({})).toThrow('reason is required');
+    expect(validateCostOutStatus(undefined)).toBeUndefined();
+    expect(validateCostOutStatus('IN_REVIEW')).toBe('IN_REVIEW');
+    expect(() => validateCostOutStatus('DONE')).toThrow('Invalid status');
+  });
+});
