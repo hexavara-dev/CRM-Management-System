@@ -193,6 +193,8 @@ export function ReservationDetailDialog({
     const contact = [reservation.customerEmail, reservation.customerPhone].filter(Boolean).join(" · ");
     leadOptions.unshift({ value: reservation.leadId, label: [reservation.customer, contact].filter(Boolean).join(" · "), contact });
   }
+  const selectedLeadId = useWatch({ control: form.control, name: "leadId" });
+  const selectedLead = leadOptions.find((lead) => lead.value === selectedLeadId);
   const leadError = leadsQuery.isError ? errorMessage(leadsQuery.error, "Gagal memuat data leads.") : undefined;
 
   const projectOptions = projectsQuery.data?.data ?? [];
@@ -431,46 +433,32 @@ export function ReservationDetailDialog({
                     Project dan unit hanya dapat diubah pada reservasi aktif.
                   </p>
                 )}
-                <Controller
-                  control={form.control}
-                  name="leadId"
-                  render={({ field, fieldState }) => {
-                    const selected = leadOptions.find((lead) => lead.value === field.value);
-                    return (
-                      <div className="space-y-2">
-                        <LabelText htmlFor="edit-reservation-lead">Nama pemesan</LabelText>
-                        <SearchableSelect
-                          id="edit-reservation-lead"
-                          value={field.value || undefined}
-                          onChange={(leadId) => {
-                            if (!leadId) return;
-                            field.onChange(leadId);
-                            void form.trigger("leadId");
-                          }}
-                          clearable={false}
-                          invalid={!!fieldState.error}
-                          placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
-                          searchPlaceholder="Cari nama, email, atau telepon..."
-                          loading={leadsQuery.isLoading}
-                          options={leadOptions.map(({ value, label }) => ({ value, label }))}
-                          disabled={leadsQuery.isLoading || !!leadError}
-                          triggerClassName="h-9 text-sm"
-                        />
-                        {fieldState.error && <ErrorText>{fieldState.error.message}</ErrorText>}
-                        {leadError && <ErrorText>{leadError}</ErrorText>}
-                        {selected ? (
-                          <p className="text-xs text-muted-foreground">{selected.contact || "Email dan telepon belum diisi di data lead."}</p>
-                        ) : (
-                          !reservation.leadId && (
-                            <p className="text-xs text-muted-foreground">
-                              Reservasi ini belum terhubung ke lead (pemesan tersimpan: {reservation.customer}). Pilih lead pemesan.
-                            </p>
-                          )
-                        )}
-                      </div>
-                    );
-                  }}
-                />
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="leadId"
+                    label="Nama pemesan"
+                    labelClassname="mb-2 block"
+                    options={leadOptions.map(({ value, label }) => ({ value, label }))}
+                    placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
+                    searchable
+                    filterOptionsBySearch
+                    portalInsideDialog
+                    searchPlaceholder="Cari nama, email, atau telepon..."
+                    isLoading={leadsQuery.isLoading}
+                    disabled={!!leadError}
+                    className="w-full"
+                  />
+                  {leadError && <ErrorText>{leadError}</ErrorText>}
+                  {selectedLead ? (
+                    <p className="text-xs text-muted-foreground">{selectedLead.contact || "Email dan telepon belum diisi di data lead."}</p>
+                  ) : (
+                    !reservation.leadId && (
+                      <p className="text-xs text-muted-foreground">
+                        Reservasi ini belum terhubung ke lead (pemesan tersimpan: {reservation.customer}). Pilih lead pemesan.
+                      </p>
+                    )
+                  )}
+                </div>
                 <div className="space-y-2">
                   <FormSelect
                     name="salesId"

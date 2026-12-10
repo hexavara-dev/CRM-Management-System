@@ -12,9 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
 import FormSelect from "@/components/ui/form-select";
-import { Input } from "@/components/ui/input";
 import { LabelText } from "@/components/ui/label-text";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, useProjects } from "@/hooks/use-projects";
 import {
@@ -25,13 +23,14 @@ import {
 } from "@/hooks/use-reservations";
 import { useUsers } from "@/hooks/use-users";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
-import { Controller, FormProvider, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { ReservationPriceInput } from "./reservation-price-input";
 import type { Reservation } from "@/components/reservation/reservation-types";
 
 const reservationSchema = z.object({
+  projectId: z.string().min(1, "Pilih project."),
   unitId: z.string().min(1, "Pilih unit yang tersedia."),
   salesId: z.string().min(1, "Pilih sales."),
   leadId: z.string().min(1, "Pilih pemesan dari data leads."),
@@ -48,6 +47,7 @@ const reservationSchema = z.object({
 type ReservationFormData = z.infer<typeof reservationSchema>;
 
 const initialValues: ReservationFormData = {
+  projectId: "",
   unitId: "",
   salesId: "",
   leadId: "",
@@ -77,23 +77,27 @@ export function CreateReservationDialog({
   const { user } = useAuth();
   const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
   const { users, isLoading: usersLoading } = useUsers();
-  const [projectId, setProjectId] = useState(initialSelection?.projectId ?? "");
-  const unitsQuery = useAvailableReservationUnits(projectId || undefined);
   const createReservation = useCreateReservation();
   const leadsQuery = useReservationLeadOptions(open);
   const leadError = leadsQuery.isError
     ? errorMessage(leadsQuery.error, "Gagal memuat data leads.")
     : undefined;
+  // Dari halaman unit, project dan unit sudah ditentukan dan tidak bisa diubah.
+  const defaults: ReservationFormData = initialSelection
+    ? {
+        ...initialValues,
+        projectId: initialSelection.projectId,
+        unitId: initialSelection.unitId,
+        price: String(initialSelection.price),
+      }
+    : initialValues;
   const form = useForm<ReservationFormData>({
     resolver: zodResolver(reservationSchema),
-    defaultValues: initialSelection
-      ? {
-          ...initialValues,
-          unitId: initialSelection.unitId,
-          price: String(initialSelection.price),
-        }
-      : initialValues,
+    defaultValues: defaults,
   });
+  const projectId = useWatch({ control: form.control, name: "projectId" });
+  const leadId = useWatch({ control: form.control, name: "leadId" });
+  const unitsQuery = useAvailableReservationUnits(projectId || undefined);
   const salesOptions = users.map((sales) => ({
       value: sales.id,
       label: `${sales.name || sales.email} · ${sales.email}`,
@@ -108,14 +112,12 @@ export function CreateReservationDialog({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      resetForm(initialValues);
-      setProjectId("");
+      resetForm(defaults);
     }
     onOpenChange(nextOpen);
   };
 
-  const handleProjectChange = (nextProjectId: string) => {
-    setProjectId(nextProjectId);
+  const handleProjectChange = () => {
     form.setValue("unitId", "", { shouldDirty: true });
     form.setValue("price", "", { shouldDirty: true });
     form.clearErrors(["unitId", "price"]);
@@ -156,6 +158,7 @@ export function CreateReservationDialog({
   const mutationError = createReservation.isError
     ? reservationErrorMessage(createReservation.error)
     : undefined;
+  const selectedLead = leadsQuery.data?.find((lead) => lead.id === leadId);
   const selectedUnitAvailable =
     !initialSelection ||
     unitsQuery.data?.some((unit) => unit.id === initialSelection.unitId);
@@ -176,196 +179,115 @@ export function CreateReservationDialog({
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
               <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <LabelText htmlFor="reservation-project">Project</LabelText>
-                {initialSelection ? (
-                  <Input
-                    id="reservation-project"
-                    value={initialSelection.projectName}
-                    readOnly
-                    className="h-9 bg-muted/40"
-                  />
-                ) : (
-                  <SearchableSelect
-                    id="reservation-project"
-                    value={projectId || undefined}
-                    onChange={(value) => value && handleProjectChange(value)}
-                    clearable={false}
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="projectId"
+                    label="Project"
+                    labelClassname="mb-2 block"
+                    options={
+                      initialSelection
+                        ? [{ value: initialSelection.projectId, label: initialSelection.projectName }]
+                        : (projectsQuery.data?.data ?? []).map((project) => ({ value: project.id, label: project.name }))
+                    }
                     placeholder={projectsQuery.isLoading ? "Memuat proyek..." : "Pilih project"}
+                    searchable={!initialSelection}
+                    filterOptionsBySearch
+                    portalInsideDialog
                     searchPlaceholder="Cari project..."
-                    loading={projectsQuery.isLoading}
-                    options={(projectsQuery.data?.data ?? []).map((project) => ({
-                      value: project.id,
-                      label: project.name,
-                    }))}
-                    disabled={projectsQuery.isLoading || !!projectError}
-                    triggerClassName="h-9 text-sm"
+                    isLoading={!initialSelection && projectsQuery.isLoading}
+                    disabled={!!initialSelection || !!projectError}
+                    onValueChange={handleProjectChange}
+                    className="w-full"
                   />
-                )}
-                {!initialSelection && projectError && (
-                  <ErrorText>{projectError}</ErrorText>
-                )}
-                {!initialSelection &&
-                  !projectsQuery.isLoading &&
-                  !projectError &&
-                  (projectsQuery.data?.data.length ?? 0) === 0 && (
+                  {!initialSelection && projectError && <ErrorText>{projectError}</ErrorText>}
+                  {!initialSelection && !projectsQuery.isLoading && !projectError && (projectsQuery.data?.data.length ?? 0) === 0 && (
                     <ErrorText>Belum ada project aktif.</ErrorText>
                   )}
-              </div>
-
-              {initialSelection ? (
-                <div className="space-y-2">
-                  <LabelText htmlFor="reservation-unit">
-                    Unit tersedia
-                  </LabelText>
-                  <Input
-                    id="reservation-unit"
-                    value={initialSelection.unitLabel}
-                    readOnly
-                    className="h-9 bg-muted/40"
-                  />
-                  {!unitsQuery.isLoading &&
-                    !unitError &&
-                    !selectedUnitAvailable && (
-                      <ErrorText>
-                        Unit ini sudah tidak tersedia untuk reservasi.
-                      </ErrorText>
-                    )}
-                  {unitError && <ErrorText>{unitError}</ErrorText>}
                 </div>
-              ) : (
-                <Controller
-                  control={form.control}
-                  name="unitId"
-                  render={({ field, fieldState }) => (
-                    <div className="space-y-2">
-                      <LabelText htmlFor="reservation-unit">
-                        Unit tersedia
-                      </LabelText>
-                      <SearchableSelect
-                        id="reservation-unit"
-                        value={field.value || undefined}
-                        onChange={(unitId) => {
-                          if (!unitId) return;
-                          field.onChange(unitId);
-                          form.clearErrors("unitId");
-                          void form.trigger("unitId");
-                          const unit = unitsQuery.data?.find(
-                            (item) => item.id === unitId,
-                          );
-                          if (unit) {
-                            form.setValue(
-                              "price",
-                              String(unit.variant.currentPrice),
-                              {
-                                shouldValidate: true,
-                              },
-                            );
-                          }
-                        }}
-                        clearable={false}
-                        invalid={!!fieldState.error}
-                        placeholder={
-                          !projectId
-                            ? "Pilih project dahulu"
-                            : unitsQuery.isLoading
-                              ? "Memuat unit..."
-                              : "Pilih unit"
-                        }
-                        searchPlaceholder="Cari kode unit atau lokasi..."
-                        loading={unitsQuery.isLoading}
-                        options={(unitsQuery.data ?? []).map((unit) => ({
-                          value: unit.id,
-                          label: `${unit.code} · ${unit.category.path || unit.category.name}`,
-                        }))}
-                        disabled={
-                          !projectId || unitsQuery.isLoading || !!unitError
-                        }
-                        triggerClassName="h-9 text-sm"
-                      />
-                      {fieldState.error && (
-                        <ErrorText>{fieldState.error.message}</ErrorText>
-                      )}
-                      {unitError && <ErrorText>{unitError}</ErrorText>}
-                      {projectId &&
-                        !unitsQuery.isLoading &&
-                        !unitError &&
-                        (unitsQuery.data?.length ?? 0) === 0 && (
-                          <p className="text-xs text-muted-foreground">
-                            Tidak ada unit tersedia di project ini.
-                          </p>
-                        )}
-                    </div>
+
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="unitId"
+                    label="Unit tersedia"
+                    labelClassname="mb-2 block"
+                    options={
+                      initialSelection
+                        ? [{ value: initialSelection.unitId, label: initialSelection.unitLabel }]
+                        : (unitsQuery.data ?? []).map((unit) => ({
+                            value: unit.id,
+                            label: `${unit.code} · ${unit.category.path || unit.category.name}`,
+                          }))
+                    }
+                    placeholder={!projectId ? "Pilih project dahulu" : unitsQuery.isLoading ? "Memuat unit..." : "Pilih unit"}
+                    searchable={!initialSelection}
+                    filterOptionsBySearch
+                    portalInsideDialog
+                    searchPlaceholder="Cari kode unit atau lokasi..."
+                    isLoading={!initialSelection && !!projectId && unitsQuery.isLoading}
+                    disabled={!!initialSelection || !projectId || !!unitError}
+                    onValueChange={(unitId) => {
+                      const unit = unitsQuery.data?.find((item) => item.id === unitId);
+                      if (unit) form.setValue("price", String(unit.variant.currentPrice), { shouldValidate: true });
+                    }}
+                    className="w-full"
+                  />
+                  {initialSelection && !unitsQuery.isLoading && !unitError && !selectedUnitAvailable && (
+                    <ErrorText>Unit ini sudah tidak tersedia untuk reservasi.</ErrorText>
                   )}
-                />
-              )}
+                  {unitError && <ErrorText>{unitError}</ErrorText>}
+                  {!initialSelection && projectId && !unitsQuery.isLoading && !unitError && (unitsQuery.data?.length ?? 0) === 0 && (
+                    <p className="text-xs text-muted-foreground">Tidak ada unit tersedia di project ini.</p>
+                  )}
+                </div>
 
-              <Controller
-                control={form.control}
-                name="leadId"
-                render={({ field, fieldState }) => {
-                  const selectedLead = leadsQuery.data?.find((lead) => lead.id === field.value);
-                  const contact = [selectedLead?.email, selectedLead?.phone].filter(Boolean).join(" · ");
-                  return (
-                    <div className="space-y-2">
-                      <LabelText htmlFor="reservation-lead">Nama pemesan</LabelText>
-                      <SearchableSelect
-                        id="reservation-lead"
-                        value={field.value || undefined}
-                        onChange={(leadId) => {
-                          if (!leadId) return;
-                          field.onChange(leadId);
-                          void form.trigger("leadId");
-                        }}
-                        clearable={false}
-                        invalid={!!fieldState.error}
-                        placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
-                        searchPlaceholder="Cari nama, email, atau telepon..."
-                        loading={leadsQuery.isLoading}
-                        options={(leadsQuery.data ?? []).map((lead) => ({
-                          value: lead.id,
-                          label: [lead.name, lead.email, lead.phone].filter(Boolean).join(" · ") + (lead.isDeal ? " (Deal)" : ""),
-                        }))}
-                        disabled={leadsQuery.isLoading || !!leadError}
-                        triggerClassName="h-9 text-sm"
-                      />
-                      {fieldState.error && <ErrorText>{fieldState.error.message}</ErrorText>}
-                      {leadError && <ErrorText>{leadError}</ErrorText>}
-                      {selectedLead && (
-                        <p className="text-xs text-muted-foreground">{contact || "Email dan telepon belum diisi di data lead."}</p>
-                      )}
-                      {!leadsQuery.isLoading && !leadError && (leadsQuery.data?.length ?? 0) === 0 && (
-                        <p className="text-xs text-muted-foreground">Belum ada lead aktif yang bisa dipilih.</p>
-                      )}
-                    </div>
-                  );
-                }}
-              />
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="leadId"
+                    label="Nama pemesan"
+                    labelClassname="mb-2 block"
+                    options={(leadsQuery.data ?? []).map((lead) => ({
+                      value: lead.id,
+                      label: [lead.name, lead.email, lead.phone].filter(Boolean).join(" · ") + (lead.isDeal ? " (Deal)" : ""),
+                    }))}
+                    placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
+                    searchable
+                    filterOptionsBySearch
+                    portalInsideDialog
+                    searchPlaceholder="Cari nama, email, atau telepon..."
+                    isLoading={leadsQuery.isLoading}
+                    disabled={!!leadError}
+                    className="w-full"
+                  />
+                  {leadError && <ErrorText>{leadError}</ErrorText>}
+                  {selectedLead && (
+                    <p className="text-xs text-muted-foreground">
+                      {[selectedLead.email, selectedLead.phone].filter(Boolean).join(" · ") || "Email dan telepon belum diisi di data lead."}
+                    </p>
+                  )}
+                  {!leadsQuery.isLoading && !leadError && (leadsQuery.data?.length ?? 0) === 0 && (
+                    <p className="text-xs text-muted-foreground">Belum ada lead aktif yang bisa dipilih.</p>
+                  )}
+                </div>
 
-              <div className="space-y-2">
-                <FormSelect
-                  name="salesId"
-                  label="Sales"
-                  labelClassname="mb-2 block"
-                  options={salesOptions}
-                  placeholder="Cari dan pilih sales"
-                  searchable
-                  filterOptionsBySearch
-                  portalInsideDialog
-                  searchPlaceholder="Cari nama atau email..."
-                  isLoading={usersLoading}
-                  disabled={!usersLoading && salesOptions.length === 0}
-                  className="w-full"
-                />
-                {form.formState.errors.salesId?.message && (
-                  <ErrorText>{form.formState.errors.salesId.message}</ErrorText>
-                )}
-                {!usersLoading && salesOptions.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Belum ada sales lain yang bisa dipilih.
-                  </p>
-                )}
-              </div>
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="salesId"
+                    label="Sales"
+                    labelClassname="mb-2 block"
+                    options={salesOptions}
+                    placeholder="Cari dan pilih sales"
+                    searchable
+                    filterOptionsBySearch
+                    portalInsideDialog
+                    searchPlaceholder="Cari nama atau email..."
+                    isLoading={usersLoading}
+                    disabled={!usersLoading && salesOptions.length === 0}
+                    className="w-full"
+                  />
+                  {!usersLoading && salesOptions.length === 0 && (
+                    <p className="text-xs text-muted-foreground">Belum ada sales lain yang bisa dipilih.</p>
+                  )}
+                </div>
 
               <ReservationPriceInput />
 
