@@ -77,15 +77,22 @@ export type ReservationListResponse = {
   filters: ReservationFilterOptions;
 };
 
+/** Pemesan diambil dari lead di backend; status reservasi baru selalu Reserved (ACTIVE). */
 export type CreateReservationPayload = {
   unitId: string;
+  leadId: string;
   salesId?: string;
-  customerName: string;
-  customerEmail?: string;
-  customerPhone?: string;
   price: number;
-  status: Extract<ReservationStatusCode, "ACTIVE" | "PAYMENT_PENDING">;
   notes?: string;
+};
+
+/** Lead yang bisa dipilih sebagai pemesan (/api/reservations/lead-options). */
+export type ReservationLeadOption = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  isDeal: boolean;
 };
 
 export type UpdateReservationPayload = {

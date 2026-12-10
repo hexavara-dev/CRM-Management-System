@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
-import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import { LabelText } from "@/components/ui/label-text";
@@ -22,6 +21,7 @@ import {
   reservationErrorMessage,
   useAvailableReservationUnits,
   useCreateReservation,
+  useReservationLeadOptions,
 } from "@/hooks/use-reservations";
 import { useUsers } from "@/hooks/use-users";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -34,12 +34,7 @@ import type { Reservation } from "@/components/reservation/reservation-types";
 const reservationSchema = z.object({
   unitId: z.string().min(1, "Pilih unit yang tersedia."),
   salesId: z.string().min(1, "Pilih sales."),
-  customerName: z.string().trim().min(1, "Nama pemesan wajib diisi.").max(150),
-  customerEmail: z.union([
-    z.literal(""),
-    z.string().trim().email("Format email tidak valid.").max(255),
-  ]),
-  customerPhone: z.string().max(30, "Nomor telepon maksimal 30 karakter."),
+  leadId: z.string().min(1, "Pilih pemesan dari data leads."),
   price: z
     .string()
     .regex(/^\d+$/, "Harga wajib berupa angka bulat.")
@@ -47,7 +42,6 @@ const reservationSchema = z.object({
       (value) => Number.isSafeInteger(Number(value)),
       "Harga terlalu besar.",
     ),
-  status: z.enum(["ACTIVE", "PAYMENT_PENDING"]),
   notes: z.string().max(10000, "Catatan maksimal 10.000 karakter."),
 });
 
@@ -56,11 +50,8 @@ type ReservationFormData = z.infer<typeof reservationSchema>;
 const initialValues: ReservationFormData = {
   unitId: "",
   salesId: "",
-  customerName: "",
-  customerEmail: "",
-  customerPhone: "",
+  leadId: "",
   price: "",
-  status: "ACTIVE",
   notes: "",
 };
 
@@ -89,6 +80,10 @@ export function CreateReservationDialog({
   const [projectId, setProjectId] = useState(initialSelection?.projectId ?? "");
   const unitsQuery = useAvailableReservationUnits(projectId || undefined);
   const createReservation = useCreateReservation();
+  const leadsQuery = useReservationLeadOptions(open);
+  const leadError = leadsQuery.isError
+    ? errorMessage(leadsQuery.error, "Gagal memuat data leads.")
+    : undefined;
   const form = useForm<ReservationFormData>({
     resolver: zodResolver(reservationSchema),
     defaultValues: initialSelection
@@ -140,16 +135,9 @@ export function CreateReservationDialog({
       }
       const reservation = await createReservation.mutateAsync({
         unitId: values.unitId,
+        leadId: values.leadId,
         salesId: values.salesId,
-        customerName: values.customerName,
-        ...(values.customerEmail
-          ? { customerEmail: values.customerEmail }
-          : {}),
-        ...(values.customerPhone
-          ? { customerPhone: values.customerPhone }
-          : {}),
         price: Number(values.price),
-        status: values.status,
         ...(values.notes.trim() ? { notes: values.notes.trim() } : {}),
       });
       handleOpenChange(false);
@@ -312,25 +300,46 @@ export function CreateReservationDialog({
                 />
               )}
 
-              <FormInput
-                name="customerName"
-                label="Nama pemesan"
-                placeholder="Nama lengkap"
-                autoComplete="name"
-              />
-              <FormInput
-                name="customerEmail"
-                label="Email pemesan"
-                type="email"
-                placeholder="nama@email.com"
-                autoComplete="email"
-              />
-              <FormInput
-                name="customerPhone"
-                label="Nomor telepon"
-                type="tel"
-                placeholder="08xxxxxxxxxx"
-                autoComplete="tel"
+              <Controller
+                control={form.control}
+                name="leadId"
+                render={({ field, fieldState }) => {
+                  const selectedLead = leadsQuery.data?.find((lead) => lead.id === field.value);
+                  const contact = [selectedLead?.email, selectedLead?.phone].filter(Boolean).join(" · ");
+                  return (
+                    <div className="space-y-2">
+                      <LabelText htmlFor="reservation-lead">Nama pemesan</LabelText>
+                      <SearchableSelect
+                        id="reservation-lead"
+                        value={field.value || undefined}
+                        onChange={(leadId) => {
+                          if (!leadId) return;
+                          field.onChange(leadId);
+                          void form.trigger("leadId");
+                        }}
+                        clearable={false}
+                        invalid={!!fieldState.error}
+                        placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
+                        searchPlaceholder="Cari nama, email, atau telepon..."
+                        loading={leadsQuery.isLoading}
+                        options={(leadsQuery.data ?? []).map((lead) => ({
+                          value: lead.id,
+                          label: [lead.name, lead.email, lead.phone].filter(Boolean).join(" · ") + (lead.isDeal ? " (Deal)" : ""),
+                        }))}
+                        disabled={leadsQuery.isLoading || !!leadError}
+                        triggerClassName="h-9 text-sm"
+                      />
+                      {fieldState.error && <ErrorText>{fieldState.error.message}</ErrorText>}
+                      {leadError && <ErrorText>{leadError}</ErrorText>}
+                      {selectedLead && (
+                        <p className="text-xs text-muted-foreground">{contact || "Email dan telepon belum diisi di data lead."}</p>
+                      )}
+                      {!leadsQuery.isLoading && !leadError && (leadsQuery.data?.length ?? 0) === 0 && (
+                        <p className="text-xs text-muted-foreground">Belum ada lead aktif yang bisa dipilih.</p>
+                      )}
+                    </div>
+                  );
+                }}
               />
 
               <div className="space-y-2">
@@ -360,32 +369,6 @@ export function CreateReservationDialog({
 
               <ReservationPriceInput />
 
-              <p className="-mt-2 text-[11px] text-muted-foreground sm:col-span-2">
-                Harga minimum mengikuti harga jual resmi di Pricing. Untuk harga lebih rendah, ubah dulu lewat Pricing.
-              </p>
-
-              <Controller
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <div className="space-y-2">
-                    <LabelText htmlFor="reservation-status">Status</LabelText>
-                    <SearchableSelect
-                      id="reservation-status"
-                      value={field.value}
-                      onChange={(value) => value && field.onChange(value)}
-                      clearable={false}
-                      placeholder="Pilih status"
-                      searchPlaceholder="Cari status..."
-                      options={[
-                        { value: "ACTIVE", label: "Reserved (reservasi aktif)" },
-                        { value: "PAYMENT_PENDING", label: "Processing (menunggu pembayaran)" },
-                      ]}
-                      triggerClassName="h-9 text-sm"
-                    />
-                  </div>
-                )}
-              />
 
               <div className="sm:col-span-2">
                 <Controller

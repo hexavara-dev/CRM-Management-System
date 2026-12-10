@@ -363,6 +363,8 @@ model Lead {
   unit                              ProductUnit?             @relation(fields: [unitId], references: [id], onDelete: Restrict)
   financingBank                     FinancingBank?           @relation(fields: [financingBankId], references: [id], onDelete: Restrict)
 
+  reservations Reservation[]
+
   @@index([campaignId])
   @@index([projectId])
   @@index([productVariantId])
@@ -1243,6 +1245,8 @@ model Reservation {
   tenantId      String            @map("company_id") @db.VarChar(36)
   unitId        String            @map("unit_id") @db.VarChar(36)
   salesId       String            @map("sales_id") @db.VarChar(36)
+  /// Lead pemesan; nama/email/telepon di bawah adalah salinan saat reservasi dibuat.
+  leadId        String?           @map("lead_id") @db.VarChar(36)
   refCode       String            @map("ref_code") @db.VarChar(80)
   customerName  String            @map("customer_name") @db.VarChar(150)
   customerEmail String?           @map("customer_email") @db.VarChar(255)
@@ -1257,11 +1261,13 @@ model Reservation {
   tenant        Company           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   unit          ProductUnit       @relation(fields: [unitId], references: [id], onDelete: Restrict)
   sales         User              @relation("ReservationSales", fields: [salesId], references: [id], onDelete: Restrict)
+  lead          Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, refCode])
   @@index([tenantId, status, reservedAt])
   @@index([unitId, status])
   @@index([salesId])
+  @@index([leadId])
   @@map("reservations")
 }
 

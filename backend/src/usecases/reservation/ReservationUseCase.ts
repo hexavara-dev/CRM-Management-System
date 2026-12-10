@@ -3,6 +3,7 @@ import { unitSellingPrices, type PricedUnit } from '../pricing/unitPrices.js';
 import type { Prisma, PrismaClient, ReservationStatus } from '@prisma/client';
 import type {
   CreateReservationDTO,
+  ReservationActor,
   ReservationListFilters,
   UpdateReservationDTO,
 } from '../../presentation/dtos/ReservationDTO.js';
@@ -60,6 +61,22 @@ const reservationInclude = {
 type ReservationWithRelations = Prisma.ReservationGetPayload<{
   include: typeof reservationInclude;
 }>;
+
+type LeadCustomer = { firstName: string; lastName: string | null; email: string | null; phoneNumber: string | null } | null;
+
+/** Owner (termasuk Super Admin yang membuka company) melihat semua lead; selain itu hanya lead yang ditugaskan kepadanya. */
+function leadScope(actor: ReservationActor): Prisma.LeadWhereInput {
+  return {
+    tenantId: actor.tenantId,
+    isDeleted: false,
+    archivedAt: null,
+    ...(actor.role === 'owner' ? {} : { assignedUserId: actor.userId }),
+  };
+}
+
+function customerName(customer: LeadCustomer) {
+  return [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim().slice(0, 150) || 'Tanpa nama';
+}
 
 const statusLabels: Record<ReservationStatus, string> = {
   ACTIVE: 'Aktif',
@@ -301,24 +318,72 @@ export class ReservationUseCase {
     return responseOf(row);
   }
 
-  async create(dto: CreateReservationDTO, tenantId: string, actorId: string) {
-    const salesId = dto.salesId ?? actorId;
+  /** Lead aktif (belum diarsip/dihapus, termasuk yang sudah Deal) yang bisa dipilih sebagai pemesan. */
+  async leadOptions(actor: ReservationActor, filters: { search?: string | undefined; page: number; limit: number }) {
+    const search = filters.search?.trim();
+    const where: Prisma.LeadWhereInput = {
+      ...leadScope(actor),
+      ...(search
+        ? {
+            customer: {
+              is: {
+                OR: [
+                  { firstName: { contains: search } },
+                  { lastName: { contains: search } },
+                  { email: { contains: search } },
+                  { phoneNumber: { contains: search } },
+                ],
+              },
+            },
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.lead.findMany({
+        where,
+        select: { id: true, isDeal: true, customer: { select: { firstName: true, lastName: true, email: true, phoneNumber: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (filters.page - 1) * filters.limit,
+        take: filters.limit,
+      }),
+      this.prisma.lead.count({ where }),
+    ]);
+    return {
+      data: rows.map((row) => ({
+        id: row.id,
+        name: customerName(row.customer),
+        email: row.customer?.email ?? null,
+        phone: row.customer?.phoneNumber ?? null,
+        isDeal: row.isDeal,
+      })),
+      meta: { page: filters.page, limit: filters.limit, total, totalPages: Math.max(1, Math.ceil(total / filters.limit)) },
+    };
+  }
+
+  async create(dto: CreateReservationDTO, actor: ReservationActor) {
+    const { tenantId } = actor;
+    const salesId = dto.salesId ?? actor.userId;
     const reservedAt = dto.reservedAt ?? new Date();
-    const status = dto.status ?? 'ACTIVE';
+    const status: ReservationStatus = 'ACTIVE';
     if (dto.expiresAt && dto.expiresAt <= reservedAt) {
       throw new Error('expiresAt must be after reservedAt');
     }
 
     const id = await this.prisma.$transaction(async (tx) => {
-      const [unit, sales] = await Promise.all([
+      const [unit, sales, lead] = await Promise.all([
         tx.productUnit.findFirst({
           where: { id: dto.unitId, tenantId },
           select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } } } }, variant: { select: { product: { select: { isActive: true } } } } },
         }),
         tx.user.findFirst({ where: { id: salesId, tenantId }, select: { id: true } }),
+        tx.lead.findFirst({
+          where: { id: dto.leadId, ...leadScope(actor) },
+          select: { id: true, customer: { select: { firstName: true, lastName: true, email: true, phoneNumber: true } } },
+        }),
       ]);
       if (!unit) throw new Error('Unit not found');
       if (!sales) throw new Error('Sales user not found');
+      if (!lead) throw new Error('Lead not found');
       assertProjectActive(unit);
       await assertReservationPrice(tx, tenantId, unit, dto.price);
 
@@ -333,10 +398,11 @@ export class ReservationUseCase {
           tenant: { connect: { id: tenantId } },
           unit: { connect: { id: dto.unitId } },
           sales: { connect: { id: salesId } },
+          lead: { connect: { id: lead.id } },
           refCode: dto.refCode ?? `RSV-${randomUUID().slice(0, 8).toUpperCase()}`,
-          customerName: dto.customerName,
-          customerEmail: dto.customerEmail ?? null,
-          customerPhone: dto.customerPhone ?? null,
+          customerName: customerName(lead.customer),
+          customerEmail: lead.customer?.email ?? null,
+          customerPhone: lead.customer?.phoneNumber ?? null,
           reservedAt,
           expiresAt: dto.expiresAt ?? null,
           price: BigInt(dto.price),

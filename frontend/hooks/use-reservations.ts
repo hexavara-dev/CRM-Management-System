@@ -11,6 +11,7 @@ import type {
   AvailableReservationUnit,
   CreateReservationPayload,
   Reservation,
+  ReservationLeadOption,
   UpdateReservationPayload,
 } from "@/components/reservation/reservation-types";
 
@@ -109,6 +110,25 @@ export function useAvailableReservationUnits(projectId: string | undefined) {
       ];
     },
     enabled: !!user && !!projectId,
+  });
+}
+
+/** Lead aktif yang bisa dipilih sebagai pemesan; hanya dimuat saat form terbuka. */
+export function useReservationLeadOptions(enabled: boolean) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["reservation-lead-options", user?.tenantId],
+    queryFn: async () => {
+      type Page = { data: ReservationLeadOption[]; meta: { totalPages: number } };
+      const load = async (page: number) =>
+        (await api.get<Page>("/api/reservations/lead-options", { params: { page, limit: 100 } })).data;
+      const first = await load(1);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, first.meta.totalPages - 1) }, (_, index) => load(index + 2)),
+      );
+      return [...first.data, ...rest.flatMap((page) => page.data)];
+    },
+    enabled: enabled && !!user,
   });
 }
 

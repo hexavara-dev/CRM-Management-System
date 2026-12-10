@@ -13,14 +13,15 @@ import {
 } from '../validation/ReservationRequestValidation.js';
 
 type AuthenticatedRequest = Request & {
-  user?: { userId?: string; tenantId?: string };
+  user?: { userId?: string; tenantId?: string; role?: string };
 };
 
 const authContext = (req: AuthenticatedRequest) => {
   const userId = req.user?.userId;
   const tenantId = req.user?.tenantId;
-  if (!userId || !tenantId) throw new Error('Tenant context missing');
-  return { userId, tenantId };
+  const role = req.user?.role;
+  if (!userId || !tenantId || !role) throw new Error('Tenant context missing');
+  return { userId, tenantId, role };
 };
 
 export class ReservationController {
@@ -58,9 +59,18 @@ export class ReservationController {
 
   create = async (req: Request, res: Response) => {
     try {
-      const { tenantId, userId } = authContext(req as AuthenticatedRequest);
       const payload = validateReservationCreate(req.body) as unknown as CreateReservationDTO;
-      res.status(201).json(await this.reservations.create(payload, tenantId, userId));
+      res.status(201).json(await this.reservations.create(payload, authContext(req as AuthenticatedRequest)));
+    } catch (error) {
+      respondWithError(res, error);
+    }
+  };
+
+  leadOptions = async (req: Request, res: Response) => {
+    try {
+      const query = req.query as Record<string, unknown>;
+      const { page, limit } = parsePagination(query, 20);
+      res.json(await this.reservations.leadOptions(authContext(req as AuthenticatedRequest), { page, limit, search: parseSearch(query) }));
     } catch (error) {
       respondWithError(res, error);
     }
