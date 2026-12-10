@@ -2,6 +2,7 @@
 
 import { Building2, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { ProjectImageDialog } from "../project-image-dialog";
 import type { UnitDetail } from "./types";
 
 export function UnitGallery({ unit }: { unit: UnitDetail }) {
@@ -30,49 +31,41 @@ export function UnitGallery({ unit }: { unit: UnitDetail }) {
       current === 0 ? unit.images.length - 1 : current - 1,
     );
   return (
-    <div>
-      <div className="group relative h-[340px] overflow-hidden rounded-2xl bg-muted">
+    <div className="group relative h-[340px] overflow-hidden rounded-2xl bg-muted">
+      <ProjectImageDialog
+        title={`Unit ${unit.number}`}
+        images={unit.images}
+        className="block h-full w-full cursor-zoom-in"
+      >
         <img
           src={unit.images[activeIndex]}
           alt={`Unit ${unit.number}`}
           className="h-full w-full object-contain"
         />
-        {multiple && <><button
-          type="button"
-          onClick={previous}
-          aria-label="Foto sebelumnya"
-          className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#344054] shadow-md transition hover:scale-105"
-        >
-          <ChevronLeft className="size-5" />
-        </button>
-        <button
-          type="button"
-          onClick={next}
-          aria-label="Foto berikutnya"
-          className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#344054] shadow-md transition hover:scale-105"
-        >
-          <ChevronRight className="size-5" />
-        </button>
-        <div className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white">
-          {activeIndex + 1} / {unit.images.length}
-        </div></>}
-      </div>
-      {multiple && <div className="mt-3 grid grid-cols-5 gap-3">
-        {unit.images.map((image, index) => (
+      </ProjectImageDialog>
+      {multiple && (
+        <>
           <button
-            key={image}
             type="button"
-            onClick={() => setActiveIndex(index)}
-            className={`aspect-square overflow-hidden rounded-xl border-2 transition ${activeIndex === index ? "border-[#1684ff]" : "border-transparent"}`}
+            onClick={previous}
+            aria-label="Foto sebelumnya"
+            className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#344054] shadow-md transition hover:scale-105"
           >
-            <img
-              src={image}
-              alt={`Thumbnail ${index + 1}`}
-              className="h-full w-full object-cover"
-            />
+            <ChevronLeft className="size-5" />
           </button>
-        ))}
-      </div>}
+          <button
+            type="button"
+            onClick={next}
+            aria-label="Foto berikutnya"
+            className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#344054] shadow-md transition hover:scale-105"
+          >
+            <ChevronRight className="size-5" />
+          </button>
+          <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">
+            {activeIndex + 1}/{unit.images.length}
+          </div>
+        </>
+      )}
     </div>
   );
 }

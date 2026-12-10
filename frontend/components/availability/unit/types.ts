@@ -34,4 +34,6 @@ export type UnitDetail = {
   images: string[];
   floorPlan: string | null;
   specifications: UnitSpecification[];
+  /** Pemesan & sales; null untuk unit selain Reserved/Sold. */
+  buyer: { customer: string | null; sales: string | null } | null;
 };
