@@ -29,6 +29,7 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costProjectCategory: { deleteMany: fn({}), createMany: fn({}), findMany: fn([]) },
     costCategory: { findMany: fn([]) },
     costWbsItem: { count: fn(0) },
+    costIn: { count: fn(0) },
     costWbsCost: { findMany: fn([]) },
     user: { findMany: fn([]) },
     $transaction: fn([]),
@@ -153,6 +154,13 @@ describe('CostProjectUseCase', () => {
     expect(prisma.costProjectMember.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p-1', userId: { notIn: [] } } });
     await useCase.memberOptions(MANAGER);
     expect(prisma.user.findMany.mock.calls[0]![0].where).toEqual({ tenantId: 't-1', isActive: true, role: { in: ['project_manager', 'mandor'] } });
+  });
+
+  it('blocks deleting a project that has cost in records', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costIn.count.mockResolvedValue(2);
+    await expect(useCase.remove(MANAGER, 'p-1')).rejects.toThrow('Conflict: proyek sudah memiliki 2 pemasukan');
+    expect(prisma.costProject.delete).not.toHaveBeenCalled();
   });
 
   it('deletes own projects', async () => {

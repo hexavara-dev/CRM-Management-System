@@ -44,6 +44,7 @@ function setup(over: { byProgress?: boolean; project?: unknown; termins?: unknow
       delete: fn({}),
     },
     costTerminAllocation: { deleteMany: fn({}), createMany: fn({}) },
+    costInAllocation: { count: fn(0), aggregate: fn({ _sum: { amount: null } }) },
     costWbsItem: { findMany: jest.fn(async (args: any) => (args.select?._count ? (over.wbsRows ?? []) : [])) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
@@ -163,6 +164,26 @@ describe('CostTerminUseCase', () => {
     expect(prisma.costTerminAllocation.createMany).not.toHaveBeenCalled();
     await useCase.remove(MANAGER, 'p-1', 't-x');
     expect(prisma.costTermin.delete).toHaveBeenCalledWith({ where: { id: 't-x' } });
+  });
+
+  it('protects termins that already received cost in', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costInAllocation.count.mockResolvedValue(1);
+    await expect(useCase.remove(MANAGER, 'p-1', 't-x')).rejects.toThrow('Conflict: termin sudah menerima pemasukan');
+    expect(prisma.costTermin.delete).not.toHaveBeenCalled();
+    prisma.costInAllocation.aggregate.mockResolvedValue({ _sum: { amount: '250000.00' } });
+    await expect(useCase.update(MANAGER, 'p-1', 't-x', { nominal: 249999.99 })).rejects.toThrow('Conflict: nominal tidak boleh kurang dari pemasukan yang sudah diterima (250000.00)');
+    await useCase.update(MANAGER, 'p-1', 't-x', { nominal: 250000 });
+    expect(prisma.costTermin.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds received amount and payment status to termins', async () => {
+    const { useCase } = setup({ termins: [{ ...termin('t1', 'TERMIN', 1, '400000.00'), costInAllocations: [{ amount: '150000.00' }] }, termin('t2', 'TERMIN', 2, '100000.00')] });
+    const result = await useCase.overview(MANAGER, 'p-1');
+    expect(result.termins.map((row) => [row.received, row.status])).toEqual([
+      ['150000.00', 'PARTIAL'],
+      ['0.00', 'UNPAID'],
+    ]);
   });
 });
 

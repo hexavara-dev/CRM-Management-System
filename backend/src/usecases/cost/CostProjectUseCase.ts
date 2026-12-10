@@ -107,12 +107,14 @@ export class CostProjectUseCase {
     return this.detail(actor, id);
   }
 
-  /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS tidak bisa dihapus. */
+  /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS atau pemasukan tidak bisa dihapus. */
   async remove(actor: CostProjectActor, id: string) {
     this.assertManager(actor);
     await this.findOwned(actor.tenantId, id);
     const wbsCount = await this.prisma.costWbsItem.count({ where: { projectId: id } });
     if (wbsCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${wbsCount} pekerjaan WBS, hapus WBS terlebih dahulu`);
+    const costInCount = await this.prisma.costIn.count({ where: { projectId: id } });
+    if (costInCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${costInCount} pemasukan, hapus pemasukan terlebih dahulu`);
     await this.prisma.costProject.delete({ where: { id } });
     return { message: 'Proyek deleted' };
   }

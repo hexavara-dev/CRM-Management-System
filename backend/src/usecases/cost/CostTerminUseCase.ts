@@ -1,4 +1,5 @@
 import { Prisma, type CostTerminCategory, type PrismaClient } from '@prisma/client';
+import { paymentStatus } from './CostInUseCase.js';
 import { CostWbsUseCase, type CostWbsActor } from './CostWbsUseCase.js';
 
 export type CostTerminCreateInput = {
@@ -44,6 +45,7 @@ export class CostTerminUseCase {
           nominal: true,
           progressPercent: true,
           allocations: { select: { wbsItemId: true, volume: true } },
+          costInAllocations: { select: { amount: true } },
         },
       }),
     ]);
@@ -52,6 +54,9 @@ export class CostTerminUseCase {
     const leafById = new Map(leaves.map((leaf) => [leaf.id, leaf]));
     const allocated = new Map<string, Prisma.Decimal>();
     const numbers: Record<CostTerminCategory, number> = { TERMIN: 0, ADENDUM: 0 };
+
+    const received = (termin: (typeof termins)[number]) =>
+      (termin.costInAllocations ?? []).reduce((total, allocation) => total.add(D(allocation.amount)), D(0));
 
     const terminRows = termins.map((termin) => {
       const number = ++numbers[termin.category];
@@ -70,6 +75,8 @@ export class CostTerminUseCase {
         nominal: money(D(termin.nominal)),
         progressPercent: termin.progressPercent === null ? null : D(termin.progressPercent).toFixed(2),
         plannedValue: money(plannedValue),
+        received: money(received(termin)),
+        status: paymentStatus(D(termin.nominal), received(termin)),
         allocations: termin.allocations.map((allocation) => ({ wbsItemId: allocation.wbsItemId, volume: D(allocation.volume).toFixed(3) })),
       };
     });
@@ -138,7 +145,13 @@ export class CostTerminUseCase {
       const termin = await this.findTermin(tx, projectId, terminId);
       const data: Prisma.CostTerminUpdateInput = {};
       if (input.description !== undefined) data.description = input.description;
-      if (input.nominal !== undefined) data.nominal = input.nominal;
+      if (input.nominal !== undefined) {
+        const received = await this.receivedOf(tx, terminId);
+        if (D(input.nominal).lt(received)) {
+          throw new Error(`Conflict: nominal tidak boleh kurang dari pemasukan yang sudah diterima (${money(received)})`);
+        }
+        data.nominal = input.nominal;
+      }
       if (input.progressPercent !== undefined) {
         const siblings = await this.terminsOf(tx, projectId, termin.category);
         data.progressPercent = this.checkPercent(project.isTerminByProgress, termin.category, input.progressPercent, siblings, terminId);
@@ -148,11 +161,13 @@ export class CostTerminUseCase {
     return this.overview(actor, projectId);
   }
 
-  /** Alokasinya ikut terhapus; nomor termin setelahnya bergeser karena nomor dihitung dari urutan. */
+  /** Alokasinya ikut terhapus; termin yang sudah menerima pemasukan tidak bisa dihapus; nomor termin setelahnya bergeser karena nomor dihitung dari urutan. */
   async remove(actor: CostWbsActor, projectId: string, terminId: string) {
     this.assertManager(actor);
     await this.findProject(this.prisma, actor, projectId);
     await this.findTermin(this.prisma, projectId, terminId);
+    const paid = await this.prisma.costInAllocation.count({ where: { terminId } });
+    if (paid > 0) throw new Error('Conflict: termin sudah menerima pemasukan, hapus pemasukannya terlebih dahulu');
     await this.prisma.costTermin.delete({ where: { id: terminId } });
     return this.overview(actor, projectId);
   }
@@ -212,6 +227,11 @@ export class CostTerminUseCase {
     const termin = await db.costTermin.findFirst({ where: { id: terminId, projectId }, select: { id: true, category: true } });
     if (!termin) throw new Error('Termin not found');
     return termin;
+  }
+
+  private async receivedOf(db: Db, terminId: string) {
+    const result = await db.costInAllocation.aggregate({ where: { terminId }, _sum: { amount: true } });
+    return D(result._sum.amount ?? 0);
   }
 
   private terminsOf(db: Db, projectId: string, category: CostTerminCategory) {
