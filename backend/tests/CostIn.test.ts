@@ -156,3 +156,38 @@ describe('CostInUseCase', () => {
     expect(prisma.costIn.delete).not.toHaveBeenCalled();
   });
 });
+
+describe('cost in validation', () => {
+  const NOW = new Date('2026-12-10T20:00:00Z'); // 11 Des 03:00 WIB
+  const body = (over: Record<string, unknown> = {}) => ({ category: 'TERMIN', transactionDate: '2026-12-11', description: ' Bayar ', amount: '1500000.50', ...over });
+
+  it('reads a multipart body and allows today in Jakarta', async () => {
+    const { validateCostInInput } = await import('../src/presentation/validation/costIn.js');
+    expect(validateCostInInput(body(), NOW)).toEqual({
+      category: 'TERMIN',
+      transactionDate: new Date('2026-12-11T00:00:00Z'),
+      description: 'Bayar',
+      amount: 1500000.5,
+    });
+  });
+
+  it('rejects bad dates, future dates, amounts and fields', async () => {
+    const { validateCostInInput } = await import('../src/presentation/validation/costIn.js');
+    expect(() => validateCostInInput(body({ transactionDate: '2026-12-12' }), NOW)).toThrow('masa depan');
+    expect(() => validateCostInInput(body({ transactionDate: '2026-02-30' }), NOW)).toThrow('Invalid transactionDate');
+    expect(() => validateCostInInput(body({ amount: '0' }), NOW)).toThrow('lebih dari 0');
+    expect(() => validateCostInInput(body({ amount: '1.005' }), NOW)).toThrow('Invalid amount');
+    expect(() => validateCostInInput(body({ amount: '-5' }), NOW)).toThrow('Invalid amount');
+    expect(() => validateCostInInput(body({ category: 'LAIN' }), NOW)).toThrow('must be one of');
+    expect(() => validateCostInInput(body({ description: '   ' }), NOW)).toThrow('cannot be empty');
+    expect(() => validateCostInInput(body({ tenantId: 'x' }), NOW)).toThrow('Unsupported field');
+  });
+
+  it('requires a pdf or image proof', async () => {
+    const { validateCostInProof } = await import('../src/presentation/validation/costIn.js');
+    expect(() => validateCostInProof(undefined)).toThrow('proof is required');
+    const file = (mimetype: string) => ({ originalname: 'a', mimetype, buffer: Buffer.from('x') }) as Express.Multer.File;
+    expect(() => validateCostInProof(file('application/msword'))).toThrow('Invalid proof');
+    expect(validateCostInProof(file('image/webp')).mimetype).toBe('image/webp');
+  });
+});
