@@ -113,6 +113,12 @@ export class CostMasterUseCase {
     if (kind === 'categories') {
       const used = await this.prisma.costProjectCategory.count({ where: { categoryId: id } });
       if (used > 0) throw new Error(`Conflict: Kategori CBS masih dipakai ${used} proyek, nonaktifkan saja`);
+      const spent = await this.prisma.costOutItem.count({ where: { categoryId: id } });
+      if (spent > 0) throw new Error(`Conflict: Kategori CBS dipakai ${spent} item pengeluaran, nonaktifkan saja`);
+    }
+    if (kind === 'vendors') {
+      const used = await this.prisma.costOut.count({ where: { vendorId: id } });
+      if (used > 0) throw new Error(`Conflict: Vendor dipakai ${used} pengeluaran, nonaktifkan saja`);
     }
     await this.config(kind).delegate.delete({ where: { id } });
     return { message: `${this.config(kind).label} deleted` };

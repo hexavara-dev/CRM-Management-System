@@ -39,6 +39,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
     },
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
     costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
+    costOut: { count: fn(0) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, useCase: new CostWbsUseCase(prisma as never) };
@@ -176,6 +177,16 @@ describe('CostWbsUseCase', () => {
     expect(prisma.costTerminAllocation.aggregate).toHaveBeenCalledWith({ where: { wbsItemId: 'a' }, _sum: { volume: true } });
     await useCase.update(MANAGER, 'p-1', 'a', { volume: 6 });
     expect(prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { volume: 6 } });
+  });
+
+  it('protects WBS items that already have cost outs', async () => {
+    const { prisma, useCase } = setup([item({ id: 'a', parentId: null }), item({ id: 'b', parentId: 'a' }), item({ id: 'c', parentId: 'b' })]);
+    prisma.costOut.count.mockResolvedValue(2);
+    await expect(useCase.remove(MANAGER, 'p-1', 'a')).rejects.toThrow('Conflict: pekerjaan ini sudah memiliki 2 pengeluaran');
+    expect(prisma.costOut.count).toHaveBeenCalledWith({ where: { wbsItemId: { in: ['a', 'b', 'c'] } } });
+    expect(prisma.costWbsItem.delete).not.toHaveBeenCalled();
+    await expect(useCase.create(MANAGER, 'p-1', { parentId: 'c', description: 'Sub' })).rejects.toThrow('tidak bisa diberi sub-pekerjaan');
+    expect(prisma.costWbsCost.deleteMany).not.toHaveBeenCalled();
   });
 
   it('deletes items of the project only', async () => {

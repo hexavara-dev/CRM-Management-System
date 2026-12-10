@@ -137,6 +137,10 @@ export class CostWbsUseCase {
           if (allocated > 0) {
             throw new Error(`Conflict: "${parent.description}" sudah dialokasikan ke ${allocated} termin, hapus alokasinya terlebih dahulu`);
           }
+          const spent = await tx.costOut.count({ where: { wbsItemId: parentId } });
+          if (spent > 0) {
+            throw new Error(`Conflict: "${parent.description}" sudah memiliki ${spent} pengeluaran, tidak bisa diberi sub-pekerjaan`);
+          }
           await tx.costWbsCost.deleteMany({ where: { wbsItemId: parentId } });
           await tx.costWbsItem.update({ where: { id: parentId }, data: { volume: 0, unit: null } });
         }
@@ -196,6 +200,14 @@ export class CostWbsUseCase {
     await this.findProject(this.prisma, actor, projectId);
     const item = await this.prisma.costWbsItem.findFirst({ where: { id: itemId, projectId }, select: { id: true } });
     if (!item) throw new Error('Pekerjaan not found');
+    // Sub-pekerjaan ikut terhapus (cascade), jadi pengeluaran di seluruh cabang diperiksa.
+    const items = await this.loadItems(this.prisma, projectId);
+    const branch = [itemId];
+    for (let index = 0; index < branch.length; index++) {
+      for (const child of items) if (child.parentId === branch[index]) branch.push(child.id);
+    }
+    const spent = await this.prisma.costOut.count({ where: { wbsItemId: { in: branch } } });
+    if (spent > 0) throw new Error(`Conflict: pekerjaan ini sudah memiliki ${spent} pengeluaran, tidak bisa dihapus`);
     await this.prisma.costWbsItem.delete({ where: { id: itemId } });
     return this.tree(actor, projectId);
   }

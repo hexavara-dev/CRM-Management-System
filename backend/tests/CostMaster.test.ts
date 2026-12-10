@@ -24,7 +24,7 @@ function setup(over: { exists?: unknown; duplicate?: unknown } = {}) {
     );
     return d;
   };
-  const prisma = { costCategory: make(), costVendor: make(), costItemDescription: make(), costProjectCategory: { count: fn(0) } };
+  const prisma = { costCategory: make(), costVendor: make(), costItemDescription: make(), costProjectCategory: { count: fn(0) }, costOut: { count: fn(0) }, costOutItem: { count: fn(0) } };
   return { prisma, useCase: new CostMasterUseCase(prisma as never) };
 }
 
@@ -84,6 +84,16 @@ describe('CostMasterUseCase', () => {
     expect(prisma.costCategory.update.mock.calls[0]![0]).toEqual({ where: { id: 'c-1' }, data: { isActive: false } });
     await useCase.remove('vendors', 'v-1', 't-1');
     expect(prisma.costVendor.delete).toHaveBeenCalledWith({ where: { id: 'v-1' } });
+  });
+
+  it('keeps vendors and categories used by cost outs', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costOut.count.mockResolvedValue(4);
+    await expect(useCase.remove('vendors', 'v-1', 't-1')).rejects.toThrow('Conflict: Vendor dipakai 4 pengeluaran');
+    expect(prisma.costOut.count).toHaveBeenCalledWith({ where: { vendorId: 'v-1' } });
+    prisma.costOutItem.count.mockResolvedValue(1);
+    await expect(useCase.remove('categories', 'c-1', 't-1')).rejects.toThrow('Conflict: Kategori CBS dipakai 1 item pengeluaran');
+    expect(prisma.costVendor.delete).not.toHaveBeenCalled();
   });
 
   it('keeps categories that a project still uses', async () => {

@@ -30,6 +30,8 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costCategory: { findMany: fn([]) },
     costWbsItem: { count: fn(0) },
     costIn: { count: fn(0) },
+    costOut: { count: fn(0) },
+    costOutItem: { findMany: fn([]) },
     costWbsCost: { findMany: fn([]) },
     user: { findMany: fn([]) },
     $transaction: fn([]),
@@ -154,6 +156,15 @@ describe('CostProjectUseCase', () => {
     expect(prisma.costProjectMember.deleteMany).toHaveBeenCalledWith({ where: { projectId: 'p-1', userId: { notIn: [] } } });
     await useCase.memberOptions(MANAGER);
     expect(prisma.user.findMany.mock.calls[0]![0].where).toEqual({ tenantId: 't-1', isActive: true, role: { in: ['project_manager', 'mandor'] } });
+  });
+
+  it('blocks deleting a project with cost outs and removing categories they use', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costOut.count.mockResolvedValue(3);
+    await expect(useCase.remove(MANAGER, 'p-1')).rejects.toThrow('Conflict: proyek sudah memiliki 3 pengeluaran');
+    prisma.costOutItem.findMany.mockResolvedValue([{ category: { name: 'Upah' } }]);
+    await expect(useCase.setCategories(MANAGER, 'p-1', [])).rejects.toThrow('Conflict: kategori Upah masih dipakai di pengeluaran proyek');
+    expect(prisma.costProject.delete).not.toHaveBeenCalled();
   });
 
   it('blocks deleting a project that has cost in records', async () => {

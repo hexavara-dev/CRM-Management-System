@@ -107,12 +107,14 @@ export class CostProjectUseCase {
     return this.detail(actor, id);
   }
 
-  /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS atau pemasukan tidak bisa dihapus. */
+  /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS, pemasukan, atau pengeluaran tidak bisa dihapus. */
   async remove(actor: CostProjectActor, id: string) {
     this.assertManager(actor);
     await this.findOwned(actor.tenantId, id);
     const wbsCount = await this.prisma.costWbsItem.count({ where: { projectId: id } });
     if (wbsCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${wbsCount} pekerjaan WBS, hapus WBS terlebih dahulu`);
+    const costOutCount = await this.prisma.costOut.count({ where: { projectId: id } });
+    if (costOutCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${costOutCount} pengeluaran, hapus pengeluaran terlebih dahulu`);
     const costInCount = await this.prisma.costIn.count({ where: { projectId: id } });
     if (costInCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${costInCount} pemasukan, hapus pemasukan terlebih dahulu`);
     await this.prisma.costProject.delete({ where: { id } });
@@ -175,6 +177,14 @@ export class CostProjectUseCase {
     });
     if (usedInRab.length > 0) {
       throw new Error(`Conflict: kategori ${usedInRab.map((row) => row.category.name).join(', ')} masih dipakai di RAB proyek`);
+    }
+    const usedInCostOut = await this.prisma.costOutItem.findMany({
+      where: { costOut: { projectId: id }, categoryId: { notIn: ids } },
+      distinct: ['categoryId'],
+      select: { category: { select: { name: true } } },
+    });
+    if (usedInCostOut.length > 0) {
+      throw new Error(`Conflict: kategori ${usedInCostOut.map((row) => row.category.name).join(', ')} masih dipakai di pengeluaran proyek`);
     }
     await this.prisma.$transaction([
       this.prisma.costProjectCategory.deleteMany({ where: { projectId: id, categoryId: { notIn: ids } } }),
