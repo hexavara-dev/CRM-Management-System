@@ -52,7 +52,7 @@ const unitInclude = (tenantId: string) =>
       where: { tenantId, status: { in: ['ACTIVE', 'PAYMENT_PENDING', 'COMPLETED'] } },
       orderBy: { reservedAt: 'desc' },
       take: 1,
-      select: { status: true, customerName: true },
+      select: { status: true, customerName: true, sales: { select: { name: true } } },
     },
   }) satisfies Prisma.ProductUnitInclude;
 
@@ -677,6 +677,14 @@ export class AvailabilityUseCase {
       images,
       floorPlan: null,
       specifications,
+      // Pemesan dan sales hanya ditampilkan untuk unit Reserved/Sold.
+      buyer:
+        unit.status === 'RESERVED' || unit.status === 'SOLD'
+          ? {
+              customer: unit.reservations[0]?.customerName ?? null,
+              sales: unit.reservations[0]?.sales.name ?? null,
+            }
+          : null,
     };
   }
 }

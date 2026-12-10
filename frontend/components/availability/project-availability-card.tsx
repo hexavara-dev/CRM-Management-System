@@ -10,7 +10,6 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { catalogCardSurface } from "@/components/catalog-card-style";
-import { ProjectImageDialog } from "@/components/availability/project-image-dialog";
 import { cn } from "@/lib/utils";
 import { availabilityPath } from "./routes";
 import type { ProjectAvailability } from "./types";
@@ -90,13 +89,11 @@ export function ProjectAvailabilityCard({
   const committed = project.processing + project.reserved;
 
   return (
-    <article className={cn("group flex h-full min-w-0 flex-col", catalogCardSurface)}>
+    <Link
+      href={availabilityPath(project.code)}
+      className={cn("group flex h-full min-w-0 flex-col", catalogCardSurface)}
+    >
       <div className="relative aspect-[16/7] overflow-hidden bg-[#EEF5FA]">
-        <ProjectImageDialog
-          title={project.name}
-          images={project.images}
-          className="absolute inset-0 block size-full cursor-zoom-in text-left"
-        >
           {project.image ? (
             <Image
               src={project.image}
@@ -110,7 +107,6 @@ export function ProjectAvailabilityCard({
               <Building2 className="size-10 text-[#72B7E4]" strokeWidth={1.5} />
             </div>
           )}
-        </ProjectImageDialog>
         <span
           className={cn(
             "absolute top-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm",
@@ -122,7 +118,7 @@ export function ProjectAvailabilityCard({
         </span>
       </div>
 
-      <Link href={availabilityPath(project.code)} className="flex min-h-0 flex-1 flex-col p-4">
+      <div className="flex min-h-0 flex-1 flex-col p-4">
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 truncate text-[15px] font-bold text-[#182B49] group-hover:text-[#0878D1]">
             {project.name}
@@ -185,7 +181,7 @@ export function ProjectAvailabilityCard({
               : "Belum ada tipe"}
           </span>
         </div>
-      </Link>
-    </article>
+      </div>
+    </Link>
   );
 }

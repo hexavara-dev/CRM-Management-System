@@ -42,6 +42,8 @@ export type Reservation = {
   clusterId: string | null;
   blockId: string;
   hierarchy: { id: string; name: string; type: string }[];
+  /** Lead pemesan; null untuk reservasi lama yang dibuat sebelum terhubung ke leads. */
+  leadId: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
   expiresAt: string | null;
@@ -77,23 +79,28 @@ export type ReservationListResponse = {
   filters: ReservationFilterOptions;
 };
 
+/** Pemesan diambil dari lead di backend; status reservasi baru selalu Reserved (ACTIVE). */
 export type CreateReservationPayload = {
   unitId: string;
+  leadId: string;
   salesId?: string;
-  customerName: string;
-  customerEmail?: string;
-  customerPhone?: string;
   price: number;
-  status: Extract<ReservationStatusCode, "ACTIVE" | "PAYMENT_PENDING">;
   notes?: string;
+};
+
+/** Lead yang bisa dipilih sebagai pemesan (/api/reservations/lead-options). */
+export type ReservationLeadOption = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  isDeal: boolean;
 };
 
 export type UpdateReservationPayload = {
   unitId?: string;
   salesId: string;
-  customerName: string;
-  customerEmail: string | null;
-  customerPhone: string | null;
+  leadId: string;
   price: number;
   status: ReservationStatusCode;
   notes: string | null;

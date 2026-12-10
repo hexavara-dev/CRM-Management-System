@@ -6,6 +6,7 @@ import {
   LandPlot,
   Layers3,
   Ruler,
+  UserRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatUnitType } from "@/components/availability/cluster/format";
@@ -42,7 +43,7 @@ export function UnitInfoCard({ unit }: { unit: UnitDetail }) {
           <h2 className="text-2xl font-bold text-[#101828]">
             Unit {unit.number}
           </h2>
-          <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold", STATUS_STYLE[unit.status] ?? STATUS_STYLE.Blocked)}>
+          <span className={cn("inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-semibold", STATUS_STYLE[unit.status] ?? STATUS_STYLE.Blocked)}>
             <CalendarDays className="size-4" />
             {unit.status}
           </span>
@@ -67,6 +68,32 @@ export function UnitInfoCard({ unit }: { unit: UnitDetail }) {
             );
           })}
         </div>
+        {unit.buyer && (
+          <div className="mt-4 grid grid-cols-2 rounded-xl border border-[#d6e6fb] bg-[#eef6ff] px-4 py-3.5">
+            {[
+              { label: "Customer", value: unit.buyer.customer },
+              { label: "Sales", value: unit.buyer.sales },
+            ].map((person, index) => (
+              <div
+                key={person.label}
+                className={cn(
+                  "flex min-w-0 items-center gap-3",
+                  index === 1 && "border-l border-[#c9dcf5] pl-4",
+                )}
+              >
+                <UserRound className="size-6 shrink-0 text-[#2378df]" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#2b4f86]">
+                    {person.label}
+                  </p>
+                  <p className="truncate text-base font-bold text-[#101828]">
+                    {person.value || "—"}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

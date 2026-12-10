@@ -229,7 +229,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           icon: Building,
           visible: can("availability.view") || can("reservations.view"),
           children: [
-            { title: "Availability", url: "/availability", icon: Building, visible: can("availability.view") },
+            { title: "Project Availability", url: "/availability", icon: Building, visible: can("availability.view") },
             {
               title: "Reservations",
               url: "/reservation",

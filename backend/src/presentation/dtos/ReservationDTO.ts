@@ -1,25 +1,29 @@
 import type { ReservationStatus } from '@prisma/client';
 
+/** Pemesan diambil dari lead; nama, email, dan telepon disalin dari data customer lead. Status selalu ACTIVE. */
 export interface CreateReservationDTO {
   unitId: string;
+  leadId: string;
   salesId?: string;
   refCode?: string;
-  customerName: string;
-  customerEmail?: string | null;
-  customerPhone?: string | null;
   reservedAt?: Date;
   expiresAt?: Date | null;
   price: number;
-  status?: Extract<ReservationStatus, 'ACTIVE' | 'PAYMENT_PENDING'>;
   notes?: string | null;
 }
 
+/** Konteks dari JWT: owner melihat semua lead company, selain itu hanya lead yang ditugaskan kepadanya. */
+export interface ReservationActor {
+  tenantId: string;
+  userId: string;
+  role: string;
+}
+
+/** Mengganti lead menyalin ulang nama/email/telepon pemesan dari lead baru. */
 export interface UpdateReservationDTO {
   unitId?: string;
   salesId?: string;
-  customerName?: string;
-  customerEmail?: string | null;
-  customerPhone?: string | null;
+  leadId?: string;
   price?: number;
   status?: ReservationStatus;
   notes?: string | null;

@@ -1,8 +1,7 @@
 "use client";
 
-import { Layers } from "lucide-react";
+import { CirclePlus, Layers } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +27,49 @@ function additionAmount(
   return type === "PERCENTAGE" ? (unit.basePrice * value) / 100 : value;
 }
 
+const HEAD = "px-4 py-2.5 text-xs font-semibold text-[#475467]";
+const CELL = "px-4 py-2.5";
+
+function Section({
+  icon,
+  title,
+  tone,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  tone: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-[#D9E0E7]">
+      <div
+        className={`flex items-center gap-2.5 px-4 py-2.5 text-sm font-bold text-[#101828] ${tone}`}
+      >
+        {icon}
+        {title}
+      </div>
+      <div className="overflow-x-auto">{children}</div>
+    </div>
+  );
+}
+
+function TotalRow({ label, value }: { label: string; value: number }) {
+  return (
+    <tfoot className="border-t border-[#D9E0E7] bg-[#F3F7FE] font-semibold text-[#101828]">
+      <tr>
+        <td colSpan={3} className={`${CELL} text-right`}>
+          {label}
+        </td>
+        <td className={`${CELL} text-right text-[#075bea]`}>
+          {formatRupiah(value)}
+        </td>
+        <td />
+      </tr>
+    </tfoot>
+  );
+}
+
 export function PriceAdditionsDialog({ unit }: { unit: UnitDetail }) {
   const [open, setOpen] = useState(false);
   const total = unit.priceAdditions.reduce(
@@ -35,14 +77,6 @@ export function PriceAdditionsDialog({ unit }: { unit: UnitDetail }) {
       sum + additionAmount(unit, addition.value, addition.type),
     0,
   );
-
-  const showAdditions = () => {
-    if (!unit.priceAdditions.length) {
-      toast.info("Tidak ada biaya tambahan untuk tipe unit ini.");
-      return;
-    }
-    setOpen(true);
-  };
 
   return (
     <>
@@ -52,79 +86,135 @@ export function PriceAdditionsDialog({ unit }: { unit: UnitDetail }) {
             type="button"
             variant="outline"
             size="icon"
-            className="size-7 shrink-0 rounded-md border-[#1684ff] text-[#126df5] shadow-none hover:bg-[#f2f7ff] hover:text-[#126df5]"
-            onClick={showAdditions}
-            aria-label="Lihat biaya tambahan"
+            className="size-9 shrink-0 rounded-lg border-[#1684ff] text-[#126df5] shadow-none hover:bg-[#f2f7ff] hover:text-[#126df5]"
+            onClick={() => setOpen(true)}
+            aria-label="Lihat detail komponen biaya"
           >
-            <Layers className="size-4" />
+            <Layers className="size-5" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Lihat biaya tambahan</TooltipContent>
+        <TooltipContent>Detail komponen biaya</TooltipContent>
       </Tooltip>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-3xl">
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Biaya Tambahan Unit</DialogTitle>
+            <DialogTitle>Detail Harga Jual Unit</DialogTitle>
             <DialogDescription>
-              Komponen biaya referensi untuk tipe {unit.type} - {unit.variant}.
+              Rincian komponen harga jual untuk unit {unit.type} -{" "}
+              {unit.variant}.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="overflow-auto rounded-lg border border-[#D9E0E7]">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead className="bg-[#F8FAFC] text-left text-xs font-semibold text-[#475467]">
-                <tr>
-                  <th className="px-3 py-2.5">Komponen Biaya</th>
-                  <th className="px-3 py-2.5">Tipe</th>
-                  <th className="px-3 py-2.5 text-right">Nilai</th>
-                  <th className="px-3 py-2.5 text-right">Total</th>
-                  <th className="px-3 py-2.5">Keterangan</th>
-                </tr>
-              </thead>
-              <tbody className="text-[#344054]">
-                {unit.priceAdditions.map((addition) => (
-                  <tr key={addition.id} className="border-t border-[#EAECF0]">
-                    <td className="px-3 py-3 font-medium text-[#101828]">
-                      {addition.name}
-                    </td>
-                    <td className="px-3 py-3">
-                      {addition.type === "PERCENTAGE"
-                        ? "Persentase"
-                        : "Nominal"}
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      {addition.type === "PERCENTAGE"
-                        ? `${addition.value}%`
-                        : formatRupiah(addition.value)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-medium">
-                      {formatRupiah(
-                        additionAmount(unit, addition.value, addition.type),
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-[#667085]">
-                      {addition.description || "-"}
-                    </td>
+          <div className="min-h-0 space-y-4 overflow-y-auto">
+            <Section
+              icon={<Layers className="size-5 text-[#2563eb]" />}
+              title="Harga Dasar"
+              tone="bg-[#e9f2ff]"
+            >
+              <table className="w-full min-w-[620px] text-sm">
+                <thead className="text-left">
+                  <tr>
+                    <th className={HEAD}>Komponen Harga</th>
+                    <th className={HEAD}>Tipe</th>
+                    <th className={`${HEAD} text-right`}>Nilai</th>
+                    <th className={`${HEAD} text-right`}>Total</th>
+                    <th className={HEAD}>Keterangan</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="border-t border-[#D9E0E7] bg-[#F8FAFC] font-semibold text-[#101828]">
-                <tr>
-                  <td colSpan={3} className="px-3 py-3 text-right">
-                    Total biaya tambahan
-                  </td>
-                  <td className="px-3 py-3 text-right text-[#075bea]">
-                    {formatRupiah(total)}
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody className="text-[#344054]">
+                  <tr className="border-t border-[#EAECF0]">
+                    <td className={`${CELL} font-medium text-[#101828]`}>
+                      Harga Jual Dasar
+                    </td>
+                    <td className={CELL}>Nominal</td>
+                    <td className={`${CELL} text-right`}>
+                      {formatRupiah(unit.basePrice)}
+                    </td>
+                    <td className={`${CELL} text-right font-medium`}>
+                      {formatRupiah(unit.basePrice)}
+                    </td>
+                    <td className={`${CELL} text-[#667085]`}>-</td>
+                  </tr>
+                </tbody>
+                <TotalRow label="Total Harga Dasar" value={unit.basePrice} />
+              </table>
+            </Section>
+
+            <Section
+              icon={<CirclePlus className="size-5 text-[#2563eb]" />}
+              title="Biaya Tambahan"
+              tone="bg-[#efedff]"
+            >
+              <table className="w-full min-w-[620px] text-sm">
+                <thead className="text-left">
+                  <tr>
+                    <th className={HEAD}>Komponen Biaya</th>
+                    <th className={HEAD}>Tipe</th>
+                    <th className={`${HEAD} text-right`}>Nilai</th>
+                    <th className={`${HEAD} text-right`}>Total</th>
+                    <th className={HEAD}>Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody className="text-[#344054]">
+                  {unit.priceAdditions.length === 0 ? (
+                    <tr className="border-t border-[#EAECF0]">
+                      <td
+                        colSpan={5}
+                        className={`${CELL} text-center text-[#667085]`}
+                      >
+                        Tidak ada biaya tambahan untuk tipe unit ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    unit.priceAdditions.map((addition) => (
+                      <tr
+                        key={addition.id}
+                        className="border-t border-[#EAECF0]"
+                      >
+                        <td className={`${CELL} font-medium text-[#101828]`}>
+                          {addition.name}
+                        </td>
+                        <td className={CELL}>
+                          {addition.type === "PERCENTAGE"
+                            ? "Persentase"
+                            : "Nominal"}
+                        </td>
+                        <td className={`${CELL} text-right`}>
+                          {addition.type === "PERCENTAGE"
+                            ? `${addition.value}%`
+                            : formatRupiah(addition.value)}
+                        </td>
+                        <td className={`${CELL} text-right font-medium`}>
+                          {formatRupiah(
+                            additionAmount(
+                              unit,
+                              addition.value,
+                              addition.type,
+                            ),
+                          )}
+                        </td>
+                        <td className={`${CELL} text-[#667085]`}>
+                          {addition.description || "-"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <TotalRow label="Total Biaya Tambahan" value={total} />
+              </table>
+            </Section>
+
+            <div className="flex items-center justify-center gap-6 rounded-lg bg-[#e9f2ff] px-4 py-4">
+              <span className="text-base font-bold text-[#101828]">
+                Total Harga Jual Final
+              </span>
+              <span className="h-7 w-px bg-[#2563eb]/50" />
+              <span className="text-2xl font-bold text-[#075bea]">
+                {formatRupiah(unit.finalPrice)}
+              </span>
+            </div>
           </div>
-          <p className="text-xs text-[#667085]">
-            Persentase dihitung dari harga dasar {formatRupiah(unit.basePrice)}.
-          </p>
         </DialogContent>
       </Dialog>
     </>
