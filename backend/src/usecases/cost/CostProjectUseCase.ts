@@ -107,10 +107,12 @@ export class CostProjectUseCase {
     return this.detail(actor, id);
   }
 
-  /** Anggota dan pilihan CBS ikut terhapus (cascade). */
+  /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS tidak bisa dihapus. */
   async remove(actor: CostProjectActor, id: string) {
     this.assertManager(actor);
     await this.findOwned(actor.tenantId, id);
+    const wbsCount = await this.prisma.costWbsItem.count({ where: { projectId: id } });
+    if (wbsCount > 0) throw new Error(`Conflict: proyek sudah memiliki ${wbsCount} pekerjaan WBS, hapus WBS terlebih dahulu`);
     await this.prisma.costProject.delete({ where: { id } });
     return { message: 'Proyek deleted' };
   }
@@ -163,6 +165,14 @@ export class CostProjectUseCase {
         select: { id: true },
       });
       if (valid.length !== ids.length) throw new Error('Invalid categories: pilih kategori CBS aktif di company ini');
+    }
+    const usedInRab = await this.prisma.costWbsCost.findMany({
+      where: { wbsItem: { projectId: id }, categoryId: { notIn: ids } },
+      distinct: ['categoryId'],
+      select: { category: { select: { name: true } } },
+    });
+    if (usedInRab.length > 0) {
+      throw new Error(`Conflict: kategori ${usedInRab.map((row) => row.category.name).join(', ')} masih dipakai di RAB proyek`);
     }
     await this.prisma.$transaction([
       this.prisma.costProjectCategory.deleteMany({ where: { projectId: id, categoryId: { notIn: ids } } }),

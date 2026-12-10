@@ -28,6 +28,8 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costProjectMember: { deleteMany: fn({}), createMany: fn({}) },
     costProjectCategory: { deleteMany: fn({}), createMany: fn({}), findMany: fn([]) },
     costCategory: { findMany: fn([]) },
+    costWbsItem: { count: fn(0) },
+    costWbsCost: { findMany: fn([]) },
     user: { findMany: fn([]) },
     $transaction: fn([]),
   };
@@ -157,6 +159,21 @@ describe('CostProjectUseCase', () => {
     const { prisma, useCase } = setup();
     await useCase.remove(MANAGER, 'p-1');
     expect(prisma.costProject.delete).toHaveBeenCalledWith({ where: { id: 'p-1' } });
+  });
+
+  it('keeps projects that already have a WBS', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costWbsItem.count.mockResolvedValue(3);
+    await expect(useCase.remove(MANAGER, 'p-1')).rejects.toThrow(/Conflict: proyek sudah memiliki 3 pekerjaan WBS/);
+    expect(prisma.costProject.delete).not.toHaveBeenCalled();
+  });
+
+  it('keeps CBS categories that the project RAB still uses', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costWbsCost.findMany.mockResolvedValue([{ category: { name: 'Material' } }]);
+    await expect(useCase.setCategories(MANAGER, 'p-1', [])).rejects.toThrow(/Conflict: kategori Material masih dipakai di RAB/);
+    expect(prisma.costWbsCost.findMany.mock.calls[0]![0].where).toEqual({ wbsItem: { projectId: 'p-1' }, categoryId: { notIn: [] } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
 
