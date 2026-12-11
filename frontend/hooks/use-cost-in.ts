@@ -40,7 +40,8 @@ export interface CostInRow {
 }
 
 export interface CostInOverview {
-  project: { id: string; name: string };
+  /** isTerminByProgress: pemasukan terikat termin; false = flexible langsung ke proyek. */
+  project: { id: string; name: string; budget: string; isTerminByProgress: boolean };
   termins: CostInTerminStatus[];
   costIns: CostInRow[];
   summary: {
@@ -52,13 +53,22 @@ export interface CostInOverview {
   };
 }
 
+/** terminId null untuk proyek flexible. proof wajib saat catat, opsional saat ubah. */
 export interface CostInInput {
-  category: CostTerminCategory;
+  terminId: string | null;
   transactionDate: string;
   description: string;
   amount: string;
-  proof: File;
+  proof: File | null;
 }
+
+const costInForm = ({ proof, terminId, ...fields }: CostInInput) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  if (terminId) form.append("terminId", terminId);
+  if (proof) form.append("proof", proof);
+  return form;
+};
 
 const key = (tenantId: string | undefined, projectId: string | undefined) => ["cost-in", tenantId, projectId] as const;
 
@@ -72,7 +82,7 @@ export function useCostIn(projectId: string | undefined) {
   });
 }
 
-/** Catat dan hapus mengembalikan data terbaru; halaman Termin dimuat ulang karena kolom diterima/status berubah. */
+/** Catat, ubah, dan hapus mengembalikan data terbaru; halaman Termin dimuat ulang karena kolom diterima/status berubah. */
 export function useCostInMutations(projectId: string) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -83,17 +93,21 @@ export function useCostInMutations(projectId: string) {
   };
 
   const create = useMutation({
-    mutationFn: async ({ proof, ...fields }: CostInInput) => {
-      const form = new FormData();
-      for (const [name, value] of Object.entries(fields)) form.append(name, value);
-      form.append("proof", proof);
-      return (await api.post<CostInOverview>(base, form)).data;
-    },
+    mutationFn: async (input: CostInInput) => (await api.post<CostInOverview>(base, costInForm(input))).data,
     onSuccess: (overview) => {
       apply(overview);
       toast.success("Pemasukan berhasil dicatat");
     },
     onError: (error) => toast.error(errorMessage(error, "Gagal mencatat pemasukan.")),
+  });
+
+  const update = useMutation({
+    mutationFn: async ({ id, ...input }: CostInInput & { id: string }) => (await api.put<CostInOverview>(`${base}/${id}`, costInForm(input))).data,
+    onSuccess: (overview) => {
+      apply(overview);
+      toast.success("Pemasukan berhasil diperbarui");
+    },
+    onError: (error) => toast.error(errorMessage(error, "Gagal memperbarui pemasukan.")),
   });
 
   const remove = useMutation({
@@ -105,5 +119,5 @@ export function useCostInMutations(projectId: string) {
     onError: (error) => toast.error(errorMessage(error, "Gagal menghapus pemasukan.")),
   });
 
-  return { create, remove };
+  return { create, update, remove };
 }

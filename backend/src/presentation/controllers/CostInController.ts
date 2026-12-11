@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { CostInActor, CostInUseCase } from '../../usecases/cost/CostInUseCase.js';
 import { hasPermission } from '../middlewares/AuthMiddleware.js';
-import { validateCostInInput, validateCostInProof } from '../validation/costIn.js';
+import { validateCostInInput, validateCostInProof, validateOptionalCostInProof } from '../validation/costIn.js';
 
 type AuthedRequest = Request & { user?: { tenantId?: string; userId?: string; role?: string } };
 
@@ -37,6 +37,13 @@ export class CostInController {
     const input = validateCostInInput(req.body);
     const proof = validateCostInProof(req.file);
     res.status(201).json(await this.costIns.create(actor, projectId, input, proof));
+  });
+
+  /** Bukti boleh tidak dikirim saat ubah; file lama tetap dipakai. */
+  update = handle(async (req, res, actor, projectId) => {
+    const input = validateCostInInput(req.body);
+    const proof = validateOptionalCostInProof(req.file);
+    res.json(await this.costIns.update(actor, projectId, String(req.params.costInId), input, proof));
   });
 
   remove = handle(async (req, res, actor, projectId) => {

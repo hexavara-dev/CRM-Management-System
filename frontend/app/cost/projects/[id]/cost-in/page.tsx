@@ -1,47 +1,54 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { CheckCircle2, FileSignature, FileText, HandCoins, Plus, ReceiptText, Trash2, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Eye, HandCoins, MoreVertical, Pencil, Plus, Search, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { PageHeader } from "@/components/PageHeader";
 import { getBreadcrumbTrail } from "@/components/PageHeading";
 import { AppSidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { type CostInRow, useCostIn, useCostInMutations } from "@/hooks/use-cost-in";
-import { COST_TERMIN_CATEGORY_LABEL } from "@/hooks/use-cost-termins";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { CostInDetail, formatLongDate, terminInfo } from "./components/cost-in-detail";
 import { CostInDialog } from "./components/cost-in-dialog";
 import { PaymentStatusBadge } from "./components/payment-status";
 
-function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: LucideIcon; label: string; value: string; note?: string; tone?: "blue" | "green" | "amber" }) {
-  const toneClass = { blue: "bg-primary-surface text-primary", green: "bg-success-bg text-success", amber: "bg-warning-bg text-warning" }[tone];
+function SummaryCard({ icon: Icon, label, value, tone = "default" }: { icon: LucideIcon; label: string; value: string; tone?: "default" | "danger" | "success" }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
-      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", toneClass)}>
+    <div className="rounded-xl border border-neutral-border bg-white p-4">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-primary-surface text-primary">
         <Icon className="size-5" />
       </span>
-      <div className="min-w-0">
-        <p className="text-xs text-ink-muted">{label}</p>
-        <p className="truncate text-lg font-semibold text-ink tabular-nums">{value}</p>
-        {note && <p className="text-xs text-ink-muted">{note}</p>}
-      </div>
+      <p className="mt-3 text-sm text-primary">{label}</p>
+      <p
+        className={cn(
+          "truncate text-xl leading-tight font-bold tabular-nums",
+          tone === "danger" ? "text-danger" : tone === "success" ? "text-success" : "text-primary-pressed",
+        )}
+        title={value}
+      >
+        {value}
+      </p>
     </div>
   );
 }
 
-const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+const signedRupiah = (value: number) => (value < 0 ? `-${formatRupiah(Math.abs(value))}` : formatRupiah(value));
 
-/** Pemasukan proyek dari pemberi kerja dan status pembayaran setiap termin. */
+/** Pemasukan proyek: terikat termin (per termin) atau flexible (langsung ke proyek), sesuai setting proyek. */
 export default function CostInPage() {
   const { id } = useParams<{ id: string }>();
   const trail = getBreadcrumbTrail(usePathname());
@@ -51,36 +58,92 @@ export default function CostInPage() {
   const canCreate = hasPermission(user, "cost.in.create");
   const overview = useCostIn(id);
   const { remove } = useCostInMutations(id);
-  const [recording, setRecording] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [form, setForm] = useState<{ costIn?: CostInRow } | null>(null);
+  const [viewing, setViewing] = useState<CostInRow | null>(null);
   const [deleting, setDeleting] = useState<CostInRow | null>(null);
 
   useEffect(() => {
     if (!isLoading && user && !canView) router.replace(`/cost/projects/${id}`);
   }, [canView, id, isLoading, router, user]);
 
-  if (!canView) return null;
   const data = overview.data;
+  const termins = useMemo(() => data?.termins ?? [], [data]);
+  const byTermin = Boolean(data?.project.isTerminByProgress);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const rows = data?.costIns ?? [];
+    if (!query) return rows;
+    return rows.filter((row) =>
+      [row.description, row.amount, formatRupiah(Number(row.amount)), formatLongDate(row.transactionDate), terminInfo(row, termins)?.label ?? ""].some((text) =>
+        text.toLowerCase().includes(query),
+      ),
+    );
+  }, [data, search, termins]);
+
+  if (!canView) return null;
   const notFound = isAxiosError(overview.error) && overview.error.response?.status === 404;
-  const termins = data?.termins ?? [];
-  const costIns = data?.costIns ?? [];
+  const budget = Number(data?.project.budget ?? 0);
+  const totalIn = Number(data?.summary.totalReceived ?? 0);
+  const difference = totalIn - budget;
   const outstanding = Number(data?.summary.outstanding.TERMIN ?? 0) + Number(data?.summary.outstanding.ADENDUM ?? 0);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+  const currentPage = Math.min(page, totalPages);
+  const rows = filtered.slice((currentPage - 1) * limit, currentPage * limit);
+  const addDisabled = byTermin && (termins.length === 0 || outstanding <= 0);
+  const columnCount = (byTermin ? 7 : 3) + 1;
+
+  const actions = (row: CostInRow) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="icon-sm" aria-label={`Aksi pemasukan ${row.description}`}>
+          <MoreVertical className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuItem onSelect={() => setViewing(row)}>
+          <Eye className="size-4" />
+          Detail
+        </DropdownMenuItem>
+        {canCreate && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setForm({ costIn: row })}>
+              <Pencil className="size-4" />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}>
+              <Trash2 className="size-4" />
+              Delete
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title="Cost In" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Cost In"]} />
+        <PageHeader title="Project Cost In" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Project Cost In"]} />
         <div className="space-y-4 p-4">
+          <div>
+            <h1 className="text-2xl font-bold text-primary-pressed">Project Cost In</h1>
+            <p className="text-primary">Monitor and record project income</p>
+          </div>
 
           {overview.isLoading ? (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {[0, 1, 2, 3].map((item) => (
-                  <Skeleton key={item} className="h-20 rounded-xl" />
+              <div className="grid gap-3 md:grid-cols-3">
+                {[0, 1, 2].map((item) => (
+                  <Skeleton key={item} className="h-32 rounded-xl" />
                 ))}
               </div>
-              <Skeleton className="h-48 rounded-xl" />
-              <Skeleton className="h-48 rounded-xl" />
+              <Skeleton className="h-80 rounded-xl" />
             </div>
           ) : overview.isError || !data ? (
             <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
@@ -93,163 +156,158 @@ export default function CostInPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <SummaryCard icon={FileSignature} label="Nilai kontrak" value={formatRupiah(Number(data.summary.contractValue))} note="Anggaran + adendum" />
-                <SummaryCard icon={Wallet} label="Total diterima" value={formatRupiah(Number(data.summary.totalReceived))} tone="green" />
-                <SummaryCard icon={ReceiptText} label="Sisa tagihan" value={formatRupiah(outstanding)} note="Dari termin dan adendum" tone={outstanding > 0 ? "amber" : "green"} />
-                <SummaryCard icon={CheckCircle2} label="Termin lunas" value={`${data.summary.paidTermins} dari ${data.summary.terminCount}`} />
+              <div className="grid gap-3 md:grid-cols-3">
+                <SummaryCard icon={Wallet} label="Budget" value={formatRupiah(budget)} />
+                <SummaryCard icon={HandCoins} label="Total Cost In" value={formatRupiah(totalIn)} />
+                <SummaryCard icon={ArrowLeftRight} label="Different" value={signedRupiah(difference)} tone={difference < 0 ? "danger" : "success"} />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
-                <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-                    <ReceiptText className="size-4 text-primary" />
-                    Status Termin
-                  </h2>
-                  <p className="text-sm text-ink-muted">Jumlah yang sudah diterima untuk setiap termin dan adendum.</p>
-                </div>
-                {termins.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
-                    Belum ada termin.{" "}
-                    {hasPermission(user, "cost.planning.view") ? (
-                      <>
-                        <Link href={`/cost/projects/${id}/termin`} className="font-medium text-primary hover:underline">
-                          Susun termin
-                        </Link>{" "}
-                        terlebih dahulu sebelum mencatat pemasukan.
-                      </>
-                    ) : (
-                      "Termin perlu disusun terlebih dahulu sebelum mencatat pemasukan."
-                    )}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
-                    <Table className="min-w-[640px]">
-                      <TableHeader>
-                        <TableRow className="bg-neutral-surface">
-                          <TableHead>Termin</TableHead>
-                          <TableHead className="text-right">Nominal</TableHead>
-                          <TableHead className="text-right">Diterima</TableHead>
-                          <TableHead className="text-right">Sisa</TableHead>
-                          <TableHead>Status</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {termins.map((termin) => (
-                          <TableRow key={termin.id}>
-                            <TableCell className={cn("font-medium whitespace-nowrap", termin.category === "ADENDUM" && "text-[#6941C6]")}>{termin.label}</TableCell>
-                            <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.nominal))}</TableCell>
-                            <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.received))}</TableCell>
-                            <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(termin.remaining))}</TableCell>
-                            <TableCell>
-                              <PaymentStatusBadge status={termin.status} />
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </section>
-
-              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h1 className="flex items-center gap-2 text-base font-semibold text-ink">
-                      <HandCoins className="size-4 text-primary" />
-                      Pemasukan
-                    </h1>
-                    <p className="text-sm text-ink-muted">{data.project.name} · pembayaran yang diterima dari pemberi kerja</p>
+                  <div className="relative w-full sm:max-w-sm">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
+                    <Input
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search"
+                      aria-label="Cari pemasukan"
+                      className="pl-9"
+                    />
                   </div>
                   {canCreate && (
                     <Button
                       type="button"
-                      onClick={() => setRecording(true)}
-                      disabled={termins.length === 0 || outstanding <= 0}
-                      title={termins.length === 0 ? "Susun termin terlebih dahulu" : outstanding <= 0 ? "Semua termin sudah lunas" : undefined}
-                      className="shrink-0 bg-primary text-white hover:bg-primary-hover"
+                      size="action"
+                      onClick={() => setForm({})}
+                      disabled={addDisabled}
+                      title={termins.length === 0 && byTermin ? "Susun termin terlebih dahulu" : addDisabled ? "Semua termin sudah lunas" : undefined}
+                      className="shrink-0"
                     >
                       <Plus className="size-4" />
-                      Catat Pemasukan
+                      Add Cost In
                     </Button>
                   )}
                 </div>
 
-                {costIns.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
-                    Belum ada pemasukan. {canCreate && termins.length > 0 ? "Klik Catat Pemasukan saat pembayaran diterima." : ""}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
-                    <Table className="min-w-[860px]">
-                      <TableHeader>
-                        <TableRow className="bg-neutral-surface">
-                          <TableHead>Tanggal</TableHead>
-                          <TableHead>Kategori</TableHead>
-                          <TableHead className="min-w-48">Keterangan</TableHead>
-                          <TableHead className="text-right">Nominal</TableHead>
-                          <TableHead>Masuk ke</TableHead>
-                          <TableHead>Bukti</TableHead>
-                          {canCreate && <TableHead className="text-right">Aksi</TableHead>}
+                {byTermin && termins.length === 0 && (
+                  <p className="rounded-lg border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning">
+                    Proyek ini terikat termin, tetapi belum ada termin.{" "}
+                    {hasPermission(user, "cost.planning.view") ? (
+                      <Link href={`/cost/projects/${id}/termin`} className="font-medium underline">
+                        Susun termin
+                      </Link>
+                    ) : (
+                      "Susun termin"
+                    )}{" "}
+                    terlebih dahulu sebelum mencatat pemasukan.
+                  </p>
+                )}
+
+                <div className="overflow-x-auto rounded-xl border border-neutral-border">
+                  <Table className={byTermin ? "min-w-[960px]" : "min-w-[560px]"}>
+                    <TableHeader>
+                      <TableRow className="bg-neutral-surface hover:bg-neutral-surface">
+                        {byTermin ? (
+                          <>
+                            <TableHead>Termin</TableHead>
+                            <TableHead>Nominal Termin</TableHead>
+                            <TableHead>Description</TableHead>
+                            <TableHead>Nominal Diterima</TableHead>
+                            <TableHead>Tanggal Diterima</TableHead>
+                            <TableHead>Selisih</TableHead>
+                            <TableHead>Status</TableHead>
+                          </>
+                        ) : (
+                          <>
+                            <TableHead>Tanggal Diterima</TableHead>
+                            <TableHead>Nominal Diterima</TableHead>
+                            <TableHead>Description</TableHead>
+                          </>
+                        )}
+                        <TableHead className="w-20 border-l border-neutral-border text-center">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.length === 0 ? (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={columnCount} className="py-14 text-center text-ink-muted">
+                            {search.trim() ? "Tidak ada pemasukan yang cocok dengan pencarian." : "Belum ada pemasukan."}
+                          </TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {costIns.map((costIn) => (
-                          <TableRow key={costIn.id}>
-                            <TableCell className="whitespace-nowrap">{formatDate(costIn.transactionDate)}</TableCell>
-                            <TableCell className={cn(costIn.category === "ADENDUM" && "text-[#6941C6]")}>{COST_TERMIN_CATEGORY_LABEL[costIn.category]}</TableCell>
-                            <TableCell className="max-w-xs break-words">
-                              {costIn.description}
-                              {costIn.createdBy?.name && <p className="text-xs text-ink-subtle">oleh {costIn.createdBy.name}</p>}
-                            </TableCell>
-                            <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatRupiah(Number(costIn.amount))}</TableCell>
-                            <TableCell>
-                              <ul className="space-y-0.5 text-xs text-ink-secondary">
-                                {costIn.allocations.map((allocation) => (
-                                  <li key={allocation.terminId} className="whitespace-nowrap">
-                                    {allocation.label}: <span className="tabular-nums">{formatRupiah(Number(allocation.amount))}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </TableCell>
-                            <TableCell className="max-w-40">
-                              <a
-                                href={costIn.proofFileUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                title={costIn.proofFileName}
-                                className="inline-flex max-w-full items-center gap-1 font-medium text-[#1570EF] hover:underline"
-                              >
-                                <FileText className="size-3.5 shrink-0" />
-                                <span className="truncate">{costIn.proofFileName}</span>
-                              </a>
-                            </TableCell>
-                            {canCreate && (
-                              <TableCell className="text-right">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Hapus pemasukan ${costIn.description}`}
-                                  className="text-danger hover:text-danger"
-                                  onClick={() => setDeleting(costIn)}
-                                >
-                                  <Trash2 className="size-4" />
-                                </Button>
-                              </TableCell>
-                            )}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      ) : (
+                        rows.map((row) => {
+                          const termin = terminInfo(row, termins);
+                          return (
+                            <TableRow key={row.id}>
+                              {byTermin ? (
+                                <>
+                                  <TableCell className="font-medium whitespace-nowrap">{termin?.label ?? "Tanpa Termin"}</TableCell>
+                                  <TableCell className="whitespace-nowrap tabular-nums">{termin ? formatRupiah(termin.nominal) : "-"}</TableCell>
+                                  <TableCell className="max-w-56 truncate" title={row.description}>
+                                    {row.description}
+                                  </TableCell>
+                                  <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.amount))}</TableCell>
+                                  <TableCell className="whitespace-nowrap">{formatLongDate(row.transactionDate)}</TableCell>
+                                  <TableCell className="whitespace-nowrap tabular-nums">{termin ? formatRupiah(termin.remaining) : "-"}</TableCell>
+                                  <TableCell>{termin ? <PaymentStatusBadge status={termin.status} /> : "-"}</TableCell>
+                                </>
+                              ) : (
+                                <>
+                                  <TableCell className="whitespace-nowrap">{formatLongDate(row.transactionDate)}</TableCell>
+                                  <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.amount))}</TableCell>
+                                  <TableCell className="max-w-md truncate" title={row.description}>
+                                    {row.description}
+                                  </TableCell>
+                                </>
+                              )}
+                              <TableCell className="border-l border-neutral-border text-center">{actions(row)}</TableCell>
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {filtered.length > 0 && (
+                  <TablePagination
+                    page={currentPage}
+                    limit={limit}
+                    total={filtered.length}
+                    totalPages={totalPages}
+                    rowCount={rows.length}
+                    onPageChange={setPage}
+                    onLimitChange={(value) => {
+                      setLimit(value);
+                      setPage(1);
+                    }}
+                  />
                 )}
               </section>
             </>
           )}
         </div>
 
-        {recording && data && <CostInDialog projectId={id} data={data} onClose={() => setRecording(false)} />}
+        {form && data && <CostInDialog key={form.costIn?.id ?? "new"} projectId={id} data={data} costIn={form.costIn} onClose={() => setForm(null)} />}
+        {viewing && data && (
+          <CostInDetail
+            costIn={viewing}
+            termins={termins}
+            canManage={canCreate}
+            onClose={() => setViewing(null)}
+            onEdit={() => {
+              setForm({ costIn: viewing });
+              setViewing(null);
+            }}
+            onDelete={() => {
+              setDeleting(viewing);
+              setViewing(null);
+            }}
+          />
+        )}
         <ConfirmModal
           isOpen={!!deleting}
           onClose={() => setDeleting(null)}
@@ -262,13 +320,14 @@ export default function CostInPage() {
               // Pesan error ditampilkan oleh mutation.
             }
           }}
-          title="Hapus Pemasukan"
+          variant="split"
+          title="Delete Cost In?"
           description={
             deleting
-              ? `Hapus pemasukan "${deleting.description}" sebesar ${formatRupiah(Number(deleting.amount))}? Pembagian ke termin dan file buktinya ikut terhapus.`
+              ? `You are about to permanently delete "${deleting.description}" (${formatRupiah(Number(deleting.amount))}). The proof file will also be deleted and this action cannot be undone.`
               : ""
           }
-          confirmLabel="Hapus"
+          confirmLabel="Delete"
           loading={remove.isPending}
         />
       </SidebarInset>

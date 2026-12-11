@@ -3,8 +3,9 @@ import { localStorage } from '../../infrastructure/storage/localStorage.js';
 
 /** canCreate = cost.in.create; seeAll = cost.projects.manage (melihat semua proyek company). */
 export type CostInActor = { tenantId: string; userId: string; seeAll: boolean; canCreate: boolean };
+/** terminId wajib untuk proyek terikat termin dan harus kosong untuk proyek flexible. */
 export type CostInCreateInput = {
-  category: CostTerminCategory;
+  terminId: string | null;
   transactionDate: Date;
   description: string;
   amount: number;
@@ -25,26 +26,8 @@ export const paymentStatus = (nominal: Prisma.Decimal, received: Prisma.Decimal)
   received.gte(nominal) && nominal.gt(0) ? 'PAID' : received.gt(0) ? 'PARTIAL' : 'UNPAID';
 
 /**
- * Membagi nominal ke termin yang belum lunas, berurutan. Termin harus sudah diurutkan.
- * Mengembalikan null bila nominal melebihi total sisa tagihan.
- */
-export function splitAmount(amount: Prisma.Decimal, termins: TerminRow[]) {
-  let left = amount;
-  const parts: { terminId: string; amount: Prisma.Decimal }[] = [];
-  for (const termin of termins) {
-    if (left.lte(0)) break;
-    const remaining = D(termin.nominal).sub(termin.received);
-    if (remaining.lte(0)) continue;
-    const part = Prisma.Decimal.min(left, remaining);
-    parts.push({ terminId: termin.id, amount: part });
-    left = left.sub(part);
-  }
-  return left.gt(0) ? null : parts;
-}
-
-/**
- * Pemasukan proyek dari pemberi kerja. Nominal dibagi otomatis ke termin kategori yang dipilih;
- * jumlah diterima dan status lunas termin dihitung dari rincian pembagian.
+ * Pemasukan proyek dari pemberi kerja. Proyek terikat termin (isTerminByProgress): tiap pemasukan masuk ke satu
+ * termin dan tidak boleh melebihi sisa tagihannya. Proyek flexible: pemasukan langsung ke proyek tanpa termin.
  */
 export class CostInUseCase {
   constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
@@ -95,7 +78,7 @@ export class CostInUseCase {
     const outstanding = (category: CostTerminCategory) => sumOf(category, 'nominal').sub(sumOf(category, 'received'));
 
     return {
-      project: { id: project.id, name: project.name },
+      project: { id: project.id, name: project.name, budget: money(budget), isTerminByProgress: project.isTerminByProgress },
       termins: terminRows,
       costIns: costIns.map((costIn) => ({
         id: costIn.id,
@@ -128,26 +111,16 @@ export class CostInUseCase {
   async create(actor: CostInActor, projectId: string, input: CostInCreateInput, proof: CostInProof) {
     this.assertCreator(actor);
     await this.findProject(this.prisma, actor, projectId);
-
-    const safeName = proof.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const filePath = `${actor.tenantId}/cost/${projectId}/cost-in/${Date.now()}_${safeName}`;
-    await this.storage.upload(filePath, proof.buffer);
-    const { publicUrl } = this.storage.getPublicUrl(filePath);
+    const publicUrl = await this.storeProof(actor, projectId, proof);
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.findProject(tx, actor, projectId);
-        const termins = (await this.terminsWithReceived(tx, projectId)).filter((termin) => termin.category === input.category);
-        if (termins.length === 0) throw new Error(`Conflict: belum ada ${LABEL[input.category].toLowerCase()} untuk menerima pemasukan`);
-        const parts = splitAmount(D(input.amount), termins);
-        if (!parts) {
-          const left = termins.reduce((total, termin) => total.add(D(termin.nominal).sub(termin.received)), D(0));
-          throw new Error(`Invalid amount: melebihi sisa tagihan ${LABEL[input.category].toLowerCase()} ${money(Prisma.Decimal.max(left, 0))}`);
-        }
+        const project = await this.findProject(tx, actor, projectId);
+        const target = await this.resolveTermin(tx, project, input);
         await tx.costIn.create({
           data: {
             projectId,
-            category: input.category,
+            category: target?.category ?? 'TERMIN',
             transactionDate: input.transactionDate,
             description: input.description,
             amount: input.amount,
@@ -155,7 +128,7 @@ export class CostInUseCase {
             proofFileUrl: publicUrl,
             proofFileType: proof.mimetype,
             createdById: actor.userId,
-            allocations: { create: parts.map((part) => ({ terminId: part.terminId, amount: part.amount })) },
+            ...(target ? { allocations: { create: [{ terminId: target.id, amount: input.amount }] } } : {}),
           },
         });
       });
@@ -163,6 +136,39 @@ export class CostInUseCase {
       await this.removeFile(publicUrl);
       throw error;
     }
+    return this.overview(actor, projectId);
+  }
+
+  /** Ubah pemasukan; pembagian lama diganti. File bukti hanya diganti bila dikirim. */
+  async update(actor: CostInActor, projectId: string, costInId: string, input: CostInCreateInput, proof?: CostInProof) {
+    this.assertCreator(actor);
+    await this.findProject(this.prisma, actor, projectId);
+    const existing = await this.prisma.costIn.findFirst({ where: { id: costInId, projectId }, select: { id: true, proofFileUrl: true } });
+    if (!existing) throw new Error('Pemasukan not found');
+    const publicUrl = proof ? await this.storeProof(actor, projectId, proof) : null;
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const project = await this.findProject(tx, actor, projectId);
+        const target = await this.resolveTermin(tx, project, input, costInId);
+        await tx.costInAllocation.deleteMany({ where: { costInId } });
+        await tx.costIn.update({
+          where: { id: costInId },
+          data: {
+            category: target?.category ?? 'TERMIN',
+            transactionDate: input.transactionDate,
+            description: input.description,
+            amount: input.amount,
+            ...(proof && publicUrl ? { proofFileName: proof.originalname, proofFileUrl: publicUrl, proofFileType: proof.mimetype } : {}),
+            ...(target ? { allocations: { create: [{ terminId: target.id, amount: input.amount }] } } : {}),
+          },
+        });
+      });
+    } catch (error) {
+      if (publicUrl) await this.removeFile(publicUrl);
+      throw error;
+    }
+    if (publicUrl) await this.removeFile(existing.proofFileUrl);
     return this.overview(actor, projectId);
   }
 
@@ -184,10 +190,43 @@ export class CostInUseCase {
   private async findProject(db: Db, actor: CostInActor, projectId: string) {
     const project = await db.costProject.findFirst({
       where: { id: projectId, tenantId: actor.tenantId, ...(actor.seeAll ? {} : { members: { some: { userId: actor.userId } } }) },
-      select: { id: true, name: true, budget: true },
+      select: { id: true, name: true, budget: true, isTerminByProgress: true },
     });
     if (!project) throw new Error('Proyek not found');
     return project;
+  }
+
+  /**
+   * Termin tujuan pemasukan sesuai mode proyek. excludeCostInId: pemasukan yang sedang diubah tidak dihitung
+   * sebagai pembayaran termin agar nominalnya boleh dipindah atau diganti.
+   */
+  private async resolveTermin(db: Db, project: { id: string; isTerminByProgress: boolean }, input: CostInCreateInput, excludeCostInId?: string) {
+    if (!project.isTerminByProgress) {
+      if (input.terminId) throw new Error('Invalid terminId: proyek ini tidak memakai termin untuk pemasukan');
+      return null;
+    }
+    if (!input.terminId) throw new Error('Invalid terminId: pilih termin untuk pemasukan ini');
+    const termin = await db.costTermin.findFirst({
+      where: { id: input.terminId, projectId: project.id },
+      select: {
+        id: true,
+        category: true,
+        nominal: true,
+        costInAllocations: { where: excludeCostInId ? { costInId: { not: excludeCostInId } } : {}, select: { amount: true } },
+      },
+    });
+    if (!termin) throw new Error('Termin not found');
+    const received = termin.costInAllocations.reduce((total, allocation) => total.add(D(allocation.amount)), D(0));
+    const remaining = Prisma.Decimal.max(D(termin.nominal).sub(received), 0);
+    if (D(input.amount).gt(remaining)) throw new Error(`Invalid amount: melebihi sisa tagihan termin ${money(remaining)}`);
+    return { id: termin.id, category: termin.category };
+  }
+
+  private async storeProof(actor: CostInActor, projectId: string, proof: CostInProof) {
+    const safeName = proof.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `${actor.tenantId}/cost/${projectId}/cost-in/${Date.now()}_${safeName}`;
+    await this.storage.upload(filePath, proof.buffer);
+    return this.storage.getPublicUrl(filePath).publicUrl;
   }
 
   private async terminsWithReceived(db: Db, projectId: string): Promise<TerminRow[]> {

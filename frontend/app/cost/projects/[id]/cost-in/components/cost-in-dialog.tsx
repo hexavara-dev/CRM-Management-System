@@ -2,168 +2,159 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { FormProvider, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ErrorText } from "@/components/ui/error-text";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormInput } from "@/components/ui/form-input";
-import FormSelect from "@/components/ui/form-select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { type CostInOverview, useCostInMutations } from "@/hooks/use-cost-in";
-import { COST_TERMIN_CATEGORY_LABEL, type CostTerminCategory } from "@/hooks/use-cost-termins";
+import { type CostInOverview, type CostInRow, useCostInMutations } from "@/hooks/use-cost-in";
 import { formatRupiah } from "@/lib/helper";
 
 const PROOF_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const MAX_MONEY = 999_999_999_999_999;
 
 /** Tanggal hari ini (YYYY-MM-DD) waktu Indonesia bagian barat, sama dengan batas di backend. */
 export const todayInJakarta = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
-// Sama dengan validasi backend (presentation/validation/costIn.ts). Batas sisa tagihan diperiksa per kategori.
-const schemaFor = (outstanding: Record<CostTerminCategory, number>) =>
+/** Sama dengan validasi backend (presentation/validation/costIn.ts). limit: sisa tagihan termin tujuan (null = flexible). */
+const schemaFor = (limit: number | null) =>
   z
     .object({
-      category: z.enum(["TERMIN", "ADENDUM"]),
       transactionDate: z
         .string()
-        .regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal transaksi.")
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal.")
         .refine((value) => value <= todayInJakarta(), "Tanggal tidak boleh di masa depan."),
-      description: z.string().trim().min(1, "Keterangan wajib diisi.").max(255, "Maksimal 255 karakter."),
+      description: z.string().trim().min(1, "Description wajib diisi.").max(255, "Maksimal 255 karakter."),
       amount: z.union([z.literal(""), z.number()]),
     })
     .superRefine((value, ctx) => {
-      const limit = outstanding[value.category];
       if (value.amount === "" || value.amount <= 0) {
         ctx.addIssue({ code: "custom", path: ["amount"], message: "Nominal harus lebih dari 0." });
-      } else if (value.amount > limit) {
-        ctx.addIssue({ code: "custom", path: ["amount"], message: `Melebihi sisa tagihan ${formatRupiah(limit)}.` });
+      } else if (value.amount > MAX_MONEY) {
+        ctx.addIssue({ code: "custom", path: ["amount"], message: "Nominal terlalu besar." });
+      } else if (limit !== null && value.amount > limit) {
+        ctx.addIssue({ code: "custom", path: ["amount"], message: `Melebihi sisa tagihan termin ${formatRupiah(limit)}.` });
       }
     });
 type FormValues = z.infer<ReturnType<typeof schemaFor>>;
 
-const CATEGORY_OPTIONS = Object.entries(COST_TERMIN_CATEGORY_LABEL).map(([value, label]) => ({ value, label }));
-
-/** Pratinjau pembagian nominal ke termin yang belum lunas, berurutan (sama dengan backend). */
-function previewSplit(amount: number, termins: CostInOverview["termins"]) {
-  let left = Math.round(amount * 100);
-  const parts: { label: string; amount: number }[] = [];
-  for (const termin of termins) {
-    if (left <= 0) break;
-    const remaining = Math.round(Number(termin.remaining) * 100);
-    if (remaining <= 0) continue;
-    const part = Math.min(left, remaining);
-    parts.push({ label: termin.label, amount: part / 100 });
-    left -= part;
-  }
-  return parts;
+/**
+ * Termin tujuan: saat ubah tetap termin asal; saat tambah termin pertama yang belum lunas.
+ * Sisa tagihan saat ubah tidak menghitung pemasukan ini sendiri (sama dengan backend).
+ */
+function targetTermin(data: CostInOverview, costIn?: CostInRow) {
+  if (!data.project.isTerminByProgress) return null;
+  const own = costIn?.allocations.length === 1 ? costIn.allocations[0] : undefined;
+  const termin = own ? data.termins.find((row) => row.id === own.terminId) : data.termins.find((row) => Number(row.remaining) > 0);
+  if (!termin) return undefined;
+  return { ...termin, limit: Number(termin.remaining) + (own ? Number(own.amount) : 0) };
 }
 
-/** Catat pemasukan dengan bukti; nominal dibagi otomatis ke termin kategori yang dipilih. */
-export function CostInDialog({ projectId, data, onClose }: { projectId: string; data: CostInOverview; onClose: () => void }) {
-  const { create } = useCostInMutations(projectId);
-  const outstanding = { TERMIN: Number(data.summary.outstanding.TERMIN), ADENDUM: Number(data.summary.outstanding.ADENDUM) };
+/** Tambah / ubah Cost In. Proyek terikat termin otomatis masuk ke termin tujuan; proyek flexible langsung ke proyek. */
+export function CostInDialog({ projectId, data, costIn, onClose }: { projectId: string; data: CostInOverview; costIn?: CostInRow; onClose: () => void }) {
+  const { create, update } = useCostInMutations(projectId);
+  const save = costIn ? update : create;
+  const termin = targetTermin(data, costIn);
   const form = useForm<FormValues>({
-    resolver: zodResolver(schemaFor(outstanding)),
-    defaultValues: { category: outstanding.TERMIN > 0 || outstanding.ADENDUM <= 0 ? "TERMIN" : "ADENDUM", transactionDate: todayInJakarta(), description: "", amount: "" },
+    resolver: zodResolver(schemaFor(termin ? termin.limit : null)),
+    defaultValues: {
+      transactionDate: costIn?.transactionDate ?? todayInJakarta(),
+      description: costIn?.description ?? "",
+      amount: costIn ? Number(costIn.amount) : "",
+    },
   });
   const [proof, setProof] = useState<File | null>(null);
   const [proofError, setProofError] = useState<string | null>(null);
-  const category = useWatch({ control: form.control, name: "category" }) as CostTerminCategory;
-  const amount = useWatch({ control: form.control, name: "amount" });
-  const termins = data.termins.filter((termin) => termin.category === category);
-  const parts = typeof amount === "number" && amount > 0 ? previewSplit(Math.min(amount, outstanding[category]), termins) : [];
 
   const checkProof = (file: File | null) => {
-    if (!file) return "Bukti wajib diunggah.";
+    if (!file) return costIn ? null : "Bukti transfer wajib diunggah.";
     if (!PROOF_TYPES.includes(file.type)) return "Bukti harus PDF, JPG, PNG, atau WEBP.";
     if (file.size > MAX_PROOF_BYTES) return "Ukuran bukti maksimal 10 MB.";
     return null;
   };
 
-  const submit = form.handleSubmit(async (values) => {
-    const problem = checkProof(proof);
-    setProofError(problem);
-    if (problem || !proof || values.amount === "") return;
-    try {
-      await create.mutateAsync({
-        category: values.category,
+  const submit = form.handleSubmit(
+    async (values) => {
+      const problem = checkProof(proof);
+      setProofError(problem);
+      if (problem || values.amount === "" || termin === undefined) return;
+      const input = {
+        terminId: termin?.id ?? null,
         transactionDate: values.transactionDate,
-        description: values.description,
+        description: values.description.trim(),
         amount: values.amount.toFixed(2),
         proof,
-      });
-      onClose();
-    } catch {
-      // Pesan error ditampilkan oleh mutation; dialog tetap terbuka untuk diperbaiki.
-    }
-  }, () => setProofError(checkProof(proof)));
+      };
+      try {
+        if (costIn) await update.mutateAsync({ id: costIn.id, ...input });
+        else await create.mutateAsync(input);
+        onClose();
+      } catch {
+        // Pesan error ditampilkan oleh mutation; dialog tetap terbuka untuk diperbaiki.
+      }
+    },
+    () => setProofError(checkProof(proof)),
+  );
 
-  const label = COST_TERMIN_CATEGORY_LABEL[category];
   return (
-    <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Catat Pemasukan</DialogTitle>
-          <DialogDescription>Nominal dibagi otomatis ke {label.toLowerCase()} yang belum lunas, mulai dari yang paling awal.</DialogDescription>
-        </DialogHeader>
+    <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <div className="border-b border-neutral-border px-6 py-5">
+          <DialogTitle className="text-xl font-semibold text-ink">{costIn ? "Edit Cost In" : "Add Cost In"}</DialogTitle>
+          <DialogDescription className="sr-only">Isi tanggal, description, nominal, dan bukti transfer pemasukan.</DialogDescription>
+        </div>
         <FormProvider {...form}>
-          <form onSubmit={submit} className="grid gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormSelect name="category" label="Kategori" options={CATEGORY_OPTIONS} placeholder="Pilih kategori" />
-              <FormInput name="transactionDate" label="Tanggal Transaksi" type="date" max={todayInJakarta()} required />
-            </div>
-            <FormInput name="description" label="Keterangan" placeholder="Pembayaran termin 1" maxLength={255} required />
-            <FormInput
-              name="amount"
-              label="Nominal"
-              currency
-              placeholder="0"
-              required
-              helperText={
-                termins.length === 0
-                  ? `Belum ada ${label.toLowerCase()} di proyek ini.`
-                  : `Sisa tagihan ${label.toLowerCase()}: ${formatRupiah(outstanding[category])}`
-              }
-            />
-            {parts.length > 0 && (
-              <div className="rounded-lg border border-neutral-border bg-neutral-surface p-3 text-sm">
-                <p className="mb-1.5 font-medium text-ink">Pembagian ke termin</p>
-                <ul className="space-y-1">
-                  {parts.map((part) => (
-                    <li key={part.label} className="flex justify-between gap-3 text-ink-secondary">
-                      <span>{part.label}</span>
-                      <span className="tabular-nums">{formatRupiah(part.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="costInProof">
-                Bukti Pembayaran<span className="text-danger">*</span>
-              </Label>
-              <Input
-                id="costInProof"
-                type="file"
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              {termin && (
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-success-border bg-success-bg/50 px-5 py-4">
+                  <p className="text-sm text-ink-secondary">
+                    Cost In ini akan ditambahkan di <span className="font-semibold text-ink">{termin.label.toLowerCase()}</span>
+                  </p>
+                  <div className="shrink-0 text-right">
+                    <p className="text-xs text-ink-secondary">Nominal {termin.label.toLowerCase()}</p>
+                    <p className="text-lg font-semibold text-primary tabular-nums">{formatRupiah(Number(termin.nominal))}</p>
+                  </div>
+                </div>
+              )}
+              {termin === undefined && (
+                <p className="rounded-xl border border-warning-border bg-warning-bg px-5 py-4 text-sm text-warning">Semua termin sudah lunas, tidak ada termin yang bisa menerima pemasukan.</p>
+              )}
+              <FormInput name="transactionDate" label="Date" type="date" max={todayInJakarta()} required />
+              <FormInput name="description" label="Description" placeholder="Input Description" maxLength={255} required />
+              <FormInput
+                name="amount"
+                label="Nominal"
+                currency
+                placeholder="e.g. 50.000.000"
+                required
+                helperText={termin ? `Sisa tagihan ${termin.label.toLowerCase()}: ${formatRupiah(termin.limit)}` : undefined}
+              />
+              <FileDropzone
+                label="Bukti Transfer"
+                required={!costIn}
                 accept=".pdf,image/jpeg,image/png,image/webp"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
+                file={proof}
+                currentName={costIn?.proofFileName}
+                onChange={(file) => {
                   setProof(file);
                   setProofError(file ? checkProof(file) : null);
                 }}
+                hint={costIn ? "PDF, JPG, PNG, atau WEBP, maksimal 10 MB. Kosongkan bila bukti tidak diganti." : "PDF, JPG, PNG, atau WEBP, maksimal 10 MB."}
+                error={proofError}
+                disabled={save.isPending}
               />
-              {proofError ? <ErrorText>{proofError}</ErrorText> : <p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>
-                Batal
+            <div className="mx-6 grid grid-cols-2 gap-4 border-t border-neutral-border py-5">
+              <Button type="button" variant="outline" className="h-11 border-primary text-primary hover:bg-primary-surface hover:text-primary" onClick={onClose} disabled={save.isPending}>
+                Cancel
               </Button>
-              <Button type="submit" disabled={create.isPending || termins.length === 0} className="bg-primary text-white hover:bg-primary-hover">
-                {create.isPending ? "Menyimpan..." : "Simpan"}
+              <Button type="submit" className="h-11" disabled={save.isPending || termin === undefined}>
+                {save.isPending ? "Menyimpan..." : costIn ? "Save Change" : "Save"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </FormProvider>
       </DialogContent>

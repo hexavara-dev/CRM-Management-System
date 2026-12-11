@@ -542,6 +542,7 @@ const costIns = new CostInController(new CostInUseCase(prisma));
 const createCostIn = requirePermission('cost.in.create');
 app.get('/api/cost/projects/:id/cost-in', authMiddleware, requirePermission('cost.in.view'), costIns.overview);
 app.post('/api/cost/projects/:id/cost-in', authMiddleware, createCostIn, upload.single('proof'), costIns.create);
+app.put('/api/cost/projects/:id/cost-in/:costInId', authMiddleware, createCostIn, upload.single('proof'), costIns.update);
 app.delete('/api/cost/projects/:id/cost-in/:costInId', authMiddleware, createCostIn, costIns.remove);
 
 const costOuts = new CostOutController(new CostOutUseCase(prisma));
