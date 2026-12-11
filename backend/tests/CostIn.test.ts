@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { Prisma } from '@prisma/client';
 import { CostInUseCase, type CostInActor } from '../src/usecases/cost/CostInUseCase.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
@@ -8,7 +9,7 @@ const PM: CostInActor = { tenantId: 't-1', userId: 'u-pm', seeAll: true, canCrea
 const MEMBER: CostInActor = { tenantId: 't-1', userId: 'u-x', seeAll: false, canCreate: false };
 const T0 = new Date('2026-01-01T00:00:00Z');
 const PROOF = { originalname: 'bukti transfer.pdf', mimetype: 'application/pdf', buffer: Buffer.from('x') };
-const INPUT = { terminId: 't2' as string | null, transactionDate: new Date('2026-12-01'), description: 'Bayar termin', amount: 0 };
+const INPUT = { terminId: 't2' as string | null, transactionDate: new Date('2026-12-01'), description: 'Bayar termin', amount: 0, accountId: 'acc-1' };
 
 const termin = (id: string, category: 'TERMIN' | 'ADENDUM', sequence: number, nominal: string, paid: string[] = []) => ({
   id,
@@ -18,7 +19,9 @@ const termin = (id: string, category: 'TERMIN' | 'ADENDUM', sequence: number, no
   costInAllocations: paid.map((amount) => ({ amount })),
 });
 
-function setup(over: { project?: unknown; termins?: unknown[]; costIns?: unknown[]; costInRow?: unknown; target?: unknown } = {}) {
+function setup(
+  over: { project?: unknown; termins?: unknown[]; costIns?: unknown[]; costInRow?: unknown; target?: unknown; finance?: unknown; movements?: unknown[] } = {},
+) {
   const project = 'project' in over ? over.project : { id: 'p-1', name: 'Gudang', budget: '1000000.00', isTerminByProgress: true };
   const storage = {
     upload: fn({}),
@@ -33,10 +36,21 @@ function setup(over: { project?: unknown; termins?: unknown[]; costIns?: unknown
     costIn: {
       findMany: fn(over.costIns ?? []),
       findFirst: fn('costInRow' in over ? over.costInRow : { id: 'ci-1', proofFileUrl: '/uploads/t-1/cost/p-1/cost-in/a.pdf' }),
+      create: fn({ id: 'ci-new' }),
+      update: fn({}),
+      delete: fn({}),
+      findUniqueOrThrow: fn({ proofFileName: 'a.pdf', proofFileUrl: '/uploads/a.pdf', proofFileType: 'application/pdf' }),
+    },
+    financeAccount: { findFirst: fn({ id: 'acc-1', isActive: true, openingBalance: new Prisma.Decimal(0) }) },
+    financeTransaction: {
+      findMany: fn([]),
+      findFirst: jest.fn<(...args: any[]) => any>(async (args: any) => (args?.orderBy ? null : (over.finance ?? null))),
       create: fn({}),
       update: fn({}),
       delete: fn({}),
+      groupBy: fn(over.movements ?? []),
     },
+    financeTransactionAttachment: { deleteMany: fn({}), create: fn({}) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, storage, useCase: new CostInUseCase(prisma as never, storage as never) };
@@ -106,6 +120,48 @@ describe('CostInUseCase', () => {
     expect(data).toMatchObject({ projectId: 'p-1', category: 'TERMIN', amount: 200000, proofFileName: 'bukti transfer.pdf', createdById: 'u-pm' });
     expect(data.allocations).toEqual({ create: [{ terminId: 't2', amount: 200000 }] });
     expect(storage.remove).not.toHaveBeenCalled();
+    const income = prisma.financeTransaction.create.mock.calls[0][0].data;
+    expect(income).toMatchObject({
+      tenantId: 't-1',
+      number: 'TRX-202612-0001',
+      type: 'INCOME',
+      status: 'CONFIRMED',
+      source: 'COST_IN',
+      sourceId: 'ci-new',
+      accountId: 'acc-1',
+      projectId: 'p-1',
+      confirmedById: 'u-pm',
+    });
+    expect(income.attachments.create[0]).toMatchObject({ fileName: 'bukti transfer.pdf', fileType: 'application/pdf' });
+  });
+
+  it('refuses an inactive receiving account and removes the uploaded file', async () => {
+    const { prisma, storage, useCase } = setup({ target: termin('t2', 'TERMIN', 2, '300000.00', []) });
+    prisma.financeAccount.findFirst.mockResolvedValue({ id: 'acc-1', isActive: false, openingBalance: '0' });
+    await expect(useCase.create(PM, 'p-1', { ...INPUT, amount: 1 }, PROOF)).rejects.toThrow('rekening sudah nonaktif');
+    expect(storage.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs the linked income on update and creates one for an old cost in', async () => {
+    const linked = setup({ target: termin('t2', 'TERMIN', 2, '300000.00', []), finance: { id: 'trx-1', accountId: 'acc-1', amount: '100000' } });
+    await linked.useCase.update(PM, 'p-1', 'ci-1', { ...INPUT, amount: 150000 });
+    expect(linked.prisma.financeTransaction.update.mock.calls[0][0]).toMatchObject({ where: { id: 'trx-1' }, data: { accountId: 'acc-1', projectId: 'p-1' } });
+    expect(linked.prisma.financeTransaction.create).not.toHaveBeenCalled();
+
+    const legacy = setup({ target: termin('t2', 'TERMIN', 2, '300000.00', []) });
+    await legacy.useCase.update(PM, 'p-1', 'ci-1', { ...INPUT, amount: 150000 });
+    const created = legacy.prisma.financeTransaction.create.mock.calls[0][0].data;
+    expect(created).toMatchObject({ source: 'COST_IN', sourceId: 'ci-1', status: 'CONFIRMED' });
+    expect(created.attachments.create[0].fileUrl).toBe('/uploads/a.pdf');
+  });
+
+  it('refuses to lower an income whose money was already spent', async () => {
+    const { useCase } = setup({
+      target: termin('t2', 'TERMIN', 2, '300000.00', []),
+      finance: { id: 'trx-1', accountId: 'acc-1', amount: '100000' },
+      movements: [{ accountId: 'acc-1', type: 'EXPENSE', _sum: { amount: new Prisma.Decimal(90000) } }],
+    });
+    await expect(useCase.update(PM, 'p-1', 'ci-1', { ...INPUT, amount: 50000 })).rejects.toThrow('saldo rekening tidak cukup');
   });
 
   it('rejects an amount above the termin remaining and removes the uploaded file', async () => {
@@ -179,6 +235,13 @@ describe('CostInUseCase', () => {
     expect(prisma.costIn.findFirst.mock.calls[0][0].where).toEqual({ id: 'ci-1', projectId: 'p-1' });
     expect(prisma.costIn.delete).toHaveBeenCalledWith({ where: { id: 'ci-1' } });
     expect(storage.remove).toHaveBeenCalledWith(['t-1/cost/p-1/cost-in/a.pdf']);
+    expect(prisma.financeTransaction.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes the linked income together with the cost in', async () => {
+    const { prisma, useCase } = setup({ finance: { id: 'trx-1', accountId: 'acc-1' } });
+    await useCase.remove(PM, 'p-1', 'ci-1');
+    expect(prisma.financeTransaction.delete).toHaveBeenCalledWith({ where: { id: 'trx-1' } });
   });
 
   it('returns not found when deleting a cost in of another project', async () => {
@@ -190,7 +253,7 @@ describe('CostInUseCase', () => {
 
 describe('cost in validation', () => {
   const NOW = new Date('2026-12-10T20:00:00Z'); // 11 Des 03:00 WIB
-  const body = (over: Record<string, unknown> = {}) => ({ terminId: 't-9', transactionDate: '2026-12-11', description: ' Bayar ', amount: '1500000.50', ...over });
+  const body = (over: Record<string, unknown> = {}) => ({ terminId: 't-9', transactionDate: '2026-12-11', description: ' Bayar ', amount: '1500000.50', accountId: 'acc-1', ...over });
 
   it('reads a multipart body and allows today in Jakarta', async () => {
     const { validateCostInInput } = await import('../src/presentation/validation/costIn.js');
@@ -200,7 +263,9 @@ describe('cost in validation', () => {
       transactionDate: new Date('2026-12-11T00:00:00Z'),
       description: 'Bayar',
       amount: 1500000.5,
+      accountId: 'acc-1',
     });
+    expect(() => validateCostInInput(body({ accountId: '' }), NOW)).toThrow();
   });
 
   it('rejects bad dates, future dates, amounts and fields', async () => {

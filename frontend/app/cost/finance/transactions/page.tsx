@@ -39,7 +39,8 @@ import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { StatusPill, TransactionDetailDialog } from "./components/transaction-detail-dialog";
 import { TransactionDialog } from "./components/transaction-dialog";
-import { SOURCE_LABEL, STATUS_LABEL, TYPE_CLASS, TYPE_LABEL, accountLabel, formatTrxDate, referenceLabel } from "./components/types";
+import { ReferenceLink } from "./components/reference-link";
+import { SOURCE_LABEL, STATUS_LABEL, TYPE_CLASS, TYPE_LABEL, accountLabel, formatTrxDate } from "./components/types";
 
 const TITLE = "Transaksi Kas & Bank";
 const ALL = "all";
@@ -302,7 +303,9 @@ export default function FinanceTransactionsPage() {
                         <TableCell className="max-w-48 truncate" title={accountLabel(row)}>
                           {accountLabel(row)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap">{referenceLabel(row)}</TableCell>
+                        <TableCell className="max-w-56 truncate">
+                          <ReferenceLink row={row} />
+                        </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.amount))}</TableCell>
                         <TableCell>
                           <StatusPill status={row.status} />

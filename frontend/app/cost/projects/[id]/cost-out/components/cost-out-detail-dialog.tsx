@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { CalendarDays, CheckCircle2, Clock3, Eye, Layers, Pencil, Printer, Receipt, Trash2, UserRound, X, XCircle, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, Eye, Landmark, Layers, Pencil, Printer, Receipt, Trash2, UserRound, X, XCircle, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -162,6 +162,13 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose, onEdit }: {
                     <InfoRow icon={data.status === "APPROVED" ? CalendarDays : XCircle} label={data.status === "APPROVED" ? "Approved By" : "Rejected By"}>
                       {data.reviewedBy?.name ?? "-"}
                       {data.reviewedAt && ` - ${formatDateTime(data.reviewedAt)}`}
+                    </InfoRow>
+                  )}
+                  {data.financeTransaction && (
+                    <InfoRow icon={Landmark} label="Dibayar dari">
+                      {data.financeTransaction.account.name}
+                      {data.financeTransaction.category && ` · ${data.financeTransaction.category.name}`}
+                      <span className="text-ink-muted"> ({data.financeTransaction.number})</span>
                     </InfoRow>
                   )}
                   {data.paymentProof && (

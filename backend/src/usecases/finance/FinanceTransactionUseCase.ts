@@ -6,7 +6,8 @@ import {
   type PrismaClient,
 } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
-import { accountBalance, accountMovements } from './financeBalances.js';
+import { assertFunds, nextTransactionNumber, retryOnNumberConflict } from './financeAutoTransactions.js';
+import { accountMovements } from './financeBalances.js';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaClient;
@@ -208,7 +209,7 @@ export class FinanceTransactionUseCase {
       });
       if (!row) throw new Error('Transaksi not found');
       if (row.status !== 'PENDING') throw new Error('Conflict: hanya transaksi yang menunggu konfirmasi yang bisa dikonfirmasi');
-      if (row.type !== 'INCOME') await this.assertFunds(tx, actor.tenantId, row.accountId, row.amount);
+      if (row.type !== 'INCOME') await assertFunds(tx, actor.tenantId, row.accountId, row.amount);
       await tx.financeTransaction.update({ where: { id }, data: { status: 'CONFIRMED', confirmedById: actor.userId, confirmedAt: new Date() } });
     });
     return this.detail(actor, id);
@@ -295,7 +296,7 @@ export class FinanceTransactionUseCase {
   }
 
   private assertManager(actor: FinanceTransactionActor) {
-    if (!actor.canManage) throw new Error('Forbidden: tidak memiliki akses mengelola transaksi');
+    if (!actor.canManage) throw new Error('Unauthorized: tidak memiliki akses mengelola transaksi');
   }
 
   private async findEditable(actor: FinanceTransactionActor, id: string, db: Db = this.prisma) {
@@ -306,7 +307,7 @@ export class FinanceTransactionUseCase {
     if (!row) throw new Error('Transaksi not found');
     if (row.source !== 'MANUAL') throw new Error('Conflict: transaksi otomatis hanya bisa diubah dari modul asalnya');
     if (row.status === 'CONFIRMED') throw new Error('Conflict: transaksi yang sudah dikonfirmasi tidak bisa diubah atau dihapus');
-    if (row.createdById !== actor.userId) throw new Error('Forbidden: hanya pembuat transaksi yang bisa mengubah atau menghapusnya');
+    if (row.createdById !== actor.userId) throw new Error('Unauthorized: hanya pembuat transaksi yang bisa mengubah atau menghapusnya');
     return row;
   }
 
@@ -339,35 +340,14 @@ export class FinanceTransactionUseCase {
   }
 
   private async assertBalance(db: Db, tenantId: string, input: FinanceTransactionInput) {
-    if (input.type !== 'INCOME') await this.assertFunds(db, tenantId, input.accountId, new Prisma.Decimal(input.amount));
-  }
-
-  private async assertFunds(db: Db, tenantId: string, accountId: string, amount: Prisma.Decimal) {
-    const account = await db.financeAccount.findFirst({ where: { id: accountId, tenantId }, select: { id: true, openingBalance: true } });
-    if (!account) throw new Error('Rekening not found');
-    const balance = await accountBalance(db, tenantId, account);
-    if (amount.greaterThan(balance)) throw new Error(`Conflict: saldo rekening tidak cukup (saldo Rp ${balance.toFixed(0)})`);
+    if (input.type !== 'INCOME') await assertFunds(db, tenantId, input.accountId, new Prisma.Decimal(input.amount));
   }
 
   /** Nomor TRX-YYYYMM-0001 per company dan bulan transaksi; diulang bila bentrok dengan transaksi lain yang bersamaan. */
   private async withNumber(tenantId: string, date: Date, create: (tx: Tx, number: string) => Promise<{ id: string }>) {
-    const prefix = `TRX-${date.toISOString().slice(0, 7).replace('-', '')}-`;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        return await this.prisma.$transaction(async (tx) => {
-          const last = await tx.financeTransaction.findFirst({
-            where: { tenantId, number: { startsWith: prefix } },
-            orderBy: { number: 'desc' },
-            select: { number: true },
-          });
-          const next = (last ? Number(last.number.slice(prefix.length)) || 0 : 0) + 1;
-          return (await create(tx, `${prefix}${String(next).padStart(4, '0')}`)).id;
-        });
-      } catch (error) {
-        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') || attempt === 2) throw error;
-      }
-    }
-    throw new Error('Gagal membuat nomor transaksi');
+    return retryOnNumberConflict(() =>
+      this.prisma.$transaction(async (tx) => (await create(tx, await nextTransactionNumber(tx, tenantId, date))).id),
+    );
   }
 
   private async upload(tenantId: string, files: FinanceTransactionFile[]) {

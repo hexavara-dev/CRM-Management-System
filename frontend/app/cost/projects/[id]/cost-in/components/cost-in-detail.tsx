@@ -112,6 +112,10 @@ export function CostInDetail({
             )}
             <Field label="Tanggal Diterima" value={formatLongDate(costIn.transactionDate)} />
             <Field label="Diinput oleh" value={costIn.createdBy?.name ?? "-"} />
+            <Field
+              label="Rekening Penerima"
+              value={costIn.financeTransaction ? `${costIn.financeTransaction.account.name} (${costIn.financeTransaction.number})` : "Belum tercatat di Finance"}
+            />
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-border px-6 py-4">

@@ -21,7 +21,8 @@ export function validateCostInInput(input: unknown, now = new Date()): CostInCre
     transactionDate: { type: 'string', required: true },
     description: { type: 'string', max: 255, required: true },
     amount: { type: 'string', max: 30, required: true },
-  }) as { terminId?: string; transactionDate: string; description: string; amount: string };
+    accountId: { type: 'string', max: 36, required: true },
+  }) as { terminId?: string; transactionDate: string; description: string; amount: string; accountId: string };
 
   const date = body.transactionDate.trim();
   const parsed = new Date(`${date}T00:00:00Z`);
@@ -39,7 +40,10 @@ export function validateCostInInput(input: unknown, now = new Date()): CostInCre
   const description = body.description.trim();
   if (!description) throw new Error('description is required');
 
-  return { terminId: body.terminId?.trim() || null, transactionDate: parsed, description, amount };
+  const accountId = body.accountId.trim();
+  if (!accountId) throw new Error('accountId is required');
+
+  return { terminId: body.terminId?.trim() || null, transactionDate: parsed, description, amount, accountId };
 }
 
 /** File bukti wajib: PDF, JPG, PNG, atau WEBP (batas 10 MB dijaga multer). */

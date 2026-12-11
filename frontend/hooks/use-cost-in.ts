@@ -36,6 +36,8 @@ export interface CostInRow {
   proofFileType: string;
   createdAt: string;
   createdBy: { id: string; name: string | null } | null;
+  /** Penerimaan Finance hasil pemasukan ini; null untuk pemasukan lama sebelum modul Finance. */
+  financeTransaction: { id: string; number: string; account: { id: string; code: string; name: string } } | null;
   allocations: { terminId: string; label: string; amount: string }[];
 }
 
@@ -59,6 +61,8 @@ export interface CostInInput {
   transactionDate: string;
   description: string;
   amount: string;
+  /** Rekening kas/bank penerima. */
+  accountId: string;
   proof: File | null;
 }
 
@@ -90,6 +94,8 @@ export function useCostInMutations(projectId: string) {
   const apply = (overview: CostInOverview) => {
     queryClient.setQueryData(key(user?.tenantId, projectId), overview);
     queryClient.invalidateQueries({ queryKey: ["cost-termins", user?.tenantId, projectId] });
+    queryClient.invalidateQueries({ queryKey: ["finance-transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["finance-accounts"] });
   };
 
   const create = useMutation({

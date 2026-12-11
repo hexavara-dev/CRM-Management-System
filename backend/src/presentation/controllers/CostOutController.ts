@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { CostOutActor, CostOutUseCase } from '../../usecases/cost/CostOutUseCase.js';
 import { hasPermission } from '../middlewares/AuthMiddleware.js';
-import { validateCostOutFile, validateCostOutInput, validateCostOutReject, validateCostOutStatus } from '../validation/costOut.js';
+import { validateCostOutFile, validateCostOutInput, validateCostOutPayment, validateCostOutReject, validateCostOutStatus } from '../validation/costOut.js';
 
 type AuthedRequest = Request & { user?: { tenantId?: string; userId?: string; role?: string } };
 
@@ -70,8 +70,9 @@ export class CostOutController {
   });
 
   approve = handle(async (req, res, actor) => {
+    const payment = validateCostOutPayment(req.body);
     const proof = validateCostOutFile(req.file, 'paymentProof');
-    res.json(await this.costOuts.approve(actor, projectOf(req), costOutOf(req), proof));
+    res.json(await this.costOuts.approve(actor, projectOf(req), costOutOf(req), proof, payment));
   });
 
   reject = handle(async (req, res, actor) => {

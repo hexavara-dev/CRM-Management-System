@@ -30,9 +30,6 @@ export const SOURCE_LABEL: Record<FinanceTransactionSource, string> = {
   COST_OUT: "Cost Out",
 };
 
-/** Teks referensi sumber; transaksi manual tidak punya referensi. Tautan ke Cost In/Out menyusul bersama integrasinya. */
-export const referenceLabel = (row: FinanceTransaction) => (row.reference ? `${SOURCE_LABEL[row.reference.source]} #${row.reference.id.slice(0, 8)}` : "-");
-
 /** Rekening yang ditampilkan di tabel; transfer menampilkan asal → tujuan. */
 export const accountLabel = (row: FinanceTransaction) => (row.targetAccount ? `${row.account.name} → ${row.targetAccount.name}` : row.account.name);
 

@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormInput } from "@/components/ui/form-input";
+import FormSelect from "@/components/ui/form-select";
 import { type CostInOverview, type CostInRow, useCostInMutations } from "@/hooks/use-cost-in";
+import { accountOptions, useFinanceOptions } from "@/hooks/use-finance-options";
 import { formatRupiah } from "@/lib/helper";
 
 const PROOF_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -28,6 +30,7 @@ const schemaFor = (limit: number | null) =>
         .refine((value) => value <= todayInJakarta(), "Tanggal tidak boleh di masa depan."),
       description: z.string().trim().min(1, "Description wajib diisi.").max(255, "Maksimal 255 karakter."),
       amount: z.union([z.literal(""), z.number()]),
+      accountId: z.string().min(1, "Pilih rekening penerima."),
     })
     .superRefine((value, ctx) => {
       if (value.amount === "" || value.amount <= 0) {
@@ -57,12 +60,15 @@ export function CostInDialog({ projectId, data, costIn, onClose }: { projectId: 
   const { create, update } = useCostInMutations(projectId);
   const save = costIn ? update : create;
   const termin = targetTermin(data, costIn);
+  const finance = useFinanceOptions(true);
+  const accounts = accountOptions(finance.data, projectId);
   const form = useForm<FormValues>({
     resolver: zodResolver(schemaFor(termin ? termin.limit : null)),
     defaultValues: {
       transactionDate: costIn?.transactionDate ?? todayInJakarta(),
       description: costIn?.description ?? "",
       amount: costIn ? Number(costIn.amount) : "",
+      accountId: costIn?.financeTransaction?.account.id ?? "",
     },
   });
   const [proof, setProof] = useState<File | null>(null);
@@ -85,6 +91,7 @@ export function CostInDialog({ projectId, data, costIn, onClose }: { projectId: 
         transactionDate: values.transactionDate,
         description: values.description.trim(),
         amount: values.amount.toFixed(2),
+        accountId: values.accountId,
         proof,
       };
       try {
@@ -132,6 +139,28 @@ export function CostInDialog({ projectId, data, costIn, onClose }: { projectId: 
                 required
                 helperText={termin ? `Sisa tagihan ${termin.label.toLowerCase()}: ${formatRupiah(termin.limit)}` : undefined}
               />
+              <div className="space-y-1.5">
+                <FormSelect
+                  name="accountId"
+                  label="Rekening Penerima"
+                  placeholder="Pilih Rekening"
+                  required
+                  searchable
+                  filterOptionsBySearch
+                  portalInsideDialog
+                  isLoading={finance.isLoading}
+                  options={accounts}
+                />
+                <p className="text-xs text-ink-muted">
+                  {finance.isError
+                    ? "Gagal memuat rekening."
+                    : !finance.isLoading && accounts.length === 0
+                      ? "Belum ada rekening aktif. Tambahkan dulu di Finance › Rekening Kas & Bank."
+                      : costIn && !costIn.financeTransaction
+                        ? "Pemasukan lama: setelah disimpan akan tercatat sebagai penerimaan di rekening ini."
+                        : "Otomatis tercatat sebagai penerimaan Finance yang sudah dikonfirmasi."}
+                </p>
+              </div>
               <FileDropzone
                 label="Bukti Transfer"
                 required={!costIn}

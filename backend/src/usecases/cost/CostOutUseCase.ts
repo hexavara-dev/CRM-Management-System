@@ -1,5 +1,12 @@
 import { Prisma, type CostOutStatus, type PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
+import {
+  assertActiveAccount,
+  assertActiveExpenseCategory,
+  assertFunds,
+  nextTransactionNumber,
+  retryOnNumberConflict,
+} from '../finance/financeAutoTransactions.js';
 import { CostWbsUseCase } from './CostWbsUseCase.js';
 
 /**
@@ -16,6 +23,8 @@ export type CostOutCreateInput = {
   items: CostOutItemInput[];
 };
 export type CostOutFile = { originalname: string; mimetype: string; buffer: Buffer };
+/** Pembayaran saat disetujui: dicatat otomatis sebagai pengeluaran Finance yang sudah dikonfirmasi. */
+export type CostOutPaymentInput = { accountId: string; categoryId: string; paymentDate: Date };
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaClient;
@@ -103,13 +112,21 @@ export class CostOutUseCase {
       },
     });
     if (!row) throw new Error('Pengeluaran not found');
-    const codes = await this.wbsCodes(actor, projectId);
+    const [codes, finance] = await Promise.all([
+      this.wbsCodes(actor, projectId),
+      this.prisma.financeTransaction.findFirst({
+        where: { tenantId: actor.tenantId, source: 'COST_OUT', sourceId: costOutId },
+        select: { id: true, number: true, account: { select: { id: true, code: true, name: true } }, category: { select: { id: true, name: true } } },
+      }),
+    ]);
     return {
       ...this.listRow(row, codes),
       nota: { fileName: row.notaFileName, fileUrl: row.notaFileUrl, fileType: row.notaFileType },
       paymentProof: row.paymentProofFileUrl
         ? { fileName: row.paymentProofFileName, fileUrl: row.paymentProofFileUrl, fileType: row.paymentProofFileType }
         : null,
+      /** Pengeluaran Finance hasil persetujuan; null untuk pengajuan lama atau yang belum disetujui. */
+      financeTransaction: finance,
       reviewedBy: row.reviewedBy,
       reviewedAt: row.reviewedAt,
       rejectionReason: row.rejectionReason,
@@ -280,24 +297,56 @@ export class CostOutUseCase {
   }
 
   /** Menyetujui dengan bukti pembayaran; file dihapus lagi bila status sudah berubah. */
-  async approve(actor: CostOutActor, projectId: string, costOutId: string, proof: CostOutFile) {
+  async approve(actor: CostOutActor, projectId: string, costOutId: string, proof: CostOutFile, payment: CostOutPaymentInput) {
     this.assertApprover(actor);
     await this.findProject(this.prisma, actor, projectId);
     const row = await this.findCostOut(this.prisma, projectId, costOutId);
     if (!OPEN.includes(row.status)) throw new Error('Conflict: pengajuan sudah disetujui atau ditolak');
+    await this.assertPayment(this.prisma, actor.tenantId, payment, D(row.totalAmount));
     const filePath = this.filePath(actor.tenantId, projectId, 'bukti', proof.originalname);
     await this.storage.upload(filePath, proof.buffer);
     const { publicUrl } = this.storage.getPublicUrl(filePath);
     try {
-      await this.transition(costOutId, OPEN, {
-        status: 'APPROVED',
-        reviewedById: actor.userId,
-        reviewedAt: new Date(),
-        rejectionReason: null,
-        paymentProofFileName: proof.originalname,
-        paymentProofFileUrl: publicUrl,
-        paymentProofFileType: proof.mimetype,
-      });
+      await retryOnNumberConflict(() =>
+        this.prisma.$transaction(async (tx) => {
+          const updated = await tx.costOut.updateMany({
+            where: { id: costOutId, status: { in: OPEN } },
+            data: {
+              status: 'APPROVED',
+              reviewedById: actor.userId,
+              reviewedAt: new Date(),
+              rejectionReason: null,
+              paymentProofFileName: proof.originalname,
+              paymentProofFileUrl: publicUrl,
+              paymentProofFileType: proof.mimetype,
+            },
+          });
+          if (updated.count === 0) throw new Error('Conflict: status pengajuan sudah berubah, muat ulang halaman');
+          await this.assertPayment(tx, actor.tenantId, payment, D(row.totalAmount));
+          await tx.financeTransaction.create({
+            data: {
+              tenantId: actor.tenantId,
+              number: await nextTransactionNumber(tx, actor.tenantId, payment.paymentDate),
+              type: 'EXPENSE',
+              status: 'CONFIRMED',
+              source: 'COST_OUT',
+              sourceId: costOutId,
+              transactionDate: payment.paymentDate,
+              amount: D(row.totalAmount),
+              description: row.activityName.slice(0, 255),
+              accountId: payment.accountId,
+              categoryId: payment.categoryId,
+              projectId,
+              createdById: actor.userId,
+              confirmedById: actor.userId,
+              confirmedAt: new Date(),
+              attachments: {
+                create: [{ fileName: proof.originalname.slice(0, 255), fileUrl: publicUrl, fileType: proof.mimetype, fileSize: proof.buffer.length }],
+              },
+            },
+          });
+        }),
+      );
     } catch (error) {
       await this.removeFiles([publicUrl]);
       throw error;
@@ -404,6 +453,13 @@ export class CostOutUseCase {
     if (input.items.some((item) => !allowed.has(item.categoryId))) throw new Error('Invalid items: kategori CBS harus kategori aktif yang dipilih di proyek');
   }
 
+  /** Rekening dan kategori Finance aktif milik company, dan saldo rekening cukup untuk total pengajuan. */
+  private async assertPayment(db: Db, tenantId: string, payment: CostOutPaymentInput, amount: Prisma.Decimal) {
+    await assertActiveAccount(db, tenantId, payment.accountId);
+    await assertActiveExpenseCategory(db, tenantId, payment.categoryId);
+    await assertFunds(db, tenantId, payment.accountId, amount);
+  }
+
   /** Ubah status hanya bila status saat ini masih salah satu `from` (aman terhadap dua penyetuju sekaligus). */
   private async transition(costOutId: string, from: CostOutStatus[], data: Prisma.CostOutUncheckedUpdateManyInput) {
     const updated = await this.prisma.costOut.updateMany({ where: { id: costOutId, status: { in: from } }, data });
@@ -436,7 +492,7 @@ export class CostOutUseCase {
   private async findCostOut(db: Db, projectId: string, costOutId: string) {
     const row = await db.costOut.findFirst({
       where: { id: costOutId, projectId },
-      select: { id: true, status: true, submittedById: true, notaFileUrl: true },
+      select: { id: true, status: true, submittedById: true, notaFileUrl: true, totalAmount: true, activityName: true },
     });
     if (!row) throw new Error('Pengeluaran not found');
     return row;

@@ -1,6 +1,6 @@
 import type { CostOutStatus } from '@prisma/client';
 import { validateBody } from '../../infrastructure/utils/RequestValidation.js';
-import type { CostOutCreateInput, CostOutFile, CostOutItemInput } from '../../usecases/cost/CostOutUseCase.js';
+import type { CostOutCreateInput, CostOutFile, CostOutItemInput, CostOutPaymentInput } from '../../usecases/cost/CostOutUseCase.js';
 import { COST_IN_PROOF_TYPES, todayInJakarta } from './costIn.js';
 
 export const COST_OUT_STATUSES: readonly CostOutStatus[] = ['PENDING', 'IN_REVIEW', 'APPROVED', 'REJECTED'];
@@ -75,6 +75,19 @@ export function validateCostOutFile(file: Express.Multer.File | undefined, field
 }
 
 /** Body `{ reason }` tolak pengeluaran. */
+/** Rekening pembayar dan kategori pengeluaran Finance saat menyetujui; tanggal bayar = hari ini (WIB). */
+export function validateCostOutPayment(input: unknown, now = new Date()): CostOutPaymentInput {
+  const body = validateBody(input, {
+    accountId: { type: 'string', max: 36, required: true },
+    categoryId: { type: 'string', max: 36, required: true },
+  }) as { accountId: string; categoryId: string };
+  const accountId = body.accountId.trim();
+  const categoryId = body.categoryId.trim();
+  if (!accountId) throw new Error('accountId is required');
+  if (!categoryId) throw new Error('categoryId is required');
+  return { accountId, categoryId, paymentDate: new Date(`${todayInJakarta(now)}T00:00:00Z`) };
+}
+
 export function validateCostOutReject(input: unknown): string {
   const body = validateBody(input, { reason: { type: 'string', max: 1000, required: true } }) as { reason: string };
   const reason = body.reason.trim();

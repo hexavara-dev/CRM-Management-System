@@ -53,6 +53,8 @@ import { FinanceExpenseCategoryController } from './presentation/controllers/Fin
 import { FinanceExpenseCategoryUseCase } from './usecases/finance/FinanceExpenseCategoryUseCase.js';
 import { FinanceTransactionController } from './presentation/controllers/FinanceTransactionController.js';
 import { FinanceTransactionUseCase } from './usecases/finance/FinanceTransactionUseCase.js';
+import { FinanceOptionsController } from './presentation/controllers/FinanceOptionsController.js';
+import { FinanceOptionsUseCase } from './usecases/finance/FinanceOptionsUseCase.js';
 import { MAX_FINANCE_ATTACHMENTS } from './presentation/validation/financeTransaction.js';
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
@@ -528,6 +530,8 @@ app.get('/api/cost/finance/expense-categories', authMiddleware, requirePermissio
 app.post('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.create);
 app.put('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.update);
 app.delete('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.remove);
+const financeOptions = new FinanceOptionsController(new FinanceOptionsUseCase(prisma));
+app.get('/api/cost/finance/options', authMiddleware, financeOptions.options);
 const financeTransactions = new FinanceTransactionController(new FinanceTransactionUseCase(prisma));
 const FINANCE_TRX = '/api/cost/finance/transactions';
 const financeAttachments = upload.array('attachments', MAX_FINANCE_ATTACHMENTS);

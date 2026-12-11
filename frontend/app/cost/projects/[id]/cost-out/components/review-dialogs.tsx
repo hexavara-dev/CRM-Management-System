@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { FormProvider, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
 import { FileDropzone } from "@/components/ui/file-dropzone";
+import FormSelect from "@/components/ui/form-select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCostOutMutations } from "@/hooks/use-cost-out";
+import { accountOptions, useFinanceOptions } from "@/hooks/use-finance-options";
 import { formatRupiah } from "@/lib/helper";
 import { checkCostFile } from "./cost-out-dialog";
 
@@ -28,17 +31,24 @@ function Shell({ title, description, busy, onClose, children, footer }: { title:
   );
 }
 
-/** Setujui pengajuan: bukti pembayaran wajib diunggah (sama dengan backend). */
+/**
+ * Setujui pengajuan: rekening pembayar, kategori pengeluaran Finance, dan bukti pembayaran wajib (sama dengan backend).
+ * Persetujuan otomatis tercatat sebagai pengeluaran Finance yang sudah dikonfirmasi.
+ */
 export function ApproveCostOutDialog({ projectId, target, onClose, onDone }: { projectId: string; target: Target; onClose: () => void; onDone?: () => void }) {
   const { approve } = useCostOutMutations(projectId);
+  const finance = useFinanceOptions(true);
+  const form = useForm<{ accountId: string; categoryId: string }>({ defaultValues: { accountId: "", categoryId: "" } });
   const [proof, setProof] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
     const problem = checkCostFile(proof, "Bukti pembayaran");
     setError(problem);
-    if (problem || !proof) return;
+    const valid = await form.trigger();
+    if (problem || !proof || !valid) return;
+    const { accountId, categoryId } = form.getValues();
     try {
-      await approve.mutateAsync({ id: target.id, proof });
+      await approve.mutateAsync({ id: target.id, proof, accountId, categoryId });
       onClose();
       onDone?.();
     } catch {
@@ -48,7 +58,7 @@ export function ApproveCostOutDialog({ projectId, target, onClose, onDone }: { p
   return (
     <Shell
       title="Approve Cost Out"
-      description={`${target.activityName} · ${formatRupiah(Number(target.totalAmount))}. Unggah bukti pembayaran untuk menyetujui.`}
+      description={`${target.activityName} · ${formatRupiah(Number(target.totalAmount))}. Pilih rekening pembayar dan unggah bukti pembayaran untuk menyetujui.`}
       busy={approve.isPending}
       onClose={onClose}
       footer={
@@ -62,6 +72,39 @@ export function ApproveCostOutDialog({ projectId, target, onClose, onDone }: { p
         </>
       }
     >
+      <FormProvider {...form}>
+        <div className="space-y-4 pb-3">
+          <FormSelect
+            name="accountId"
+            label="Dibayar dari Rekening"
+            placeholder="Pilih Rekening"
+            required
+            searchable
+            filterOptionsBySearch
+            portalInsideDialog
+            validation={{ required: "Pilih rekening pembayar." }}
+            isLoading={finance.isLoading}
+            options={accountOptions(finance.data, projectId)}
+          />
+          <FormSelect
+            name="categoryId"
+            label="Kategori Pengeluaran"
+            placeholder="Pilih Kategori"
+            required
+            searchable
+            filterOptionsBySearch
+            portalInsideDialog
+            validation={{ required: "Pilih kategori pengeluaran." }}
+            isLoading={finance.isLoading}
+            options={(finance.data?.expenseCategories ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))}
+          />
+          {finance.isError && <ErrorText>Gagal memuat rekening dan kategori.</ErrorText>}
+          {finance.data && (!finance.data.accounts.length || !finance.data.expenseCategories.length) && (
+            <p className="text-xs text-warning">Tambahkan rekening dan kategori pengeluaran aktif dulu di menu Finance.</p>
+          )}
+          <p className="text-xs text-ink-muted">Saldo rekening harus cukup. Persetujuan otomatis tercatat sebagai pengeluaran Finance.</p>
+        </div>
+      </FormProvider>
       <FileDropzone
         label="Bukti Pembayaran"
         required

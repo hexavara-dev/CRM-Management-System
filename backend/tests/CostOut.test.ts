@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { Prisma } from '@prisma/client';
 import { CostOutUseCase, itemTotal, type CostOutActor } from '../src/usecases/cost/CostOutUseCase.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
@@ -8,6 +9,7 @@ const PM: CostOutActor = { tenantId: 't-1', userId: 'u-pm', seeAll: true, canCre
 const MANDOR: CostOutActor = { tenantId: 't-1', userId: 'u-md', seeAll: false, canCreate: true, canApprove: false };
 const VIEWER: CostOutActor = { tenantId: 't-1', userId: 'u-v', seeAll: false, canCreate: false, canApprove: false };
 const T0 = new Date('2026-01-01T00:00:00Z');
+const PAY = { accountId: 'acc-1', categoryId: 'fc-1', paymentDate: new Date('2026-12-11T00:00:00Z') };
 const NOTA = { originalname: 'nota toko.pdf', mimetype: 'application/pdf', buffer: Buffer.from('x') };
 const INPUT = {
   wbsItemId: 'w-leaf',
@@ -48,7 +50,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function setup(over: { project?: unknown; costOut?: unknown; wbsLeaf?: unknown; vendor?: unknown; updated?: number } = {}) {
+function setup(over: { project?: unknown; costOut?: unknown; wbsLeaf?: unknown; vendor?: unknown; updated?: number; balance?: number } = {}) {
   const project = 'project' in over ? over.project : { id: 'p-1', name: 'Gudang', budget: '1000000.00' };
   const storage = {
     upload: fn({}),
@@ -83,6 +85,9 @@ function setup(over: { project?: unknown; costOut?: unknown; wbsLeaf?: unknown; 
       deleteMany: fn({ count: 1 }),
     },
     costOutItem: { deleteMany: fn({}), createMany: fn({}) },
+    financeAccount: { findFirst: fn({ id: 'acc-1', isActive: true, openingBalance: new Prisma.Decimal(over.balance ?? 10_000_000) }) },
+    financeExpenseCategory: { findFirst: fn({ isActive: true }) },
+    financeTransaction: { findFirst: fn(null), groupBy: fn([]), create: fn({}) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, storage, useCase: new CostOutUseCase(prisma as never, storage as never) };
@@ -159,7 +164,7 @@ describe('CostOutUseCase', () => {
     const { storage, useCase } = setup();
     await expect(useCase.create(VIEWER, 'p-1', INPUT, NOTA)).rejects.toThrow('Unauthorized');
     await expect(useCase.process(MANDOR, 'p-1', 'co-1')).rejects.toThrow('Unauthorized');
-    await expect(useCase.approve(MANDOR, 'p-1', 'co-1', NOTA)).rejects.toThrow('Unauthorized');
+    await expect(useCase.approve(MANDOR, 'p-1', 'co-1', NOTA, PAY)).rejects.toThrow('Unauthorized');
     await expect(useCase.reject(MANDOR, 'p-1', 'co-1', 'x')).rejects.toThrow('Unauthorized');
     await expect(useCase.approvals(MANDOR)).rejects.toThrow('Unauthorized');
     expect(storage.upload).not.toHaveBeenCalled();
@@ -169,12 +174,38 @@ describe('CostOutUseCase', () => {
     const { prisma, storage, useCase } = setup();
     await useCase.process(PM, 'p-1', 'co-1');
     expect(prisma.costOut.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'co-1', status: { in: ['PENDING'] } }, data: { status: 'IN_REVIEW', reviewedById: 'u-pm' } });
-    await useCase.approve(PM, 'p-1', 'co-1', { ...NOTA, originalname: 'transfer.png', mimetype: 'image/png' });
+    await useCase.approve(PM, 'p-1', 'co-1', { ...NOTA, originalname: 'transfer.png', mimetype: 'image/png' }, PAY);
     expect(storage.upload.mock.calls[0][0]).toMatch(/cost-out\/bukti\/\d+_transfer\.png$/);
     expect(prisma.costOut.updateMany.mock.calls[1][0]).toMatchObject({
       where: { status: { in: ['PENDING', 'IN_REVIEW'] } },
       data: { status: 'APPROVED', paymentProofFileName: 'transfer.png', paymentProofFileType: 'image/png', rejectionReason: null },
     });
+    const expense = prisma.financeTransaction.create.mock.calls[0][0].data;
+    expect(expense).toMatchObject({
+      tenantId: 't-1',
+      number: 'TRX-202612-0001',
+      type: 'EXPENSE',
+      status: 'CONFIRMED',
+      source: 'COST_OUT',
+      sourceId: 'co-1',
+      accountId: 'acc-1',
+      categoryId: 'fc-1',
+      projectId: 'p-1',
+      description: 'Beli semen',
+      transactionDate: PAY.paymentDate,
+    });
+    expect(expense.amount.toFixed(2)).toBe('652560.00');
+    expect(expense.attachments.create[0]).toMatchObject({ fileName: 'transfer.png', fileType: 'image/png' });
+  });
+
+  it('refuses to approve when the paying account balance is short, before uploading', async () => {
+    const { prisma, storage, useCase } = setup({ balance: 500000 });
+    await expect(useCase.approve(PM, 'p-1', 'co-1', NOTA, PAY)).rejects.toThrow('saldo rekening tidak cukup');
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect(prisma.costOut.updateMany).not.toHaveBeenCalled();
+    const inactive = setup();
+    inactive.prisma.financeExpenseCategory.findFirst.mockResolvedValue({ isActive: false });
+    await expect(inactive.useCase.approve(PM, 'p-1', 'co-1', NOTA, PAY)).rejects.toThrow('kategori pengeluaran sudah nonaktif');
   });
 
   it('rejects with a reason', async () => {
@@ -185,10 +216,10 @@ describe('CostOutUseCase', () => {
 
   it('refuses to approve a decided cost out and cleans up when the status changed meanwhile', async () => {
     const decided = setup({ costOut: row({ status: 'APPROVED' }) });
-    await expect(decided.useCase.approve(PM, 'p-1', 'co-1', NOTA)).rejects.toThrow('Conflict');
+    await expect(decided.useCase.approve(PM, 'p-1', 'co-1', NOTA, PAY)).rejects.toThrow('Conflict');
     expect(decided.storage.upload).not.toHaveBeenCalled();
     const raced = setup({ updated: 0 });
-    await expect(raced.useCase.approve(PM, 'p-1', 'co-1', NOTA)).rejects.toThrow('Conflict: status pengajuan sudah berubah');
+    await expect(raced.useCase.approve(PM, 'p-1', 'co-1', NOTA, PAY)).rejects.toThrow('Conflict: status pengajuan sudah berubah');
     expect(raced.storage.remove).toHaveBeenCalledTimes(1);
     await expect(raced.useCase.process(PM, 'p-1', 'co-1')).rejects.toThrow('Conflict');
   });
@@ -305,6 +336,17 @@ describe('cost out validation', () => {
   ])('rejects %s', async (_name, over, message) => {
     const { validateCostOutInput } = await import('../src/presentation/validation/costOut.js');
     expect(() => validateCostOutInput(body(over), NOW)).toThrow(message);
+  });
+
+  it('reads the paying account and category, dated today in Jakarta', async () => {
+    const { validateCostOutPayment } = await import('../src/presentation/validation/costOut.js');
+    expect(validateCostOutPayment({ accountId: ' acc-1 ', categoryId: 'fc-1' }, NOW)).toEqual({
+      accountId: 'acc-1',
+      categoryId: 'fc-1',
+      paymentDate: new Date('2026-12-11T00:00:00Z'),
+    });
+    expect(() => validateCostOutPayment({ accountId: 'acc-1' }, NOW)).toThrow('categoryId');
+    expect(() => validateCostOutPayment({ accountId: 'acc-1', categoryId: 'fc-1', tenantId: 'x' }, NOW)).toThrow('Unsupported field');
   });
 
   it('requires files, a reject reason and a known status filter', async () => {

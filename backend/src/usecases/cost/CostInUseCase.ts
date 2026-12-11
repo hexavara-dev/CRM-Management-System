@@ -1,5 +1,6 @@
 import { Prisma, type CostTerminCategory, type PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
+import { assertActiveAccount, assertNotNegative, nextTransactionNumber, retryOnNumberConflict } from '../finance/financeAutoTransactions.js';
 
 /** canCreate = cost.in.create; seeAll = cost.projects.manage (melihat semua proyek company). */
 export type CostInActor = { tenantId: string; userId: string; seeAll: boolean; canCreate: boolean };
@@ -9,12 +10,15 @@ export type CostInCreateInput = {
   transactionDate: Date;
   description: string;
   amount: number;
+  /** Rekening kas/bank penerima; pemasukan otomatis tercatat sebagai penerimaan Finance yang sudah dikonfirmasi. */
+  accountId: string;
 };
 export type CostInProof = { originalname: string; mimetype: string; buffer: Buffer };
 export type CostTerminPaymentStatus = 'PAID' | 'PARTIAL' | 'UNPAID';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaClient;
+type ProofFile = { fileName: string; fileUrl: string; fileType: string; fileSize: number };
 type TerminRow = { id: string; category: CostTerminCategory; sequence: number; nominal: Prisma.Decimal | string; received: Prisma.Decimal };
 
 const D = (value: Prisma.Decimal | string | number) => new Prisma.Decimal(value);
@@ -55,6 +59,11 @@ export class CostInUseCase {
       }),
     ]);
 
+    const finance = await this.prisma.financeTransaction.findMany({
+      where: { tenantId: actor.tenantId, source: 'COST_IN', sourceId: { in: costIns.map((costIn) => costIn.id) } },
+      select: { id: true, sourceId: true, number: true, account: { select: { id: true, code: true, name: true } } },
+    });
+    const financeBySource = new Map(finance.map((row) => [row.sourceId, row]));
     const terminRows = this.numbered(termins).map(({ termin, number }) => {
       const nominal = D(termin.nominal);
       return {
@@ -91,6 +100,11 @@ export class CostInUseCase {
         proofFileType: costIn.proofFileType,
         createdAt: costIn.createdAt,
         createdBy: costIn.createdBy,
+        /** Penerimaan Finance hasil pemasukan ini; null untuk pemasukan lama sebelum modul Finance. */
+        financeTransaction: (() => {
+          const link = financeBySource.get(costIn.id);
+          return link ? { id: link.id, number: link.number, account: link.account } : null;
+        })(),
         allocations: costIn.allocations.map((allocation) => ({
           terminId: allocation.terminId,
           label: labelById.get(allocation.terminId) ?? '-',
@@ -114,10 +128,10 @@ export class CostInUseCase {
     const publicUrl = await this.storeProof(actor, projectId, proof);
 
     try {
-      await this.prisma.$transaction(async (tx) => {
+      await retryOnNumberConflict(() => this.prisma.$transaction(async (tx) => {
         const project = await this.findProject(tx, actor, projectId);
         const target = await this.resolveTermin(tx, project, input);
-        await tx.costIn.create({
+        const costIn = await tx.costIn.create({
           data: {
             projectId,
             category: target?.category ?? 'TERMIN',
@@ -130,8 +144,10 @@ export class CostInUseCase {
             createdById: actor.userId,
             ...(target ? { allocations: { create: [{ terminId: target.id, amount: input.amount }] } } : {}),
           },
+          select: { id: true },
         });
-      });
+        await this.syncIncome(tx, actor, projectId, costIn.id, input, this.proofFile(proof, publicUrl));
+      }));
     } catch (error) {
       await this.removeFile(publicUrl);
       throw error;
@@ -148,7 +164,7 @@ export class CostInUseCase {
     const publicUrl = proof ? await this.storeProof(actor, projectId, proof) : null;
 
     try {
-      await this.prisma.$transaction(async (tx) => {
+      await retryOnNumberConflict(() => this.prisma.$transaction(async (tx) => {
         const project = await this.findProject(tx, actor, projectId);
         const target = await this.resolveTermin(tx, project, input, costInId);
         await tx.costInAllocation.deleteMany({ where: { costInId } });
@@ -163,7 +179,8 @@ export class CostInUseCase {
             ...(target ? { allocations: { create: [{ terminId: target.id, amount: input.amount }] } } : {}),
           },
         });
-      });
+        await this.syncIncome(tx, actor, projectId, costInId, input, proof && publicUrl ? this.proofFile(proof, publicUrl) : undefined);
+      }));
     } catch (error) {
       if (publicUrl) await this.removeFile(publicUrl);
       throw error;
@@ -178,9 +195,70 @@ export class CostInUseCase {
     await this.findProject(this.prisma, actor, projectId);
     const costIn = await this.prisma.costIn.findFirst({ where: { id: costInId, projectId }, select: { id: true, proofFileUrl: true } });
     if (!costIn) throw new Error('Pemasukan not found');
-    await this.prisma.costIn.delete({ where: { id: costInId } });
+    await this.prisma.$transaction(async (tx) => {
+      const link = await tx.financeTransaction.findFirst({ where: { tenantId: actor.tenantId, source: 'COST_IN', sourceId: costInId }, select: { id: true, accountId: true } });
+      await tx.costIn.delete({ where: { id: costInId } });
+      if (link) {
+        await tx.financeTransaction.delete({ where: { id: link.id } });
+        await assertNotNegative(tx, actor.tenantId, link.accountId);
+      }
+    });
     await this.removeFile(costIn.proofFileUrl);
     return this.overview(actor, projectId);
+  }
+
+  /**
+   * Penerimaan Finance (CONFIRMED, sumber COST_IN) yang mengikuti pemasukan. Bukti pemasukan dipakai sebagai lampirannya.
+   * Pemasukan lama tanpa penerimaan dibuatkan saat pertama kali diubah. Rekening lama tidak boleh menjadi minus
+   * bila nominal diturunkan atau rekening dipindah.
+   */
+  private async syncIncome(tx: Tx, actor: CostInActor, projectId: string, costInId: string, input: CostInCreateInput, proof?: ProofFile) {
+    const existing = await tx.financeTransaction.findFirst({
+      where: { tenantId: actor.tenantId, source: 'COST_IN', sourceId: costInId },
+      select: { id: true, accountId: true, amount: true },
+    });
+    if (!existing || existing.accountId !== input.accountId) await assertActiveAccount(tx, actor.tenantId, input.accountId);
+    const data = {
+      transactionDate: input.transactionDate,
+      amount: D(input.amount),
+      description: input.description.slice(0, 255),
+      accountId: input.accountId,
+      projectId,
+    };
+    if (existing) {
+      await tx.financeTransaction.update({ where: { id: existing.id }, data });
+      if (proof) {
+        await tx.financeTransactionAttachment.deleteMany({ where: { transactionId: existing.id } });
+        await tx.financeTransactionAttachment.create({ data: { ...proof, transactionId: existing.id } });
+      }
+      if (existing.accountId !== input.accountId || D(input.amount).lt(existing.amount)) await assertNotNegative(tx, actor.tenantId, existing.accountId);
+      return;
+    }
+    const file = proof ?? (await this.currentProof(tx, costInId));
+    await tx.financeTransaction.create({
+      data: {
+        ...data,
+        tenantId: actor.tenantId,
+        number: await nextTransactionNumber(tx, actor.tenantId, input.transactionDate),
+        type: 'INCOME',
+        status: 'CONFIRMED',
+        source: 'COST_IN',
+        sourceId: costInId,
+        createdById: actor.userId,
+        confirmedById: actor.userId,
+        confirmedAt: new Date(),
+        attachments: { create: [file] },
+      },
+    });
+  }
+
+  private proofFile(proof: CostInProof, fileUrl: string): ProofFile {
+    return { fileName: proof.originalname.slice(0, 255), fileUrl, fileType: proof.mimetype, fileSize: proof.buffer.length };
+  }
+
+  private async currentProof(tx: Tx, costInId: string): Promise<ProofFile> {
+    const row = await tx.costIn.findUniqueOrThrow({ where: { id: costInId }, select: { proofFileName: true, proofFileUrl: true, proofFileType: true } });
+    return { fileName: row.proofFileName, fileUrl: row.proofFileUrl, fileType: row.proofFileType, fileSize: 0 };
   }
 
   private assertCreator(actor: CostInActor) {

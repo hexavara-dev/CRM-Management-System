@@ -102,7 +102,7 @@ describe('FinanceTransactionUseCase', () => {
     await expect(setup().useCase.create(ADMIN, input({ type: 'TRANSFER', categoryId: null, targetAccountId: 'a-1' }), [FILE])).rejects.toThrow(/harus berbeda/);
     await expect(setup({ accountActive: false }).useCase.create(ADMIN, input(), [FILE])).rejects.toThrow(/nonaktif/);
     await expect(setup().useCase.create(ADMIN, input(), [])).rejects.toThrow(/attachments is required/);
-    await expect(setup().useCase.create(VIEWER, input(), [FILE])).rejects.toThrow(/Forbidden/);
+    await expect(setup().useCase.create(VIEWER, input(), [FILE])).rejects.toThrow(/Unauthorized/);
   });
 
   it('rejects outflows above the confirmed balance but allows income', async () => {

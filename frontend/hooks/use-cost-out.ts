@@ -35,6 +35,8 @@ export interface CostOutRow {
 export interface CostOutDetail extends CostOutRow {
   nota: FileRef;
   paymentProof: FileRef | null;
+  /** Pengeluaran Finance hasil persetujuan; null untuk pengajuan lama atau yang belum disetujui. */
+  financeTransaction: { id: string; number: string; account: { id: string; code: string; name: string }; category: { id: string; name: string } | null } | null;
   reviewedBy: UserRef;
   reviewedAt: string | null;
   rejectionReason: string | null;
@@ -148,6 +150,8 @@ export function useCostOutMutations(projectId: string) {
     if (detail) queryClient.setQueryData(detailKey(user?.tenantId, projectId, detail.id), detail);
     queryClient.invalidateQueries({ queryKey: listKey(user?.tenantId, projectId) });
     queryClient.invalidateQueries({ queryKey: approvalsKey(user?.tenantId) });
+    queryClient.invalidateQueries({ queryKey: ["finance-transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["finance-accounts"] });
   };
   const failed = (fallback: string) => (error: unknown) => {
     toast.error(errorMessage(error, fallback));
@@ -184,8 +188,10 @@ export function useCostOutMutations(projectId: string) {
   });
 
   const approve = useMutation({
-    mutationFn: async ({ id, proof }: { id: string; proof: File }) => {
+    mutationFn: async ({ id, proof, accountId, categoryId }: { id: string; proof: File; accountId: string; categoryId: string }) => {
       const form = new FormData();
+      form.append("accountId", accountId);
+      form.append("categoryId", categoryId);
       form.append("paymentProof", proof);
       return (await api.post<CostOutDetail>(`${base}/${id}/approve`, form)).data;
     },

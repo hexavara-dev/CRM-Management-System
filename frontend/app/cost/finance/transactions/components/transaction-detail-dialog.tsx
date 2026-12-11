@@ -11,7 +11,8 @@ import { type FinanceTransactionDetail, type FinanceTransactionStatus, useFinanc
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
-import { STATUS_CLASS, STATUS_LABEL, TYPE_CLASS, TYPE_LABEL, formatTrxDate, personLabel, referenceLabel } from "./types";
+import { STATUS_CLASS, STATUS_LABEL, TYPE_CLASS, TYPE_LABEL, formatTrxDate, personLabel } from "./types";
+import { ReferenceLink } from "./reference-link";
 
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -77,7 +78,9 @@ export function TransactionDetailDialog({ id, onClose, onEdit }: { id: string; o
                 )}
                 <Card title="Informasi Transaksi">
                   <Field label="No. Transaksi">{row.number}</Field>
-                  <Field label="Referensi">{referenceLabel(row)}</Field>
+                  <Field label="Referensi">
+                    <ReferenceLink row={row} onNavigate={onClose} />
+                  </Field>
                   <Field label="Tanggal">{formatTrxDate(row.transactionDate)}</Field>
                   {transfer ? (
                     <Field label="Rekening Tujuan">{row.targetAccount?.name ?? "-"}</Field>
