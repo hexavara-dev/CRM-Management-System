@@ -9,13 +9,13 @@ import { useMemo, useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useLeads } from "@/hooks/use-leads";
 import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
 import { type PipelineStage, usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { useUsers } from "@/hooks/use-users";
 import { cn } from "@/lib/utils";
@@ -153,7 +153,7 @@ export function LeadsPipelineTab({
   );
   const { users } = useUsers();
   const { sources } = useActiveLeadSources();
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const projects = projectsQuery.data?.data ?? [];
   const labelsQuery = useLeadLabels(undefined, 1, 100);
   const labels = (labelsQuery.data?.data ?? []).filter((label) => label.isActive);
@@ -208,25 +208,19 @@ export function LeadsPipelineTab({
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium">Product</span>
-            <Select value={projectId} onValueChange={setProjectId} disabled={projectsQuery.isLoading}><SelectTrigger aria-label="Filter product"><SelectValue placeholder="Semua Product" /></SelectTrigger><SelectContent><SelectItem value="all">Semua Product</SelectItem>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}{!projectsQuery.isLoading && projects.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Belum ada Product aktif</p>}</SelectContent></Select>
+            <SearchableSelect value={projectId === "all" ? undefined : projectId} onChange={(value) => setProjectId(value ?? "all")} placeholder="Semua Product" options={projects.map((project) => ({ value: project.id, label: project.name }))} loading={projectsQuery.isLoading} searchPlaceholder="Cari product..." triggerClassName="h-9 text-sm" />
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium">Assigned Sales</span>
-            <Select value={salesId} onValueChange={setSalesId} disabled={user?.role !== "owner"}>
-              <SelectTrigger aria-label="Filter assigned sales"><SelectValue placeholder="Semua Sales" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">Semua Sales</SelectItem>{users.map((sales) => <SelectItem key={sales.id} value={sales.id}>{sales.name}</SelectItem>)}</SelectContent>
-            </Select>
+            <SearchableSelect value={salesId === "all" ? undefined : salesId} onChange={(value) => setSalesId(value ?? "all")} placeholder="Semua Sales" options={users.map((sales) => ({ value: sales.id, label: sales.name }))} disabled={user?.role !== "owner"} searchPlaceholder="Cari sales..." triggerClassName="h-9 text-sm" />
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium">Asal Leads</span>
-            <Select value={sourceId} onValueChange={setSourceId}>
-              <SelectTrigger aria-label="Filter asal Leads"><SelectValue placeholder="Semua Sumber" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">Semua Sumber</SelectItem>{sources.map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}</SelectContent>
-            </Select>
+            <SearchableSelect value={sourceId === "all" ? undefined : sourceId} onChange={(value) => setSourceId(value ?? "all")} placeholder="Semua Sumber" options={sources.map((source) => ({ value: source.id, label: source.name }))}  searchPlaceholder="Cari sumber..." triggerClassName="h-9 text-sm" />
           </label>
           <label className="space-y-1">
             <span className="block text-xs font-medium">Label</span>
-            <Select value={labelId} onValueChange={setLabelId} disabled={labelsQuery.isLoading}><SelectTrigger aria-label="Filter label"><SelectValue placeholder={labelsQuery.isLoading ? "Memuat label..." : "Semua Label"} /></SelectTrigger><SelectContent><SelectItem value="all">Semua Label</SelectItem>{labels.map((label) => <SelectItem key={label.id} value={label.id}>{label.name}</SelectItem>)}</SelectContent></Select>
+            <SearchableSelect value={labelId === "all" ? undefined : labelId} onChange={(value) => setLabelId(value ?? "all")} placeholder="Semua Label" options={labels.map((label) => ({ value: label.id, label: label.name }))} loading={labelsQuery.isLoading} searchPlaceholder="Cari label..." triggerClassName="h-9 text-sm" />
           </label>
         </div>
       </div>

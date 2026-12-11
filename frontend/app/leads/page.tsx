@@ -38,13 +38,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
@@ -58,8 +52,6 @@ import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { useLeadsTable } from "@/hooks/use-leads-table";
-import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
-import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
 import { apiErrorMessage } from "@/lib/api-error";
 import { hasPermission } from "@/lib/permissions";
 import { useLocations } from "@/hooks/use-locations";
@@ -174,9 +166,6 @@ export default function LeadsPage() {
     error,
     updateLead,
     serverPagination,
-    transitionLeadStage,
-    transitionLeadStageWithViewing,
-    isTransitioningStage,
   } =
     useLeadsTable({
       filters: {
@@ -197,13 +186,6 @@ export default function LeadsPage() {
   const stages = (pipelineStagesQuery.data ?? []).filter(
     (stage) => stage.isActive,
   );
-  // Pindah fase dari tabel memakai alur yang sama dengan Pipeline (evidence, maju satu fase, jadwal visit).
-  const stageMove = useLeadStageMove({
-    stages,
-    transitionLeadStage,
-    transitionLeadStageWithViewing,
-    saving: isTransitioningStage,
-  });
   const { locations } = useLocations();
   const { users } = useUsers();
   const { sources } = useActiveLeadSources();
@@ -249,13 +231,13 @@ export default function LeadsPage() {
       {
         id: "project",
         header: "Product Diminati",
-        size: 150,
+        size: 200,
         accessorFn: (row) => row.project?.name || row.location?.name || "-",
         cell: ({ row }) =>
           row.original.project?.name || row.original.location?.name ? (
             <span
               title={row.original.project?.name || row.original.location?.name}
-              className="block max-w-40 truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]"
+              className="block max-w-full truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]"
             >
               {row.original.project?.name || row.original.location?.name}
             </span>
@@ -304,48 +286,16 @@ export default function LeadsPage() {
       {
         id: "stage",
         header: "Fase Leads",
-        size: 105,
+        size: 130,
         accessorFn: (row) => row.stage?.name || "-",
-        cell: ({ row }) => {
-          const lead = row.original;
-          if (!lead.stage) return "-";
-          const color = resolvePipelineColor(lead.stage.color, "#E8EDF5");
-          if (!canUpdateLead) {
-            return <Badge colorHex={lead.stage.color || "#E8EDF5"}>{lead.stage.name}</Badge>;
-          }
-          return (
-            <Select
-              value={lead.stage.id}
-              disabled={isTransitioningStage}
-              onValueChange={(stageId) => {
-                const target = stageMove.sortedStages.find((stage) => stage.id === stageId);
-                if (target) void stageMove.requestMove(lead, target);
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                aria-label={`Fase Lead ${lead.customer.firstName}`}
-                onClick={(e) => e.stopPropagation()}
-                className="h-7 w-full max-w-36 gap-1 rounded-md border-[#E4E7EC] px-2 text-[11px] font-medium"
-              >
-                <span className="truncate rounded px-1.5 py-0.5" style={{ backgroundColor: color, color: pipelineTextColor(color) }}>
-                  {lead.stage.name}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                {stageMove.sortedStages.map((stage) => {
-                  const state = leadStageMoveState(lead, stage, stageMove.sortedStages);
-                  return (
-                    <SelectItem key={stage.id} value={stage.id} disabled={state === "blocked"}>
-                      {stage.name}
-                      {state === "evidence" ? " · perlu evidence" : state === "blocked" ? " · lewati fase" : ""}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          );
-        },
+        cell: ({ row }) =>
+          row.original.stage ? (
+            <Badge colorHex={row.original.stage.color || "#E8EDF5"}>
+              {row.original.stage.name}
+            </Badge>
+          ) : (
+            "-"
+          ),
       },
       {
         id: "source",
@@ -419,7 +369,7 @@ export default function LeadsPage() {
         },
       },
     ],
-    [canDeleteLead, canUpdateLead, router, stageMove, isTransitioningStage],
+    [canDeleteLead, canUpdateLead, router],
   );
 
   const locationOptions = useMemo(
@@ -598,125 +548,74 @@ export default function LeadsPage() {
                     </label>
                     <label className="space-y-1">
                       <span className="block text-xs font-medium">Product</span>
-                      <Select
-                        value={projectFilter}
-                        onValueChange={setProjectFilter}
-                        disabled={projectsQuery.isLoading}
-                      >
-                        <SelectTrigger aria-label="Filter project">
-                          <SelectValue placeholder="Semua Product" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Semua Product</SelectItem>
-                          {projectOptions.map((project) => (
-                            <SelectItem
-                              key={project.value}
-                              value={project.value}
-                            >
-                              {project.label}
-                            </SelectItem>
-                          ))}
-                          {!projectsQuery.isLoading &&
-                            projectOptions.length === 0 && (
-                              <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                                Belum ada Project aktif
-                              </p>
-                            )}
-                        </SelectContent>
-                      </Select>
+                      <SearchableSelect
+                        value={projectFilter === "all" ? undefined : projectFilter}
+                        onChange={(value) => setProjectFilter(value ?? "all")}
+                        placeholder="Semua Product"
+                        options={projectOptions}
+                        loading={projectsQuery.isLoading}
+                        searchPlaceholder="Cari product..."
+                        triggerClassName="h-9 text-sm"
+                      />
                     </label>
                     <label className="space-y-1">
                       <span className="block text-xs font-medium">
                         Tahapan Pipeline
                       </span>
-                      <Select
-                        value={stageFilter}
-                        onValueChange={setStageFilter}
-                      >
-                        <SelectTrigger aria-label="Filter tahapan pipeline">
-                          <SelectValue placeholder="Semua Tahapan" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Semua Tahapan</SelectItem>
-                          {stages.map((stage) => (
-                            <SelectItem key={stage.id} value={stage.id}>
-                              {stage.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableSelect
+                        value={stageFilter === "all" ? undefined : stageFilter}
+                        onChange={(value) => setStageFilter(value ?? "all")}
+                        placeholder="Semua Tahapan"
+                        options={stages.map((stage) => ({ value: stage.id, label: stage.name }))}
+                        loading={pipelineStagesQuery.isLoading}
+                        searchPlaceholder="Cari tahapan..."
+                        triggerClassName="h-9 text-sm"
+                      />
                     </label>
                     <label className="space-y-1">
                       <span className="block text-xs font-medium">Prospek</span>
-                      <Select
-                        value={prospectFilter}
-                        onValueChange={setProspectFilter}
-                      >
-                        <SelectTrigger aria-label="Filter prospek">
-                          <SelectValue placeholder="Semua Prospek" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Semua Prospek</SelectItem>
-                          {leadLabels.map((label) => (
-                            <SelectItem key={label.id} value={label.id}>
-                              <span className="inline-flex items-center gap-2">
-                                <LabelBadge
-                                  name={label.name}
-                                  color={label.color}
-                                  icon={label.icon}
-                                />
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableSelect
+                        value={prospectFilter === "all" ? undefined : prospectFilter}
+                        onChange={(value) => setProspectFilter(value ?? "all")}
+                        placeholder="Semua Prospek"
+                        options={leadLabels.map((label) => ({ value: label.id, label: label.name }))}
+                        loading={leadLabelsQuery.isLoading}
+                        searchPlaceholder="Cari prospek..."
+                        triggerClassName="h-9 text-sm"
+                      />
                     </label>
                     <label className="space-y-1">
                       <span className="block text-xs font-medium">
                         Assigned Sales
                       </span>
-                      <Select
-                        value={salesFilter}
-                        onValueChange={setSalesFilter}
+                      <SearchableSelect
+                        value={salesFilter === "all" ? undefined : salesFilter}
+                        onChange={(value) => setSalesFilter(value ?? "all")}
+                        placeholder="Semua Sales"
+                        options={users.map((sales) => ({ value: sales.id, label: sales.name }))}
+                        loading={false}
                         disabled={user?.role !== "owner"}
-                      >
-                        <SelectTrigger aria-label="Filter assigned sales">
-                          <SelectValue placeholder="Semua Sales" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Semua Sales</SelectItem>
-                          {users.map((sales) => (
-                            <SelectItem key={sales.id} value={sales.id}>
-                              {sales.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        searchPlaceholder="Cari sales..."
+                        triggerClassName="h-9 text-sm"
+                      />
                     </label>
                     <label className="space-y-1">
                       <span className="block text-xs font-medium">
                         Asal Leads
                       </span>
-                      <Select
-                        value={sourceFilter}
-                        onValueChange={setSourceFilter}
-                      >
-                        <SelectTrigger aria-label="Filter asal Leads">
-                          <SelectValue placeholder="Semua Sumber" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">Semua Sumber</SelectItem>
-                          {sources.map((source) => (
-                            <SelectItem key={source.id} value={source.id}>
-                              {source.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <SearchableSelect
+                        value={sourceFilter === "all" ? undefined : sourceFilter}
+                        onChange={(value) => setSourceFilter(value ?? "all")}
+                        placeholder="Semua Sumber"
+                        options={sources.map((source) => ({ value: source.id, label: source.name }))}
+                        loading={false}
+                        searchPlaceholder="Cari sumber..."
+                        triggerClassName="h-9 text-sm"
+                      />
                     </label>
                   </div>
                   <SidebarAwareLeadsTable>
-                    {(isSidebarCollapsed) => (
+                    {() => (
                       <DataTable
                         columns={columns}
                         data={leads}
@@ -733,7 +632,7 @@ export default function LeadsPage() {
                         tableContainerClassName="lg:min-h-0 lg:flex-1 [&_th]:!px-2 [&_td]:!px-2 [&_th]:!py-1.5 [&_td]:!py-1.5 [&_th]:!text-[11px] [&_td]:!text-[11px] [&_.lead-list-label]:!gap-1 [&_.lead-list-label]:!px-1.5 [&_.lead-list-label]:!py-0.5 [&_.lead-list-label]:!text-[10px]"
                         compact
                         useColumnSizing
-                        fillAvailableWidth={isSidebarCollapsed}
+                        fillAvailableWidth
                       />
                     )}
                   </SidebarAwareLeadsTable>
@@ -787,7 +686,6 @@ export default function LeadsPage() {
         </div>
       </SidebarInset>
 
-      {stageMove.dialogs}
       <LeadArchiveDialog
         open={leadToArchive !== null}
         leadName={
