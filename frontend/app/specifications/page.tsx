@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import {
   ChevronLeft,
@@ -51,8 +50,6 @@ const USED_SPECIFICATION_MESSAGE =
   "Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi.";
 
 export default function SpecificationsPage() {
-  const pathname = usePathname();
-  const crmConfiguration = pathname === "/crm-configuration/unit-types";
   const { user } = useAuth();
   const canWrite = user?.role === "owner";
   const attributes = useAttributeDefinitions();
@@ -98,12 +95,8 @@ export default function SpecificationsPage() {
       <AppSidebar />
       <SidebarInset className="w-0">
         <PageHeader
-          title="Konfigurasi Spesifikasi Unit"
-          breadcrumbs={
-            crmConfiguration
-              ? ["CRM Configuration", "Konfigurasi Spesifikasi Unit"]
-              : ["Product Management", "Specifications & Media"]
-          }
+          title="Specifications & Media"
+          breadcrumbs={["Product Management", "Specifications & Media"]}
           actions={
             canWrite ? (
               <Button
