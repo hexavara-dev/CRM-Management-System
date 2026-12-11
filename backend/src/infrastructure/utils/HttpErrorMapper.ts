@@ -223,7 +223,7 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
   if (/^Pilih file terlebih dahulu\.?$/i.test(cleaned)) return cleaned;
   // Pesan bisnis modul Finance (saldo, kunci master, alur konfirmasi) ditulis untuk pengguna.
   const finance = cleaned.replace(/^Conflict:\s*/i, '');
-  if (/^(saldo rekening tidak cukup|Saldo awal tidak bisa diubah|Rekening sudah dipakai|Kategori dipakai|Kode (rekening|kategori) ".*" sudah dipakai|rekening (tujuan )?sudah nonaktif|kategori pengeluaran sudah nonaktif|hanya transaksi yang menunggu konfirmasi|transaksi (yang sudah dikonfirmasi|otomatis))/i.test(finance)) {
+  if (/^(saldo rekening tidak cukup|Saldo awal tidak bisa diubah|Proyek tidak bisa diubah karena rekening|Rekening sudah dipakai|Kategori dipakai|Kode (rekening|kategori) ".*" sudah dipakai|rekening (tujuan )?sudah nonaktif|kategori pengeluaran sudah nonaktif|hanya transaksi yang menunggu konfirmasi|transaksi (yang sudah dikonfirmasi|otomatis))/i.test(finance)) {
     return finance.charAt(0).toUpperCase() + finance.slice(1);
   }
   if (/^Invalid email or password\.?$/i.test(cleaned)) return LOGIN_FAILED_MESSAGE;

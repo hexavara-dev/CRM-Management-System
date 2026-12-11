@@ -135,6 +135,7 @@ export default function FinanceAccountsPage() {
                     <TableHead>Jenis</TableHead>
                     <TableHead>No Rekening</TableHead>
                     <TableHead>Nama Pemilik</TableHead>
+                    <TableHead>Proyek</TableHead>
                     <TableHead>Saldo Awal</TableHead>
                     <TableHead>Saldo Saat Ini</TableHead>
                     <TableHead>Status</TableHead>
@@ -145,14 +146,14 @@ export default function FinanceAccountsPage() {
                   {list.isLoading ? (
                     Array.from({ length: 3 }, (_, index) => (
                       <TableRow key={index}>
-                        <TableCell colSpan={canManage ? 9 : 8}>
+                        <TableCell colSpan={canManage ? 10 : 9}>
                           <Skeleton className="h-6 w-full" />
                         </TableCell>
                       </TableRow>
                     ))
                   ) : list.isError ? (
                     <TableRow>
-                      <TableCell colSpan={canManage ? 9 : 8} className="py-12 text-center text-sm text-ink-muted">
+                      <TableCell colSpan={canManage ? 10 : 9} className="py-12 text-center text-sm text-ink-muted">
                         {errorMessage(list.error, "Gagal memuat rekening.")}
                         <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => list.refetch()}>
                           Coba lagi
@@ -161,7 +162,7 @@ export default function FinanceAccountsPage() {
                     </TableRow>
                   ) : rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={canManage ? 9 : 8} className="py-12 text-center text-sm text-ink-muted">
+                      <TableCell colSpan={canManage ? 10 : 9} className="py-12 text-center text-sm text-ink-muted">
                         {search || filtered ? "Tidak ada rekening yang cocok." : "Belum ada rekening kas & bank."}
                       </TableCell>
                     </TableRow>
@@ -171,11 +172,13 @@ export default function FinanceAccountsPage() {
                         <TableCell className="tabular-nums">{row.code}</TableCell>
                         <TableCell>
                           <p className="font-medium text-ink">{row.name}</p>
-                          {row.project && <p className="text-xs text-ink-muted">Proyek: {row.project.name}</p>}
                         </TableCell>
                         <TableCell className={cn("font-medium", row.type === "KAS" ? "text-success" : "text-primary")}>{row.type}</TableCell>
                         <TableCell className="tabular-nums">{row.accountNumber || "-"}</TableCell>
                         <TableCell>{row.ownerName}</TableCell>
+                        <TableCell className="max-w-48 truncate" title={row.project?.name}>
+                          {row.project ? row.project.name : <span className="text-ink-muted">Umum</span>}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.openingBalance))}</TableCell>
                         <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.currentBalance))}</TableCell>
                         <TableCell>

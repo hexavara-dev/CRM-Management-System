@@ -117,16 +117,20 @@ export function AccountDialog({ account, onClose }: { account: FinanceAccount | 
                   helperText={account?.hasTransactions ? "Terkunci karena rekening sudah dipakai transaksi." : undefined}
                 />
               </div>
+              <div className="space-y-1.5">
               <FormSelect
                 name="projectId"
                 label="Proyek (opsional)"
                 placeholder="Pilih proyek"
                 options={projectOptions}
                 isLoading={projects.isLoading}
+                disabled={account?.hasTransactions}
                 searchable
                 filterOptionsBySearch
                 portalInsideDialog
               />
+              {account?.hasTransactions && <p className="text-xs text-ink-muted">Terkunci karena rekening sudah dipakai transaksi.</p>}
+              </div>
             </div>
             <div className="mx-6 grid grid-cols-2 gap-4 border-t border-neutral-border py-5">
               <Button type="button" variant="outline" className="h-11 border-primary text-primary hover:bg-primary-surface hover:text-primary" onClick={onClose} disabled={save.isPending}>

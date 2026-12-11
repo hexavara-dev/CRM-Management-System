@@ -37,7 +37,7 @@ const SELECT = {
 
 type Row = Prisma.FinanceAccountGetPayload<{ select: typeof SELECT }>;
 
-/** Saldo saat ini = saldo awal + mutasi transaksi yang sudah dikonfirmasi. hasTransactions mengunci saldo awal dan hapus. */
+/** Saldo saat ini = saldo awal + mutasi transaksi yang sudah dikonfirmasi. hasTransactions mengunci saldo awal, proyek, dan hapus. */
 const present = (row: Row, movement: Prisma.Decimal | undefined, transactionCount: number) => ({
   ...row,
   openingBalance: row.openingBalance.toFixed(2),
@@ -111,6 +111,9 @@ export class FinanceAccountUseCase {
     if (used > 0 && data.openingBalance !== undefined && !existing.openingBalance.equals(data.openingBalance)) {
       throw new Error(`Conflict: Saldo awal tidak bisa diubah karena rekening sudah dipakai ${used} transaksi`);
     }
+    if (used > 0 && data.projectId !== undefined && (data.projectId ?? null) !== existing.projectId) {
+      throw new Error(`Conflict: Proyek tidak bisa diubah karena rekening sudah dipakai ${used} transaksi`);
+    }
     const row = await this.prisma.financeAccount.update({
       where: { id },
       data: {
@@ -133,7 +136,7 @@ export class FinanceAccountUseCase {
   }
 
   private async findOwned(tenantId: string, id: string) {
-    const row = await this.prisma.financeAccount.findFirst({ where: { id, tenantId }, select: { id: true, type: true, accountNumber: true, openingBalance: true } });
+    const row = await this.prisma.financeAccount.findFirst({ where: { id, tenantId }, select: { id: true, type: true, accountNumber: true, openingBalance: true, projectId: true } });
     if (!row) throw new Error('Rekening not found');
     return row;
   }

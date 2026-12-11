@@ -62,6 +62,8 @@ import { CostWbsController } from './presentation/controllers/CostWbsController.
 import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
 import { CostTerminController } from './presentation/controllers/CostTerminController.js';
 import { CostTerminUseCase } from './usecases/cost/CostTerminUseCase.js';
+import { CostDashboardController } from './presentation/controllers/CostDashboardController.js';
+import { CostDashboardUseCase } from './usecases/cost/CostDashboardUseCase.js';
 import { CostInController } from './presentation/controllers/CostInController.js';
 import { CostInUseCase } from './usecases/cost/CostInUseCase.js';
 import { CostOutController } from './presentation/controllers/CostOutController.js';
@@ -542,6 +544,9 @@ app.put(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.ma
 app.delete(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.remove);
 app.post(`${FINANCE_TRX}/:id/confirm`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.confirm);
 app.post(`${FINANCE_TRX}/:id/reject`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.reject);
+
+const costDashboard = new CostDashboardController(new CostDashboardUseCase(prisma));
+app.get('/api/cost/dashboard', authMiddleware, requirePermission('cost.projects.view'), costDashboard.overview);
 
 const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
 const viewCostProjects = requirePermission('cost.projects.view');

@@ -61,7 +61,7 @@ function SummaryCard({ icon: Icon, label, value, note, loading }: { icon: Lucide
           <Icon className="size-5" />
         </span>
       </div>
-      {loading ? <Skeleton className="mt-3 h-9 w-44" /> : <p className="mt-3 truncate text-3xl font-bold text-primary-pressed tabular-nums">{formatRupiah(value)}</p>}
+      {loading ? <Skeleton className="mt-3 h-8 w-44" /> : <p className="mt-3 truncate text-2xl font-bold text-primary-pressed tabular-nums">{formatRupiah(value)}</p>}
       <p className="mt-2 text-sm text-ink-muted">{note}</p>
     </div>
   );

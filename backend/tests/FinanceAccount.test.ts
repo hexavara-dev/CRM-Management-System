@@ -27,7 +27,7 @@ function setup(over: { existing?: unknown; duplicate?: unknown; project?: unknow
       findMany: fn([row()]),
       count: fn(1),
       findFirst: jest.fn(async ({ where }: any) =>
-        'code' in where ? (over.duplicate ?? null) : ('existing' in over ? over.existing : { id: where.id, type: 'BANK', accountNumber: '123', openingBalance: new Prisma.Decimal('1000000') }),
+        'code' in where ? (over.duplicate ?? null) : ('existing' in over ? over.existing : { id: where.id, type: 'BANK', accountNumber: '123', openingBalance: new Prisma.Decimal('1000000'), projectId: null }),
       ),
       create: jest.fn(async ({ data }: any) => row({ ...data, openingBalance: data.openingBalance })),
       update: jest.fn(async ({ data }: any) => row(data)),
@@ -93,7 +93,8 @@ describe('FinanceAccountUseCase', () => {
     expect(result.data[0]).toMatchObject({ openingBalance: '1000000.00', currentBalance: '1250000.00', hasTransactions: true });
     await expect(useCase.remove('t-1', 'a-1')).rejects.toThrow(/sudah dipakai 3 transaksi/);
     await expect(useCase.update('t-1', 'a-1', { openingBalance: 5 })).rejects.toThrow(/Saldo awal tidak bisa diubah/);
-    await expect(useCase.update('t-1', 'a-1', { openingBalance: 1000000, name: 'X' })).resolves.toBeDefined();
+    await expect(useCase.update('t-1', 'a-1', { projectId: 'p-1' })).rejects.toThrow(/Proyek tidak bisa diubah/);
+    await expect(useCase.update('t-1', 'a-1', { openingBalance: 1000000, projectId: null, name: 'X' })).resolves.toBeDefined();
   });
 });
 
