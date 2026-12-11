@@ -10,7 +10,7 @@ export function UnitNotesCard() {
           <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm leading-relaxed text-[#445a78]">
             <li>Hanya unit Available yang dapat dibuatkan reservasi.</li>
             <li>
-              Isi data pemesan, sales, harga, dan status di formulir reservasi.
+              Pilih pemesan dari data leads, lalu isi sales dan harga di formulir reservasi.
             </li>
             <li>
               Setelah reservasi tersimpan, unit berubah menjadi Reserved dan

@@ -580,6 +580,7 @@ app.delete('/api/characteristics/:id', authMiddleware, ownerOnly, pc.deleteChara
 const reservationController = new ReservationController(new ReservationUseCase(prisma));
 app.get('/api/reservations', authMiddleware, requirePermission('reservations.view'), reservationController.list);
 app.post('/api/reservations', authMiddleware, requirePermission('reservations.create'), reservationController.create);
+app.get('/api/reservations/lead-options', authMiddleware, requirePermission('reservations.create'), reservationController.leadOptions);
 app.get('/api/reservations/:id', authMiddleware, requirePermission('reservations.view'), reservationController.get);
 app.patch('/api/reservations/:id', authMiddleware, requirePermission('reservations.manage'), reservationController.update);
 app.patch('/api/reservations/:id/status', authMiddleware, requirePermission('reservations.manage'), reservationController.updateStatus);

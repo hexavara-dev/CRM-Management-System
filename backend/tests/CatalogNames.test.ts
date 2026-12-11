@@ -41,10 +41,11 @@ describe('reservations of inactive projects', () => {
         updateMany: fn({ count: 1 }),
       },
       user: { findFirst: fn({ id: 's' }) },
+      lead: { findFirst: fn({ id: 'l', customer: { firstName: 'C', lastName: null, email: null, phoneNumber: null } }) },
     };
     const prisma = { $transaction: async (action: any) => action(tx) };
     await expect(
-      new ReservationUseCase(prisma as never).create({ unitId: 'u', customerName: 'C', price: 1 }, 't', 's')
+      new ReservationUseCase(prisma as never).create({ unitId: 'u', leadId: 'l', price: 1 }, { tenantId: 't', userId: 's', role: 'owner' })
     ).rejects.toThrow(/Conflict: unit A-01 berada di proyek yang tidak aktif/);
     expect(tx.productUnit.updateMany).not.toHaveBeenCalled();
   });

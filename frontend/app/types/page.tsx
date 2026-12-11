@@ -3,11 +3,6 @@
 import { PageHeader } from "@/components/PageHeader";
 import { AppSidebar } from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/auth-provider";
-import {
-  TypeGallery,
-  typeGalleryPhotos,
-} from "@/components/projects/type-gallery";
-import { NoImagePlaceholder } from "@/components/projects/no-image-placeholder";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  type ProductTypeVariant,
   type ProjectTypeRow,
   useProjectTypes,
 } from "@/hooks/use-project-types";
@@ -38,8 +34,6 @@ import {
   BedDouble,
   Building2,
   Car,
-  CircleCheck,
-  CircleSlash,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -50,7 +44,6 @@ import {
   Layers3,
   MoreVertical,
   Pencil,
-  Plus,
   Search,
   Shapes,
 } from "lucide-react";
@@ -95,8 +88,19 @@ function Metric({
   );
 }
 
-function specifications({ typeVariants }: ProjectTypeRow) {
-  const range = (code: SpecCode) => specRange(typeVariants, code);
+/** Satu baris tabel = satu variant (Type - Variant). */
+type VariantRow = {
+  key: string;
+  label: string;
+  type: ProjectTypeRow;
+  variant: ProductTypeVariant;
+};
+
+const rupiah = (value: number) =>
+  `Rp ${numberFormat.format(Math.round(value))}`;
+
+function specifications(variant: ProductTypeVariant) {
+  const range = (code: SpecCode) => specRange([variant], code);
   return [
     `LB ${range("building_area")} m²  |  LT ${range("surface_area")} m²`,
     `${range("bedroom")} Kamar Tidur`,
@@ -110,44 +114,64 @@ export default function TypesPage() {
   const canWrite = user?.role === "owner";
   const { data, isLoading, isError, error } = useProjectTypes();
   const [projectFilter, setProjectFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "active" | "inactive"
-  >("all");
+  const [variantFilter, setVariantFilter] = useState("all");
   const [dialogKey, setDialogKey] = useState(0);
-  const [previewRow, setPreviewRow] = useState<ProjectTypeRow | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectTypeRow | null>(null);
-  const typeOptions = useMemo(
+
+  const variantRows = useMemo<VariantRow[]>(
+    () =>
+      (data?.rows ?? []).flatMap((type) =>
+        type.typeVariants.map((variant, index) => ({
+          key: `${type.id}-${variant.id ?? index}`,
+          label: `${type.name} - ${variant.name}`,
+          type,
+          variant,
+        })),
+      ),
+    [data?.rows],
+  );
+
+  const variantOptions = useMemo(
     () =>
       [
         ...new Set(
-          (data?.rows ?? [])
+          variantRows
             .filter(
               (row) =>
-                projectFilter === "all" || row.projectId === projectFilter,
+                projectFilter === "all" || row.type.projectId === projectFilter,
             )
-            .map((row) => row.name),
+            .map((row) => row.label),
         ),
       ].sort((a, b) => a.localeCompare(b, "id-ID", { numeric: true })),
-    [data?.rows, projectFilter],
+    [variantRows, projectFilter],
   );
 
   const filteredRows = useMemo(() => {
     const search = query.trim().toLocaleLowerCase("id-ID");
-    return (data?.rows ?? []).filter((row) => {
+    return variantRows.filter((row) => {
       const matchesProject =
-        projectFilter === "all" || row.projectId === projectFilter;
-      const matchesType = typeFilter === "all" || row.name === typeFilter;
-      const matchesStatus =
-        statusFilter === "all" || row.isActive === (statusFilter === "active");
+        projectFilter === "all" || row.type.projectId === projectFilter;
+      const matchesVariant =
+        variantFilter === "all" || row.label === variantFilter;
       const matchesSearch =
-        !search || row.name.toLocaleLowerCase("id-ID").includes(search);
-      return matchesProject && matchesType && matchesStatus && matchesSearch;
+        !search ||
+        `${row.type.projectName} ${row.label}`
+          .toLocaleLowerCase("id-ID")
+          .includes(search);
+      return matchesProject && matchesVariant && matchesSearch;
     });
-  }, [data?.rows, projectFilter, query, typeFilter, statusFilter]);
+  }, [variantRows, projectFilter, query, variantFilter]);
+
+  const averagePrice = variantRows.length
+    ? variantRows.reduce(
+        (sum, row) =>
+          sum + (row.variant.currentPrice ?? row.variant.basePrice),
+        0,
+      ) / variantRows.length
+    : 0;
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -157,11 +181,6 @@ export default function TypesPage() {
   // Kunci baru setiap dialog dibuka agar isian form selalu mulai dari data yang benar.
   const openEdit = (row: ProjectTypeRow) => {
     setEditing(row);
-    setDialogKey((key) => key + 1);
-    setDialogOpen(true);
-  };
-  const openCreate = () => {
-    setEditing(null);
     setDialogKey((key) => key + 1);
     setDialogOpen(true);
   };
@@ -178,7 +197,7 @@ export default function TypesPage() {
   const exportExcel = async () => {
     try {
       const ExcelJS = await import("exceljs");
-      const { columns, rows, merges } = buildTypeExport(filteredRows);
+      const { columns, rows, merges } = buildTypeExport([...new Set(filteredRows.map((row) => row.type))]);
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet("Tipe Unit");
       sheet.views = [{ showGridLines: false }];
@@ -237,7 +256,7 @@ export default function TypesPage() {
         import("jspdf"),
         import("jspdf-autotable"),
       ]);
-      const { columns, rows, merges } = buildTypeExport(filteredRows);
+      const { columns, rows, merges } = buildTypeExport([...new Set(filteredRows.map((row) => row.type))]);
       const document = new jsPDF({ orientation: "landscape" });
       document.setFontSize(14);
       document.text("Daftar Tipe Unit", 14, 14);
@@ -327,21 +346,10 @@ export default function TypesPage() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {canWrite && (
-                <Button
-                  type="button"
-                  onClick={openCreate}
-                  disabled={!data?.projects.length}
-                  size="action"
-                >
-                  <Plus className="size-4" />
-                  Tambah Tipe
-                </Button>
-              )}
             </div>
           </div>
           <p className="-mt-3 text-sm text-[#475467]">
-            Kelola tipe unit (rumah) di setiap product perumahan.
+            Kelola variant (tipe dan varian) unit di setiap product perumahan.
           </p>
 
           {isLoading ? (
@@ -353,8 +361,8 @@ export default function TypesPage() {
           ) : (
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <Metric
-                label="Total Tipe"
-                value={data?.summary.totalTypes ?? 0}
+                label="Total Variant"
+                value={numberFormat.format(variantRows.length)}
                 icon={Shapes}
                 className="bg-[#EAF4FF] text-[#0866FF]"
                 valueClassName="text-[#101828]"
@@ -367,18 +375,15 @@ export default function TypesPage() {
                 valueClassName="text-[#101828]"
               />
               <Metric
-                label="Total Unit Dibuat"
+                label="Total Unit"
                 value={numberFormat.format(data?.summary.totalUnits ?? 0)}
                 icon={House}
                 className="bg-[#FFF5E5] text-[#E56B00]"
                 valueClassName="text-[#101828]"
               />
               <Metric
-                label="Rata-rata Tipe / Product"
-                value={(data?.summary.averageTypes ?? 0).toLocaleString(
-                  "id-ID",
-                  { maximumFractionDigits: 1 },
-                )}
+                label="Harga Rata-Rata"
+                value={rupiah(averagePrice)}
                 icon={Layers3}
                 className="bg-[#F3EAFE] text-[#722ED1]"
                 valueClassName="text-[#101828]"
@@ -387,7 +392,7 @@ export default function TypesPage() {
           )}
 
           <section className="overflow-hidden rounded-xl border border-[#E4EAF2] bg-white">
-            <div className="grid gap-3 border-b border-[#E4EAF2] bg-[#FCFDFF] p-4 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(160px,0.8fr)_minmax(240px,1.6fr)_minmax(160px,0.8fr)]">
+            <div className="grid gap-3 border-b border-[#E4EAF2] bg-[#FCFDFF] p-4 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(240px,1.6fr)]">
               <div className="space-y-1.5 text-xs font-semibold text-[#344054]">
                 <span>Product</span>
                 <SearchableSelect
@@ -395,7 +400,7 @@ export default function TypesPage() {
                   onChange={(value) =>
                     updateFilters(() => {
                       setProjectFilter(value ?? "all");
-                      setTypeFilter("all");
+                      setVariantFilter("all");
                     })
                   }
                   placeholder="Semua Product"
@@ -409,17 +414,17 @@ export default function TypesPage() {
                 />
               </div>
               <div className="space-y-1.5 text-xs font-semibold text-[#344054]">
-                <span>Type</span>
+                <span>Variant</span>
                 <SearchableSelect
-                  value={typeFilter === "all" ? undefined : typeFilter}
+                  value={variantFilter === "all" ? undefined : variantFilter}
                   onChange={(value) =>
-                    updateFilters(() => setTypeFilter(value ?? "all"))
+                    updateFilters(() => setVariantFilter(value ?? "all"))
                   }
-                  placeholder="Semua Type"
-                  searchPlaceholder="Cari tipe..."
-                  options={typeOptions.map((type) => ({
-                    value: type,
-                    label: type,
+                  placeholder="Semua Variant"
+                  searchPlaceholder="Cari variant..."
+                  options={variantOptions.map((label) => ({
+                    value: label,
+                    label,
                   }))}
                   triggerClassName="h-10 bg-white text-sm font-normal text-foreground"
                 />
@@ -433,30 +438,10 @@ export default function TypesPage() {
                     onChange={(event) =>
                       updateFilters(() => setQuery(event.target.value))
                     }
-                    placeholder="Cari nama tipe..."
+                    placeholder="Cari nama product, type, atau variant..."
                     className="h-10 bg-white pl-9 text-sm font-normal md:text-sm"
                   />
                 </span>
-              </div>
-              <div className="space-y-1.5 text-xs font-semibold text-[#344054]">
-                <span>Status</span>
-                <SearchableSelect
-                  value={statusFilter === "all" ? undefined : statusFilter}
-                  onChange={(value) =>
-                    updateFilters(() =>
-                      setStatusFilter(
-                        (value as "active" | "inactive" | undefined) ?? "all",
-                      ),
-                    )
-                  }
-                  placeholder="Semua Status"
-                  searchPlaceholder="Cari status..."
-                  options={[
-                    { value: "active", label: "Aktif" },
-                    { value: "inactive", label: "Nonaktif" },
-                  ]}
-                  triggerClassName="h-10 bg-white text-sm font-normal text-foreground"
-                />
               </div>
             </div>
 
@@ -478,16 +463,15 @@ export default function TypesPage() {
                       {[
                         "No.",
                         "Product",
-                        "Type",
-                        "Gambar",
+                        "Variant",
                         "Spesifikasi Utama",
-                        "Unit Dibuat",
-                        "Status",
+                        "Harga Rata-Rata",
+                        "Total Unit",
                         "Aksi",
                       ].map((heading) => (
                         <TableHead
                           key={heading}
-                          className="h-12 px-4 text-sm font-semibold text-[#1e3a8a]"
+                          className={`h-12 px-4 text-sm font-semibold text-[#1e3a8a] ${heading === "Total Unit" || heading === "Harga Rata-Rata" ? "text-center" : ""}`}
                         >
                           {heading}
                         </TableHead>
@@ -498,18 +482,18 @@ export default function TypesPage() {
                     {visibleRows.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={8}
+                          colSpan={7}
                           className="h-36 text-center text-sm text-[#667085]"
                         >
                           {filteredRows.length
-                            ? "Tidak ada tipe pada halaman ini."
-                            : "Belum ada data tipe yang cocok."}
+                            ? "Tidak ada variant pada halaman ini."
+                            : "Belum ada data variant yang cocok."}
                         </TableCell>
                       </TableRow>
                     ) : (
                       visibleRows.map((row, index) => (
                         <TableRow
-                          key={row.id}
+                          key={row.key}
                           className="border-[#E9EEF5] hover:bg-[#FAFCFF]"
                         >
                           <TableCell className="px-4 py-3 text-[#667085]">
@@ -520,103 +504,61 @@ export default function TypesPage() {
                               <Building2 className="mt-0.5 size-5 shrink-0 text-[#0866FF]" />
                               <div className="min-w-0">
                                 <p className="truncate font-semibold text-[#101828]">
-                                  {row.projectName}
+                                  {row.type.projectName}
                                 </p>
                                 <p
                                   className="max-w-56 truncate text-xs text-[#667085]"
-                                  title={row.location || row.projectCode}
+                                  title={row.type.location || row.type.projectCode}
                                 >
-                                  {row.location || row.projectCode}
+                                  {row.type.location || row.type.projectCode}
                                 </p>
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="px-4 py-3">
-                            <p className="whitespace-nowrap text-base font-bold text-[#101828]">
-                              {row.name}
-                            </p>
-                            <p className="whitespace-nowrap text-xs text-[#1e3a8a]">
-                              {row.typeVariants.length} varian
-                            </p>
-                          </TableCell>
-                          <TableCell className="px-4 py-3">
-                            <div className="size-20 overflow-hidden rounded-xl border border-[#E4EAF2] bg-[#F4F4F5]">
-                              {typeGalleryPhotos(row)[0] ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewRow(row)}
-                                  aria-label={`Lihat foto ${row.name}`}
-                                  className="relative block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1980C0]"
-                                >
-                                  {/* Foto utama tipe; bila tidak ada, foto varian pertama. */}
-                                  <img
-                                    src={typeGalleryPhotos(row)[0].url}
-                                    alt={`Tipe ${row.name}`}
-                                    className="size-full object-cover transition-transform duration-200 hover:scale-105"
-                                    loading="lazy"
-                                  />
-                                  {typeGalleryPhotos(row).length > 1 && (
-                                    <span className="pointer-events-none absolute bottom-1 right-1 rounded bg-black/65 px-1.5 text-[10px] font-medium text-white">
-                                      +{typeGalleryPhotos(row).length - 1}
-                                    </span>
-                                  )}
-                                </button>
-                              ) : (
-                                <NoImagePlaceholder compact />
-                              )}
-                            </div>
+                          <TableCell className="whitespace-nowrap px-4 py-3 text-base font-bold text-[#101828]">
+                            {row.label}
                           </TableCell>
                           <TableCell className="px-4 py-3">
                             <div className="space-y-1 whitespace-nowrap text-xs leading-4 text-[#344054]">
-                              {specifications(row).map((spec, specIndex) => (
-                                <p
-                                  key={`${row.id}-${specIndex}`}
-                                  className="flex items-center gap-1.5"
-                                >
-                                  {(() => {
-                                    const SpecIcon =
-                                      [House, BedDouble, Bath, Car][
-                                        specIndex
-                                      ] ?? Layers3;
-                                    return (
+                              {specifications(row.variant).map(
+                                (spec, specIndex) => {
+                                  const SpecIcon =
+                                    [House, BedDouble, Bath, Car][specIndex] ??
+                                    Layers3;
+                                  return (
+                                    <p
+                                      key={`${row.key}-${specIndex}`}
+                                      className="flex items-center gap-1.5"
+                                    >
                                       <SpecIcon className="size-3.5 shrink-0 text-[#475467]" />
-                                    );
-                                  })()}
-                                  {spec}
-                                </p>
-                              ))}
+                                      {spec}
+                                    </p>
+                                  );
+                                },
+                              )}
                             </div>
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-center text-base font-bold text-[#101828]">
-                            {numberFormat.format(row.unitCount)}
-                          </TableCell>
-                          <TableCell className="px-4 py-3">
-                            {row.isActive ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F8EC] px-3 py-1 text-xs font-semibold text-[#12833B]">
-                                <CircleCheck className="size-3.5" />
-                                Aktif
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F4F7] px-3 py-1 text-xs font-semibold text-[#667085]">
-                                <CircleSlash className="size-3.5" />
-                                Nonaktif
-                              </span>
+                          <TableCell className="whitespace-nowrap px-4 py-3 text-center font-medium text-[#101828]">
+                            {rupiah(
+                              row.variant.currentPrice ?? row.variant.basePrice,
                             )}
                           </TableCell>
+                          <TableCell className="px-4 py-3 text-center text-base font-bold text-[#101828]">
+                            {numberFormat.format(row.variant.unitCount ?? 0)}
+                          </TableCell>
                           <TableCell className="px-4 py-3">
-                            {canWrite && (
+                            {canWrite ? (
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon-sm"
-                                aria-label={`Edit ${row.name}`}
-                                onClick={() => openEdit(row)}
+                                aria-label={`Edit ${row.label}`}
+                                onClick={() => openEdit(row.type)}
                                 className="text-[#344054] hover:text-[#0866FF]"
                               >
                                 <Pencil className="size-4" />
                               </Button>
-                            )}
-                            {!canWrite && (
+                            ) : (
                               <MoreVertical className="size-4 text-[#98A2B3]" />
                             )}
                           </TableCell>
@@ -632,7 +574,7 @@ export default function TypesPage() {
               <span>
                 Menampilkan {filteredRows.length ? start + 1 : 0}–
                 {Math.min(start + PAGE_SIZE, filteredRows.length)} dari{" "}
-                {filteredRows.length} tipe
+                {filteredRows.length} variant
               </span>
               <div className="flex items-center gap-1">
                 <Button
@@ -687,9 +629,6 @@ export default function TypesPage() {
           </section>
         </main>
       </SidebarInset>
-      {previewRow && (
-        <TypeGallery type={previewRow} onClose={() => setPreviewRow(null)} />
-      )}
       <TypeDialog
         key={dialogKey}
         open={dialogOpen}

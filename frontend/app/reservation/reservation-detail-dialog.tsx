@@ -14,7 +14,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
-import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { LabelText } from "@/components/ui/label-text";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -28,21 +27,18 @@ import {
   reservationErrorMessage,
   useAvailableReservationUnits,
   useReservationDetail,
+  useReservationLeadOptions,
   useUpdateReservation,
 } from "@/hooks/use-reservations";
 import { errorMessage, useProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
+import { leadSelectOption, renderLeadOption } from "./lead-option";
 import { ReservationPriceInput } from "./reservation-price-input";
 
 const schema = z.object({
   projectId: z.string().min(1, "Pilih project."),
   unitId: z.string().min(1, "Pilih unit yang tersedia."),
-  customerName: z.string().trim().min(1, "Nama pemesan wajib diisi.").max(150),
-  customerEmail: z.union([
-    z.literal(""),
-    z.string().trim().email("Format email tidak valid.").max(255),
-  ]),
-  customerPhone: z.string().max(30),
+  leadId: z.string().min(1, "Pilih pemesan dari data leads."),
   salesId: z.string().min(1, "Pilih sales."),
   price: z
     .string()
@@ -138,14 +134,13 @@ export function ReservationDetailDialog({
   const { users, isLoading: usersLoading } = useUsers();
   const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
   const update = useUpdateReservation();
+  const leadsQuery = useReservationLeadOptions(!!id && mode === "edit");
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       projectId: "",
       unitId: "",
-      customerName: "",
-      customerEmail: "",
-      customerPhone: "",
+      leadId: "",
       salesId: "",
       price: "",
       status: "ACTIVE",
@@ -167,9 +162,7 @@ export function ReservationDetailDialog({
     reset({
       projectId: reservation.projectId,
       unitId: reservation.unitId,
-      customerName: reservation.customer,
-      customerEmail: reservation.customerEmail ?? "",
-      customerPhone: reservation.customerPhone ?? "",
+      leadId: reservation.leadId ?? "",
       salesId: reservation.sales.id,
       price: String(reservation.price),
       status: reservation.statusCode,
@@ -190,6 +183,23 @@ export function ReservationDetailDialog({
       label: reservation.sales.name,
     });
   }
+
+  const leadOptions = (leadsQuery.data ?? []).map((lead) => ({
+    ...leadSelectOption(lead),
+    contact: [lead.email, lead.phone].filter(Boolean).join(" · "),
+  }));
+  const dealLeadIds = new Set((leadsQuery.data ?? []).filter((lead) => lead.isDeal).map((lead) => lead.id));
+  if (reservation?.leadId && !leadOptions.some((lead) => lead.value === reservation.leadId)) {
+    // Lead saat ini tetap bisa dipertahankan walau sudah tidak ada di daftar pilihan (diarsip atau milik sales lain).
+    const contact = [reservation.customerEmail, reservation.customerPhone].filter(Boolean).join(" · ");
+    leadOptions.unshift({
+      ...leadSelectOption({ id: reservation.leadId, name: reservation.customer, email: reservation.customerEmail, phone: reservation.customerPhone }),
+      contact,
+    });
+  }
+  const selectedLeadId = useWatch({ control: form.control, name: "leadId" });
+  const selectedLead = leadOptions.find((lead) => lead.value === selectedLeadId);
+  const leadError = leadsQuery.isError ? errorMessage(leadsQuery.error, "Gagal memuat data leads.") : undefined;
 
   const projectOptions = projectsQuery.data?.data ?? [];
   const hasCurrentProject = projectOptions.some(
@@ -239,9 +249,7 @@ export function ReservationDetailDialog({
         id,
         payload: {
           unitId: values.unitId,
-          customerName: values.customerName.trim(),
-          customerEmail: values.customerEmail.trim() || null,
-          customerPhone: values.customerPhone.trim() || null,
+          leadId: values.leadId,
           salesId: values.salesId,
           price: Number(values.price),
           status: values.status,
@@ -261,7 +269,7 @@ export function ReservationDetailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>
             {mode === "edit" ? "Ubah Reservasi" : "Detail Reservasi"}
@@ -429,17 +437,34 @@ export function ReservationDetailDialog({
                     Project dan unit hanya dapat diubah pada reservasi aktif.
                   </p>
                 )}
-                <FormInput name="customerName" label="Nama pemesan" />
-                <FormInput
-                  name="customerEmail"
-                  label="Email pemesan"
-                  type="email"
-                />
-                <FormInput
-                  name="customerPhone"
-                  label="Nomor telepon"
-                  type="tel"
-                />
+                <div className="space-y-1.5">
+                  <FormSelect
+                    name="leadId"
+                    label="Nama pemesan"
+                    labelClassname="mb-2 block"
+                    options={leadOptions.map(({ value, label }) => ({ value, label }))}
+                    renderOption={renderLeadOption(dealLeadIds)}
+                    placeholder={leadsQuery.isLoading ? "Memuat leads..." : "Cari dan pilih lead"}
+                    searchable
+                    filterOptionsBySearch
+                    portalInsideDialog
+                    listClassName="max-h-40"
+                    searchPlaceholder="Cari nama, email, atau telepon..."
+                    isLoading={leadsQuery.isLoading}
+                    disabled={!!leadError}
+                    className="w-full"
+                  />
+                  {leadError && <ErrorText>{leadError}</ErrorText>}
+                  {selectedLead ? (
+                    <p className="text-xs text-muted-foreground">{selectedLead.contact || "Email dan telepon belum diisi di data lead."}</p>
+                  ) : (
+                    !reservation.leadId && (
+                      <p className="text-xs text-muted-foreground">
+                        Reservasi ini belum terhubung ke lead (pemesan tersimpan: {reservation.customer}). Pilih lead pemesan.
+                      </p>
+                    )
+                  )}
+                </div>
                 <div className="space-y-2">
                   <FormSelect
                     name="salesId"
@@ -449,6 +474,7 @@ export function ReservationDetailDialog({
                     searchable
                     filterOptionsBySearch
                     portalInsideDialog
+                    listClassName="max-h-40"
                     searchPlaceholder="Cari nama atau email..."
                     placeholder="Pilih sales"
                     isLoading={usersLoading}

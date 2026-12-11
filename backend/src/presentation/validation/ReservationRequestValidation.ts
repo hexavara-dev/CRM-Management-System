@@ -1,22 +1,14 @@
 import type { ReservationStatus } from '@prisma/client';
 import { validateBody, type FieldRule } from '../../infrastructure/utils/RequestValidation.js';
 
-const reservationStatuses = [
-  'ACTIVE',
-  'PAYMENT_PENDING',
-] as const satisfies readonly ReservationStatus[];
-
 const reservationRules: Record<string, FieldRule> = {
   unitId: { type: 'string', required: true, max: 36 },
+  leadId: { type: 'string', required: true, max: 36 },
   salesId: { type: 'string', max: 36 },
   refCode: { type: 'string', max: 80 },
-  customerName: { type: 'string', required: true, max: 150 },
-  customerEmail: { type: 'string', nullable: true, allowEmpty: true, max: 255 },
-  customerPhone: { type: 'string', nullable: true, allowEmpty: true, max: 30 },
   reservedAt: { type: 'date' },
   expiresAt: { type: 'date', nullable: true },
   price: { type: 'number', required: true, integer: true, min: 0, max: Number.MAX_SAFE_INTEGER },
-  status: { type: 'string', values: reservationStatuses },
   notes: { type: 'string', nullable: true, allowEmpty: true, max: 10000 },
 };
 
@@ -26,9 +18,7 @@ export const validateReservationUpdate = (body: unknown) =>
   validateBody(body, {
     unitId: { type: 'string', max: 36 },
     salesId: { type: 'string', max: 36 },
-    customerName: { type: 'string', max: 150 },
-    customerEmail: { type: 'string', nullable: true, allowEmpty: true, max: 255 },
-    customerPhone: { type: 'string', nullable: true, allowEmpty: true, max: 30 },
+    leadId: { type: 'string', max: 36 },
     price: { type: 'number', integer: true, min: 0, max: Number.MAX_SAFE_INTEGER },
     status: { type: 'string', values: ['ACTIVE', 'PAYMENT_PENDING', 'EXPIRED', 'CANCELLED', 'COMPLETED'] },
     notes: { type: 'string', nullable: true, allowEmpty: true, max: 10000 },

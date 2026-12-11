@@ -2,6 +2,10 @@ import { jest } from '@jest/globals';
 import { ReservationUseCase } from '../src/usecases/reservation/ReservationUseCase.js';
 import { unitStatusForReservation } from '../src/usecases/reservation/reservationStatus.js';
 
+const OWNER = { tenantId: 'tenant-1', userId: 'sales-1', role: 'owner' };
+const SALES = { tenantId: 'tenant-1', userId: 'sales-1', role: 'member' };
+const LEAD = { id: 'lead-1', customer: { firstName: 'Budi', lastName: 'Santoso', email: 'budi@example.com', phoneNumber: '0811' } };
+
 const pricing = (adjustments: unknown[] = []) => ({
   productCategory: { findMany: jest.fn().mockResolvedValue([{ id: 'block', parentId: null }]) },
   productVariantPriceLog: { findMany: jest.fn().mockResolvedValue([]) },
@@ -32,13 +36,12 @@ describe('ReservationUseCase tenant isolation', () => {
       useCase.create(
         {
           unitId: 'unit-1',
-          customerName: 'Customer',
+          leadId: 'lead-1',
           price: 500_000_000,
           reservedAt,
           expiresAt,
         },
-        'tenant-1',
-        'sales-1'
+        OWNER
       )
     ).rejects.toThrow('expiresAt must be after reservedAt');
 
@@ -59,6 +62,7 @@ describe('ReservationUseCase tenant isolation', () => {
       },
       ...pricing(),
       user: { findFirst: jest.fn().mockResolvedValue({ id: 'sales-1' }) },
+      lead: { findFirst: jest.fn().mockResolvedValue(LEAD) },
     };
     const prisma = {
       $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)),
@@ -67,9 +71,8 @@ describe('ReservationUseCase tenant isolation', () => {
 
     await expect(
       useCase.create(
-        { unitId: 'unit-1', customerName: 'Customer', price: 499_999_999 },
-        'tenant-1',
-        'sales-1'
+        { unitId: 'unit-1', leadId: 'lead-1', price: 499_999_999 },
+        OWNER
       )
     ).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
@@ -85,9 +88,10 @@ describe('ReservationUseCase tenant isolation', () => {
         },
         ...pricing([{ unitId: 'unit-1', amount: -20_000_000n, effectiveDate: new Date('2020-01-01'), approvedAt: null }]),
         user: { findFirst: jest.fn().mockResolvedValue({ id: 'sales-1' }) },
+        lead: { findFirst: jest.fn().mockResolvedValue(LEAD) },
       };
       const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
-      return new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', customerName: 'C', price }, 'tenant-1', 'sales-1');
+      return new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', leadId: 'lead-1', price }, OWNER);
     };
     await expect(run(480_000_000)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
     await expect(run(479_999_999)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
@@ -98,10 +102,11 @@ describe('ReservationUseCase tenant isolation', () => {
       productUnit: { findFirst: jest.fn().mockResolvedValue({ id: 'unit-1', code: 'A-01', categoryId: 'block', typeVariantId: 'tv-1', typeVariant: { basePrice: 310n, priceAdditions: [{ type: 'NOMINAL', value: 100n }] } }) },
       ...pricing([{ unitId: 'unit-1', amount: 100n, effectiveDate: new Date('2020-01-01'), approvedAt: null }]),
       user: { findFirst: jest.fn().mockResolvedValue({ id: 'sales-1' }) },
+      lead: { findFirst: jest.fn().mockResolvedValue(LEAD) },
     };
     const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
     await expect(
-      new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', customerName: 'C', price: 310 }, 'tenant-1', 'sales-1')
+      new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', leadId: 'lead-1', price: 310 }, OWNER)
     ).rejects.toThrow('harga jual resmi');
   });
 
@@ -119,10 +124,10 @@ describe('ReservationUseCase tenant isolation', () => {
         ...pricing(),
       };
       const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
-      return new ReservationUseCase(prisma as never).update('r-1', 'tenant-1', dto as never);
+      return new ReservationUseCase(prisma as never).update('r-1', OWNER, dto as never);
     };
     // Lolos pemeriksaan harga, lalu berhenti di penyimpanan.
-    await expect(run({ price: 400, customerName: 'Baru' })).rejects.toThrow('Reservation status conflict');
+    await expect(run({ price: 400, notes: 'Baru' })).rejects.toThrow('Reservation status conflict');
     await expect(run({ price: 399 })).rejects.toThrow('harga jual resmi');
     await expect(run({ unitId: 'unit-2' })).rejects.toThrow('harga jual resmi');
   });
@@ -133,5 +138,123 @@ describe('ReservationUseCase tenant isolation', () => {
     expect(unitStatusForReservation('CANCELLED')).toBe('AVAILABLE');
     expect(unitStatusForReservation('EXPIRED')).toBe('AVAILABLE');
     expect(unitStatusForReservation('COMPLETED')).toBe('SOLD');
+  });
+});
+
+describe('ReservationUseCase lead integration', () => {
+  const unit = { id: 'unit-1', code: 'A-01', categoryId: 'block', typeVariantId: 'tv-1', typeVariant: { basePrice: 500n } };
+  function setup(lead: unknown = LEAD) {
+    const tx = {
+      productUnit: { findFirst: jest.fn().mockResolvedValue(unit), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      ...pricing(),
+      user: { findFirst: jest.fn().mockResolvedValue({ id: 'sales-1' }) },
+      lead: { findFirst: jest.fn().mockResolvedValue(lead) },
+      reservation: { create: jest.fn().mockResolvedValue({ id: 'r-1' }) },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)),
+      reservation: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    return { tx, useCase: new ReservationUseCase(prisma as never) };
+  }
+
+  it('copies the customer from the lead and always starts as an active reservation', async () => {
+    const { tx, useCase } = setup();
+    // get() setelah simpan tidak dimock, jadi berhenti di "not found" setelah data tersimpan.
+    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-1', price: 500 }, OWNER)).rejects.toThrow('Reservation not found');
+
+    expect(tx.reservation.create.mock.calls[0][0].data).toMatchObject({
+      lead: { connect: { id: 'lead-1' } },
+      customerName: 'Budi Santoso',
+      customerEmail: 'budi@example.com',
+      customerPhone: '0811',
+      status: 'ACTIVE',
+    });
+    expect(tx.productUnit.updateMany.mock.calls[0][0].data).toEqual({ status: 'RESERVED' });
+  });
+
+  it('only lets the owner pick any lead; other roles need an assigned lead', async () => {
+    const owner = setup();
+    await owner.useCase.create({ unitId: 'unit-1', leadId: 'lead-1', price: 500 }, OWNER).catch(() => undefined);
+    expect(owner.tx.lead.findFirst.mock.calls[0][0].where).toEqual({ id: 'lead-1', tenantId: 'tenant-1', isDeleted: false, archivedAt: null });
+
+    const sales = setup();
+    await sales.useCase.create({ unitId: 'unit-1', leadId: 'lead-1', price: 500 }, SALES).catch(() => undefined);
+    expect(sales.tx.lead.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'lead-1',
+      tenantId: 'tenant-1',
+      isDeleted: false,
+      archivedAt: null,
+      assignedUserId: 'sales-1',
+    });
+  });
+
+  it('rejects a lead from another company, archived or not assigned before claiming the unit', async () => {
+    const { tx, useCase } = setup(null);
+    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-x', price: 500 }, SALES)).rejects.toThrow('Lead not found');
+    expect(tx.productUnit.updateMany).not.toHaveBeenCalled();
+    expect(tx.reservation.create).not.toHaveBeenCalled();
+  });
+
+  it('lists lead options with the customer contact and search', async () => {
+    const lead = {
+      findMany: jest.fn().mockResolvedValue([
+        { id: 'lead-1', isDeal: true, customer: { firstName: 'Budi', lastName: null, email: null, phoneNumber: '0811' } },
+      ]),
+      count: jest.fn().mockResolvedValue(1),
+    };
+    const useCase = new ReservationUseCase({ lead } as never);
+    const result = await useCase.leadOptions(SALES, { search: ' bud ', page: 1, limit: 20 });
+
+    expect(result).toEqual({
+      data: [{ id: 'lead-1', name: 'Budi', email: null, phone: '0811', isDeal: true }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    const where = lead.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ tenantId: 'tenant-1', isDeleted: false, archivedAt: null, assignedUserId: 'sales-1' });
+    expect(where.customer.is.OR[0]).toEqual({ firstName: { contains: 'bud' } });
+  });
+});
+
+describe('ReservationUseCase lead on edit', () => {
+  function setup(currentLeadId: string | null, lead: unknown = LEAD) {
+    const tx = {
+      reservation: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'r-1', unitId: 'unit-1', status: 'ACTIVE', price: 500n, leadId: currentLeadId }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      lead: { findFirst: jest.fn().mockResolvedValue(lead) },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)),
+      reservation: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    return { tx, useCase: new ReservationUseCase(prisma as never) };
+  }
+
+  it('copies the customer again when the lead changes', async () => {
+    const { tx, useCase } = setup(null);
+    await expect(useCase.update('r-1', SALES, { leadId: 'lead-1' })).rejects.toThrow('Reservation not found');
+
+    expect(tx.lead.findFirst.mock.calls[0][0].where).toEqual({ id: 'lead-1', tenantId: 'tenant-1', isDeleted: false, archivedAt: null, assignedUserId: 'sales-1' });
+    expect(tx.reservation.updateMany.mock.calls[0][0].data).toEqual({
+      leadId: 'lead-1',
+      customerName: 'Budi Santoso',
+      customerEmail: 'budi@example.com',
+      customerPhone: '0811',
+    });
+  });
+
+  it('keeps the stored customer when the same lead is sent', async () => {
+    const { tx, useCase } = setup('lead-1');
+    await expect(useCase.update('r-1', OWNER, { leadId: 'lead-1', notes: 'x' })).rejects.toThrow('Reservation not found');
+    expect(tx.lead.findFirst).not.toHaveBeenCalled();
+    expect(tx.reservation.updateMany.mock.calls[0][0].data).toEqual({ notes: 'x' });
+  });
+
+  it('rejects a lead outside the actor scope', async () => {
+    const { tx, useCase } = setup(null, null);
+    await expect(useCase.update('r-1', SALES, { leadId: 'lead-x' })).rejects.toThrow('Lead not found');
+    expect(tx.reservation.updateMany).not.toHaveBeenCalled();
   });
 });
