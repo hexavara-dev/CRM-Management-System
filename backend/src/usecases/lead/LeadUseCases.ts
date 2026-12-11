@@ -386,6 +386,13 @@ export class LeadUseCases {
       throw new Error('Deal pipeline fields must be updated from Deal Management');
     }
 
+    // Fase & status punya aturan transisi (maju satu fase, evidence, survey); update biasa tidak boleh melewatinya.
+    if ((dto.stageId && dto.stageId !== lead.stageId) || (dto.statusId && dto.statusId !== lead.statusId)) {
+      throw new Error('Conflict: Fase dan status Lead hanya dapat diubah melalui panel Ubah Fase atau Pipeline.');
+    }
+    delete dto.stageId;
+    delete dto.statusId;
+
     if (!tenantId) throw new Error('Tenant context missing');
     await this.validateRelations(dto, tenantId);
     if (this.prisma) {

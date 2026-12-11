@@ -312,6 +312,38 @@ describe('LeadUseCases', () => {
     ).rejects.toThrow(/Email sudah terdaftar/i);
   });
 
+  it('rejects stage or status changes through the regular Lead update', async () => {
+    const existing = await mockRepo.create({
+      tenantId: 'tenant-1',
+      customerId: 'customer-current',
+      assignedUserId: 'user-1',
+      stageId: 'stage-new',
+      statusId: 'status-open',
+    });
+    const useCases = new LeadUseCases(mockRepo as any, mockRepo as any);
+
+    await expect(
+      useCases.updateLead(existing.id, { stageId: 'stage-closing' }, 'owner', 'user-1', 'tenant-1'),
+    ).rejects.toThrow(/hanya dapat diubah melalui panel Ubah Fase/i);
+    await expect(
+      useCases.updateLead(existing.id, { statusId: 'status-won' }, 'owner', 'user-1', 'tenant-1'),
+    ).rejects.toThrow(/hanya dapat diubah melalui panel Ubah Fase/i);
+  });
+
+  it('ignores an unchanged stage sent by an older edit form', async () => {
+    const existing = await mockRepo.create({
+      tenantId: 'tenant-1',
+      customerId: 'customer-current',
+      assignedUserId: 'user-1',
+      stageId: 'stage-new',
+    });
+    const useCases = new LeadUseCases(mockRepo as any, mockRepo as any);
+
+    await useCases.updateLead(existing.id, { stageId: 'stage-new', notes: 'Catatan baru' } as any, 'owner', 'user-1', 'tenant-1');
+    const updated: any = await mockRepo.findOne({ id: existing.id });
+    expect(updated.stageId).toBe('stage-new');
+  });
+
   it('rejects a product variant or campaign outside the selected parent', async () => {
     const prisma = {
       user: { findFirst: jest.fn(async () => ({ id: 'user-1' })) },

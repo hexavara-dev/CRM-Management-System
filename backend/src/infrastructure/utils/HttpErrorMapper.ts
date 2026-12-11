@@ -215,6 +215,7 @@ const USER_MESSAGES = [
   /^Unit hanya dapat diganti/i,
   /^Status (reservasi|unit) /i,
   /^Tanggal kedaluwarsa/i,
+  /^Fase dan status Lead hanya dapat diubah/i,
 ];
 
 const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah. Silakan coba lagi.';

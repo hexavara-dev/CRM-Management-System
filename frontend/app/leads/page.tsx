@@ -369,7 +369,7 @@ export default function LeadsPage() {
         },
       },
     ],
-    [canDeleteLead, canUpdateLead, router],
+    [canDeleteLead, canUpdateLead, router, setLeadToArchive],
   );
 
   const locationOptions = useMemo(
@@ -419,6 +419,8 @@ export default function LeadsPage() {
           id: selectedLead.id,
           data: {
             ...data,
+            // Fase hanya berubah lewat panel Ubah Fase / Pipeline.
+            stageId: undefined,
             location: getLocationNameById(data.locationId),
           },
         });
@@ -776,16 +778,6 @@ export default function LeadsPage() {
                 name="company"
                 label="Company (Alias)"
                 className="col-span-1"
-              />
-              <FormSelect
-                name="stageId"
-                label="Tahapan Pipeline"
-                className="col-span-1"
-                options={stages.map((stage) => ({
-                  value: stage.id,
-                  label: stage.name,
-                }))}
-                placeholder="Pilih tahapan pipeline"
               />
               <FormInput name="source" label="Source" className="col-span-1" />
               <div className="col-span-2">

@@ -68,7 +68,6 @@ export default function LeadDetailPage() {
   const { updateLead, isUpdating } = useLeads();
   const { archiveLead, isArchiving } = useArchiveLeadAction();
   const pipelineStages = usePipelineStages("lead");
-  const stages = (pipelineStages.data ?? []).filter((stage) => stage.isActive);
   const { locations } = useLocations();
   const { users } = useUsers();
   const { sources } = useActiveLeadSources();
@@ -176,6 +175,8 @@ export default function LeadDetailPage() {
         id: params.id,
         data: {
           ...data,
+          // Fase hanya berubah lewat panel Ubah Fase / Pipeline.
+          stageId: undefined,
           location: getLocationNameById(data.locationId),
           assignedUserId:
             user?.role === "owner" ? data.assignedUserId : undefined,
@@ -406,17 +407,6 @@ export default function LeadDetailPage() {
                     />
                   )}
 
-                  <FormSelect
-                    name="stageId"
-                    label="Tahapan Pipeline"
-                    className="col-span-1"
-                    options={stages.map((stage) => ({
-                      value: stage.id,
-                      label: stage.name,
-                    }))}
-                    placeholder="Pilih tahapan pipeline"
-                    disabled={stages.length === 0}
-                  />
                   <FormSelect
                     name="sourceId"
                     label="Source"
