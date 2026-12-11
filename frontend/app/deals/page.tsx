@@ -2,6 +2,8 @@
 
 import { AddDealDialog } from "@/app/deals/components/add-deal-dialog";
 import { DealsPipelineTab } from "@/app/deals/components/deals-pipeline-tab";
+import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -198,6 +200,9 @@ export default function DealsPage() {
   const { data: configuredStages = [] } = usePipelineStages("deal");
   const { data: projects } = useProjects({ page: 1, limit: 100 });
   const { users } = useUsers();
+  const { user } = useAuth();
+  // Sama dengan backend: hapus permanen hanya untuk owner dengan deals.update.
+  const canDeleteDeal = user?.role === "owner" && hasPermission(user, "deals.update");
   const { data: banks = [] } = useFinancingBanks(true);
   const [hiddenStageIds, setHiddenStageIds] = useState<string[]>([]);
   useEffect(() => {
@@ -676,7 +681,7 @@ export default function DealsPage() {
                                   >
                                     <Pencil />
                                   </Button>
-                                  <Button
+                                  {canDeleteDeal && <Button
                                     size="icon-sm"
                                     variant="ghost"
                                     className="text-destructive"
@@ -687,7 +692,7 @@ export default function DealsPage() {
                                     }}
                                   >
                                     <Trash2 />
-                                  </Button>
+                                  </Button>}
                                 </div>
                               </td>
                             </tr>

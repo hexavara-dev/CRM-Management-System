@@ -307,7 +307,8 @@ const dealCrudController = new DealController(
 app.get('/api/deal', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getAll(req, res));
 app.get('/api/deal/:id', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getById(req, res));
 app.put('/api/deal/:id', authMiddleware, requirePermission('deals.update'), (req, res) => dealCrudController.update(req, res));
-app.delete('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.delete(req, res));
+// Hapus permanen Deal hanya untuk owner yang juga memegang deals.update.
+app.delete('/api/deal/:id', authMiddleware, requireRole('owner'), requirePermission('deals.update'), (req, res) => dealCrudController.delete(req, res));
 
 models.forEach((modelName) => {
   // These models require dedicated authorization rules and must never receive generic CRUD routes.
@@ -390,16 +391,17 @@ models.forEach((modelName) => {
 // existing stage/pipeline endpoints; these routes only own transaction, history,
 // customer profile, and verified Lost Deal workflows.
 const dealDetail = new DealDetailController(new DealDetailUseCase(prisma));
-app.get('/api/deal/:id/history', authMiddleware, dealDetail.history);
-app.get('/api/deal/:id/payments', authMiddleware, dealDetail.payments);
-app.post('/api/deal/:id/payments', authMiddleware, dealDetail.createPayment);
-app.put('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.updatePayment);
-app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.deletePayment);
-app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, upload.single('evidence'), dealDetail.uploadPaymentEvidence);
-app.get('/api/deal/:id/lost-requests', authMiddleware, dealDetail.lostRequests);
-app.post('/api/deal/:id/lost-requests', authMiddleware, dealDetail.requestLost);
-app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, dealDetail.approveLost);
-app.post('/api/deal/:id/lost-requests/:requestId/reject', authMiddleware, dealDetail.rejectLost);
+app.get('/api/deal/:id/history', authMiddleware, requirePermission('deals.view'), dealDetail.history);
+app.get('/api/deal/:id/payments', authMiddleware, requirePermission('deals.view'), dealDetail.payments);
+app.post('/api/deal/:id/payments', authMiddleware, requirePermission('deals.update'), dealDetail.createPayment);
+app.put('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.updatePayment);
+app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.deletePayment);
+// Cek permission sebelum Multer agar file dari user tanpa akses tidak diproses.
+app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, requirePermission('deals.update'), upload.single('evidence'), dealDetail.uploadPaymentEvidence);
+app.get('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.lostRequests);
+app.post('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.update'), dealDetail.requestLost);
+app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, requirePermission('deals.approve'), dealDetail.approveLost);
+app.post('/api/deal/:id/lost-requests/:requestId/reject', authMiddleware, requirePermission('deals.approve'), dealDetail.rejectLost);
 
 const customerProfiles = new CustomerProfileController(new CustomerProfileUseCase(prisma));
 app.get('/api/customers/:id/profile', authMiddleware, customerProfiles.get);

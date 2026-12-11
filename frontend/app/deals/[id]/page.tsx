@@ -2,6 +2,7 @@
 
 import { AppSidebar } from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,6 +48,7 @@ export default function DealDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const canApproveLost = hasPermission(user, "deals.approve");
   const { data: deal, isLoading, isError } = useDealDetail(params.id);
   const { updateDeal, isUpdating, transitionDealStage, isTransitioning } = useDeals({}, false);
   const stagesQuery = usePipelineStages("deal");
@@ -395,7 +397,12 @@ export default function DealDetailPage() {
                   placeholder="Catatan persetujuan atau penolakan (opsional)"
                 />
               </div>
-              {pendingLost.requestedBy.id === user?.id && (
+              {!canApproveLost && (
+                <p className="text-xs text-[#B42318]">
+                  Anda tidak memiliki akses untuk memverifikasi Lost Deal.
+                </p>
+              )}
+              {canApproveLost && pendingLost.requestedBy.id === user?.id && (
                 <p className="text-xs text-[#B42318]">
                   Pengaju tidak dapat memverifikasi pengajuannya sendiri.
                 </p>
@@ -405,6 +412,7 @@ export default function DealDetailPage() {
                   variant="outline"
                   onClick={() => reviewLost("reject")}
                   disabled={
+                    !canApproveLost ||
                     workflow.isReviewingLost ||
                     pendingLost.requestedBy.id === user?.id
                   }
@@ -414,6 +422,7 @@ export default function DealDetailPage() {
                 <Button
                   onClick={() => reviewLost("approve")}
                   disabled={
+                    !canApproveLost ||
                     workflow.isReviewingLost ||
                     pendingLost.requestedBy.id === user?.id
                   }
