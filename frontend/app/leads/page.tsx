@@ -15,6 +15,12 @@ import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -47,15 +53,18 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WhatsAppLink } from "@/components/ui/whatsapp-link";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { useLeadsTable } from "@/hooks/use-leads-table";
+import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
+import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
 import { apiErrorMessage } from "@/lib/api-error";
 import { hasPermission } from "@/lib/permissions";
 import { useLocations } from "@/hooks/use-locations";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import {
   LeadFormData,
@@ -68,13 +77,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowUpDown,
   CalendarDays,
-  Clock3,
   Columns3,
   List,
-  Pencil,
+  MoreVertical,
   Plus,
   Search,
-  Archive,
   Upload,
   UserRound,
 } from "lucide-react";
@@ -160,7 +167,17 @@ export default function LeadsPage() {
       : dateLabel(pipelinePeriod.from)
     : "Pilih rentang tanggal";
 
-  const { leads, isLoading, isError, error, updateLead, serverPagination } =
+  const {
+    leads,
+    isLoading,
+    isError,
+    error,
+    updateLead,
+    serverPagination,
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    isTransitioningStage,
+  } =
     useLeadsTable({
       filters: {
         search: deferredSearch || undefined,
@@ -180,6 +197,13 @@ export default function LeadsPage() {
   const stages = (pipelineStagesQuery.data ?? []).filter(
     (stage) => stage.isActive,
   );
+  // Pindah fase dari tabel memakai alur yang sama dengan Pipeline (evidence, maju satu fase, jadwal visit).
+  const stageMove = useLeadStageMove({
+    stages,
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    saving: isTransitioningStage,
+  });
   const { locations } = useLocations();
   const { users } = useUsers();
   const { sources } = useActiveLeadSources();
@@ -201,41 +225,31 @@ export default function LeadsPage() {
     () => [
       {
         id: "name",
-        header: "Lead",
-        size: 112,
+        header: "Nama Customer",
+        size: 150,
         accessorFn: (row) =>
           `${row.customer.firstName} ${row.customer.lastName || ""}`.trim(),
         cell: ({ row }) => {
           const lead = row.original;
           const name = row.getValue("name") as string;
           return (
-            <button
-              type="button"
-              className="min-w-36 cursor-pointer text-left"
-              onClick={() => router.push(`/leads/${lead.id}`)}
-            >
-              <span className="font-semibold text-[#141B34] hover:text-[#0B63F6]">
+            <div className="min-w-36 space-y-0.5">
+              <button
+                type="button"
+                className="block cursor-pointer text-left font-semibold text-[#141B34] hover:text-[#0B63F6]"
+                onClick={() => router.push(`/leads/${lead.id}`)}
+              >
                 {name}
-              </span>
-            </button>
+              </button>
+              <WhatsAppLink phone={lead.customer.phoneNumber} />
+            </div>
           );
         },
       },
       {
-        id: "phone",
-        header: "No. HP",
-        size: 112,
-        accessorFn: (row) => row.customer.phoneNumber || "-",
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap">
-            {row.original.customer.phoneNumber || "-"}
-          </span>
-        ),
-      },
-      {
         id: "project",
         header: "Product Diminati",
-        size: 170,
+        size: 150,
         accessorFn: (row) => row.project?.name || row.location?.name || "-",
         cell: ({ row }) =>
           row.original.project?.name || row.original.location?.name ? (
@@ -250,17 +264,6 @@ export default function LeadsPage() {
           ),
       },
       {
-        id: "source",
-        header: "Asal Leads",
-        size: 100,
-        accessorFn: (row) => row.source?.name || "-",
-        cell: ({ row }) => (
-          <span title={row.original.source?.name} className="block truncate">
-            {row.original.source?.name || "-"}
-          </span>
-        ),
-      },
-      {
         id: "prospect",
         header: "Prospek",
         size: 145,
@@ -268,7 +271,7 @@ export default function LeadsPage() {
           row.labels?.map((label) => label.name).join(", ") || "-",
         cell: ({ row }) =>
           row.original.labels?.length ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col items-start gap-1">
               {row.original.labels.map((label) => (
                 <LabelBadge
                   key={label.id}
@@ -303,14 +306,57 @@ export default function LeadsPage() {
         header: "Fase Leads",
         size: 105,
         accessorFn: (row) => row.stage?.name || "-",
-        cell: ({ row }) =>
-          row.original.stage ? (
-            <Badge colorHex={row.original.stage.color || "#E8EDF5"}>
-              {row.original.stage.name}
-            </Badge>
-          ) : (
-            "-"
-          ),
+        cell: ({ row }) => {
+          const lead = row.original;
+          if (!lead.stage) return "-";
+          const color = resolvePipelineColor(lead.stage.color, "#E8EDF5");
+          if (!canUpdateLead) {
+            return <Badge colorHex={lead.stage.color || "#E8EDF5"}>{lead.stage.name}</Badge>;
+          }
+          return (
+            <Select
+              value={lead.stage.id}
+              disabled={isTransitioningStage}
+              onValueChange={(stageId) => {
+                const target = stageMove.sortedStages.find((stage) => stage.id === stageId);
+                if (target) void stageMove.requestMove(lead, target);
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={`Fase Lead ${lead.customer.firstName}`}
+                onClick={(e) => e.stopPropagation()}
+                className="h-7 w-full max-w-36 gap-1 rounded-md border-[#E4E7EC] px-2 text-[11px] font-medium"
+              >
+                <span className="truncate rounded px-1.5 py-0.5" style={{ backgroundColor: color, color: pipelineTextColor(color) }}>
+                  {lead.stage.name}
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {stageMove.sortedStages.map((stage) => {
+                  const state = leadStageMoveState(lead, stage, stageMove.sortedStages);
+                  return (
+                    <SelectItem key={stage.id} value={stage.id} disabled={state === "blocked"}>
+                      {stage.name}
+                      {state === "evidence" ? " · perlu evidence" : state === "blocked" ? " · lewati fase" : ""}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          );
+        },
+      },
+      {
+        id: "source",
+        header: "Asal Leads",
+        size: 130,
+        // Sumber lengkap sampai campaign, mis. "Meta Ads - Ads Desember 2026".
+        accessorFn: (row) =>
+          [row.source?.name, row.campaign?.name].filter(Boolean).join(" - ") || "-",
+        cell: ({ getValue }) => (
+          <span className="block break-words">{getValue() as string}</span>
+        ),
       },
       {
         id: "assignedSales",
@@ -318,10 +364,7 @@ export default function LeadsPage() {
         size: 125,
         accessorFn: (row) => row.assignedUser?.name || "-",
         cell: ({ row }) => (
-          <span
-            title={row.original.assignedUser?.name}
-            className="block truncate"
-          >
+          <span className="block break-words">
             {row.original.assignedUser?.name || "-"}
           </span>
         ),
@@ -329,82 +372,54 @@ export default function LeadsPage() {
       {
         id: "lastUpdate",
         header: "Last Update",
-        size: 112,
-        accessorFn: (row) => getLastUpdate(row),
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap">
-            {formatLeadDate(getLastUpdate(row.original))}
-          </span>
-        ),
-      },
-      {
-        id: "days",
-        size: 72,
-        header: () => (
-          <span className="inline-flex items-center gap-1">
-            <Clock3 className="size-3.5" /> Hari
-          </span>
-        ),
+        size: 90,
         accessorFn: (row) => getDaysSince(getLastUpdate(row)),
-        cell: ({ row }) => {
-          const days = getDaysSince(getLastUpdate(row.original));
-          const tone =
-            days <= 1
-              ? "bg-[#E8F7EC] text-[#16803A]"
-              : days <= 3
-                ? "bg-[#FFF3E0] text-[#C66A00]"
-                : "bg-[#FFE7E7] text-[#D92D20]";
-          return (
-            <span
-              className={`whitespace-nowrap rounded-md px-2 py-1 text-xs ${tone}`}
-            >
-              {days} hari
-            </span>
-          );
-        },
+        cell: ({ row }) => (
+          <span
+            className="whitespace-nowrap font-semibold text-[#141B34]"
+            title={formatLeadDate(getLastUpdate(row.original))}
+          >
+            {getDaysSince(getLastUpdate(row.original))} hari
+          </span>
+        ),
       },
       {
         id: "actions",
-        header: () => <div className="text-right">Actions</div>,
-        size: 88,
+        header: () => <div className="text-center">Action</div>,
+        size: 64,
         cell: ({ row }) => {
           const lead = row.original;
           return (
-            <div className="flex items-center justify-end gap-1">
-              {canUpdateLead && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    router.push(`/leads/${lead.id}`);
-                  }}
-                  title="Lihat atau ubah Lead"
-                  aria-label="Lihat atau ubah Lead"
-                >
-                  <Pencil className="h-4 w-4 text-[#141B34]" />
-                </Button>
-              )}
-              {canDeleteLead && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setLeadToArchive(lead);
-                  }}
-                  title="Arsipkan Lead"
-                  aria-label="Arsipkan Lead"
-                >
-                  <Archive className="h-4 w-4 text-[#D92D20]" />
-                </Button>
-              )}
+            <div className="flex justify-center">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="size-8"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Aksi Lead ${lead.customer.firstName}`}
+                  >
+                    <MoreVertical className="h-4 w-4 text-[#141B34]" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => router.push(`/leads/${lead.id}`)}>
+                    {canUpdateLead ? "Lihat / Ubah Lead" : "Lihat Lead"}
+                  </DropdownMenuItem>
+                  {canDeleteLead && (
+                    <DropdownMenuItem className="text-[#D92D20]" onSelect={() => setLeadToArchive(lead)}>
+                      Arsipkan Lead
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           );
         },
       },
     ],
-    [canDeleteLead, canUpdateLead, router],
+    [canDeleteLead, canUpdateLead, router, stageMove, isTransitioningStage],
   );
 
   const locationOptions = useMemo(
@@ -421,7 +436,7 @@ export default function LeadsPage() {
     return locations.find((location) => location.id === locationId)?.name || "";
   };
 
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const projectOptions = (projectsQuery.data?.data ?? []).map((project) => ({
     value: project.id,
     label: project.name,
@@ -772,6 +787,7 @@ export default function LeadsPage() {
         </div>
       </SidebarInset>
 
+      {stageMove.dialogs}
       <LeadArchiveDialog
         open={leadToArchive !== null}
         leadName={

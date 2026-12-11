@@ -6,16 +6,14 @@ import { CSS } from "@dnd-kit/utilities";
 import { Phone, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
-import { type LeadSurveyViewingPayload, useLeads, useLeadSurveyViewing } from "@/hooks/use-leads";
-import { isLeadEvidenceGrandfathered, LeadStageEvidenceDialog } from "@/app/leads/components/lead-stage-evidence-dialog";
-import { AddViewingScheduleDialog } from "@/app/viewings/components/add-viewing-schedule-dialog";
+import { useLeads } from "@/hooks/use-leads";
+import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
 import { type PipelineStage, usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useProjects } from "@/hooks/use-projects";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
@@ -66,20 +64,25 @@ function PipelineCard({ lead, overlay = false }: { lead: Lead; overlay?: boolean
     >
       <div className="min-w-0">
           <p className="truncate text-xs font-semibold text-[#101828]">{name}</p>
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-[10px] text-[#475467]">
-            <span className="max-w-24 truncate rounded bg-[#E7F0FF] px-1 py-0.5 font-medium text-[#0B63F6]" title={lead.project?.name}>{lead.project?.name || lead.location?.name || "-"}</span>
-            <span aria-hidden="true">|</span>
-            <span className="truncate">{lead.source?.name || "-"}</span>
+          <p className="mt-1 flex min-w-0 items-start gap-1 text-[10px] text-[#475467]">
+            <span className="max-w-24 shrink-0 truncate rounded bg-[#E7F0FF] px-1 py-0.5 font-medium text-[#0B63F6]" title={lead.project?.name}>{lead.project?.name || lead.location?.name || "-"}</span>
+            <span aria-hidden="true" className="py-0.5">|</span>
+            {/* Sumber lengkap sampai campaign, mis. "Meta Ads - Ads Des 2026". */}
+            <span className="min-w-0 break-words py-0.5">
+              {[lead.source?.name, lead.campaign?.name].filter(Boolean).join(" - ") || "-"}
+            </span>
           </p>
           {(lead.labels ?? []).length > 0 && (
             <div className="mt-1 flex min-w-0 flex-wrap gap-1">
-              {(lead.labels ?? []).slice(0, 2).map((label) => {
+              {(lead.labels ?? []).map((label) => {
                 const color = resolvePipelineColor(label.color, "#667085");
-                return <span key={label.id} className="max-w-20 truncate rounded px-1 py-0.5 text-[10px] font-medium" style={{ backgroundColor: color, color: pipelineTextColor(color) }} title={label.name}>{label.name}</span>;
+                return <span key={label.id} className="break-words rounded px-1 py-0.5 text-[10px] font-medium" style={{ backgroundColor: color, color: pipelineTextColor(color) }}>{label.name}</span>;
               })}
-              {(lead.labels ?? []).length > 2 && <span className="text-[10px] text-[#475467]">+{(lead.labels ?? []).length - 2}</span>}
             </div>
           )}
+          <p className="mt-1 break-words text-[10px] text-[#475467]">
+            Sales: <span className="font-medium text-[#344054]">{lead.assignedUser?.name || "-"}</span>
+          </p>
           <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[#475467]">
             <Phone className="size-3" /> Last Contact:
             <span className="rounded bg-[#F2F4F7] px-1 py-0.5 font-medium text-[#344054]">{contactAge(lead)}</span>
@@ -141,11 +144,8 @@ export function LeadsPipelineTab({
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
   const [activeLead, setActiveLead] = useState<Lead>();
   const [overStageId, setOverStageId] = useState<string | null>(null);
-  const [pendingMove, setPendingMove] = useState<{ lead: Lead; stage: PipelineStage }>();
-  const [pendingSurveyMove, setPendingSurveyMove] = useState<{ lead: Lead; stage: PipelineStage; documents: { name: string; file: File }[] }>();
 
   const leadsQuery = useLeads({ page: 1, limit: 100, useServerPagination: true, additionalParams: { projectId: projectId === "all" ? undefined : projectId, labelId: labelId === "all" ? undefined : labelId,assignedUserId: user?.role === "owner" ? undefined : user?.id, isDeleted: false, converted: false }, getAll: true, fetchAllPages: true });
-  const surveyViewingQuery = useLeadSurveyViewing(pendingSurveyMove?.lead.id, pendingSurveyMove?.stage.id);
   const stagesQuery = usePipelineStages("lead");
   const stages = useMemo(
     () => (stagesQuery.data ?? []).filter((stage) => stage.isActive),
@@ -178,76 +178,20 @@ export function LeadsPipelineTab({
   const stageFromEvent = (event: DragOverEvent | DragEndEvent) => event.over?.data.current?.kind === "stage"
     ? String(event.over.id)
     : (event.over?.data.current?.lead as Lead | undefined)?.stageId;
-  const dropState = (stage: PipelineStage) => {
-    if (!activeLead || stage.id === activeLead.stageId) return undefined;
-    const source = sortedStages.find((item) => item.id === activeLead.stageId);
-    if (!source) return "blocked" as const;
-    if (stage.position < source.position) return "allowed" as const;
-    if (stage.position !== source.position + 1) return "blocked" as const;
-    return !isLeadEvidenceGrandfathered(activeLead, stage, sortedStages) && stage.evidences.length > 0
-      ? "evidence" as const
-      : "allowed" as const;
-  };
-  const transitionMove = async (move: { lead: Lead; stage: PipelineStage }, documents: { name: string; file: File }[] = []) => {
-    await leadsQuery.transitionLeadStage({
-      id: move.lead.id,
-      targetStageId: move.stage.id,
-      expectedSourceStageId: move.lead.stageId!,
-      documents,
-    });
-  };
+  const stageMove = useLeadStageMove({
+    stages,
+    transitionLeadStage: leadsQuery.transitionLeadStage,
+    transitionLeadStageWithViewing: leadsQuery.transitionLeadStageWithViewing,
+    saving: leadsQuery.isTransitioningStage,
+  });
+  const dropState = (stage: PipelineStage) => (activeLead ? leadStageMoveState(activeLead, stage, sortedStages) : undefined);
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveLead(undefined);
     setOverStageId(null);
     if (!event.over || event.active.data.current?.kind !== "lead") return;
     const targetStage = event.over.data.current?.kind === "stage" ? (event.over.data.current.stage as PipelineStage) : sortedStages.find((stage) => stage.id === stageFromEvent(event));
-    const sourceLead = event.active.data.current.lead as Lead;
-    if (!targetStage || sourceLead.stageId === targetStage.id) return;
-    const sourceStage = sortedStages.find((stage) => stage.id === sourceLead.stageId);
-    const forward = !!sourceStage && targetStage.position > sourceStage.position;
-    if (forward && targetStage.position !== sourceStage.position + 1) {
-      toast.error("Lead hanya dapat maju satu fase agar persyaratan setiap fase tidak terlewati.");
-      return;
-    }
-    if (forward && !isLeadEvidenceGrandfathered(sourceLead, targetStage, sortedStages) && targetStage.evidences.length > 0) {
-      setPendingMove({ lead: sourceLead, stage: targetStage });
-      return;
-    }
-    if (targetStage.isSurveyPlan) {
-      setPendingSurveyMove({ lead: sourceLead, stage: targetStage, documents: [] });
-      return;
-    }
-    try {
-      await transitionMove({ lead: sourceLead, stage: targetStage });
-    } catch {
-      // Mutation already shows an actionable toast; the card remains in its source lane.
-    }
-  };
-
-  const confirmMove = async (documents: { name: string; file: File }[]) => {
-    if (!pendingMove) return;
-    try {
-      if (pendingMove.stage.isSurveyPlan) {
-        setPendingSurveyMove({ ...pendingMove, documents });
-      } else {
-        await transitionMove(pendingMove, documents);
-      }
-      setPendingMove(undefined);
-    } catch {
-      // Keep the dialog and selected files open so the user can correct them.
-    }
-  };
-
-  const saveSurveyMove = async (viewing: LeadSurveyViewingPayload) => {
-    if (!pendingSurveyMove) return;
-    await leadsQuery.transitionLeadStageWithViewing({
-      id: pendingSurveyMove.lead.id,
-      targetStageId: pendingSurveyMove.stage.id,
-      expectedSourceStageId: pendingSurveyMove.lead.stageId!,
-      documents: pendingSurveyMove.documents,
-      viewing,
-    });
-    setPendingSurveyMove(undefined);
+    if (!targetStage) return;
+    await stageMove.requestMove(event.active.data.current.lead as Lead, targetStage);
   };
 
   return (
@@ -300,8 +244,7 @@ export function LeadsPipelineTab({
         </DndContext>
       )}
 
-      {pendingMove && <LeadStageEvidenceDialog lead={pendingMove.lead} stage={pendingMove.stage} stages={sortedStages} open saving={leadsQuery.isTransitioningStage} onCancel={() => setPendingMove(undefined)} onSave={confirmMove} />}
-      <AddViewingScheduleDialog lead={pendingSurveyMove?.lead} open={!!pendingSurveyMove} saving={leadsQuery.isTransitioningStage} loadingExisting={surveyViewingQuery.isLoading} existingViewing={surveyViewingQuery.data} onOpenChange={(open) => !open && setPendingSurveyMove(undefined)} onSave={saveSurveyMove} />
+      {stageMove.dialogs}
       {/* Legacy dialog retained below only temporarily during source transition.
       <Dialog open={!!pendingMove} onOpenChange={(open) => !open && !isMoving && setPendingMove(undefined)}>
         <DialogContent className="sm:max-w-lg">
