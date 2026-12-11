@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { CostWbsActor, CostWbsUseCase } from '../../usecases/cost/CostWbsUseCase.js';
 import { hasPermission } from '../middlewares/AuthMiddleware.js';
-import { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove } from '../validation/costWbs.js';
+import { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove, validateWbsReparent } from '../validation/costWbs.js';
 
 type AuthedRequest = Request & { user?: { tenantId?: string; userId?: string; role?: string } };
 
@@ -30,7 +30,7 @@ export class CostWbsController {
   constructor(private wbs: CostWbsUseCase) {}
 
   tree = handle(async (_req, res, actor, projectId) => {
-    res.json(await this.wbs.tree(actor, projectId));
+    res.json(await this.wbs.tree(actor, projectId, { stats: true }));
   });
 
   create = handle(async (req, res, actor, projectId) => {
@@ -43,6 +43,10 @@ export class CostWbsController {
 
   remove = handle(async (req, res, actor, projectId) => {
     res.json(await this.wbs.remove(actor, projectId, String(req.params.itemId)));
+  });
+
+  reparent = handle(async (req, res, actor, projectId) => {
+    res.json(await this.wbs.reparent(actor, projectId, String(req.params.itemId), validateWbsReparent(req.body)));
   });
 
   move = handle(async (req, res, actor, projectId) => {

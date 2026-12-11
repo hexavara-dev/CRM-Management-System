@@ -39,7 +39,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
     },
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
     costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
-    costOut: { count: fn(0) },
+    costOut: { count: fn(0), aggregate: fn({ _sum: { totalAmount: '250000.00' } }) },
     costProgressReport: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
@@ -81,7 +81,7 @@ describe('CostWbsUseCase', () => {
       { categoryId: 'c-mat', unitCost: '100000.00', total: '250000.00' },
       { categoryId: 'c-bor', unitCost: '3000000.00', total: '3000000.00' },
     ]);
-    expect(result.summary).toEqual({ totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', itemCount: 5 });
+    expect(result.summary).toEqual({ totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', itemCount: 5, leafCount: 3, realization: null, progress: null });
     expect(result.categories.map((category) => [category.id, category.total])).toEqual([
       ['c-mat', '750000.00'],
       ['c-bor', '11000000.00'],
@@ -167,6 +167,46 @@ describe('CostWbsUseCase', () => {
     await expect(useCase.move(MANAGER, 'p-1', 'c', 'down')).rejects.toThrow(/paling bawah/);
   });
 
+  it('moves an item under another parent and appends it last', async () => {
+    const { prisma, useCase } = setup([
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 4, volume: '1' }),
+      item({ id: 'b', parentId: null, sortOrder: 1 }),
+      item({ id: 'b1', parentId: 'b', sortOrder: 0, volume: '1' }),
+    ]);
+    const result = await useCase.reparent(MANAGER, 'p-1', 'b1', 'a');
+    expect(prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { parentId: 'a', sortOrder: 5 } });
+    expect(prisma.costWbsCost.deleteMany).not.toHaveBeenCalled();
+    expect(result.summary.realization).toBe('250000.00');
+  });
+
+  it('turns a leaf target into a parent and rejects invalid targets', async () => {
+    const { prisma, useCase } = setup([
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 0 }),
+      item({ id: 'b', parentId: null, sortOrder: 1, volume: '2', costs: [{ categoryId: 'c-mat', unitCost: '1000', costType: 'PER_ITEM' }] }),
+    ]);
+    await useCase.reparent(MANAGER, 'p-1', 'a1', 'b');
+    expect(prisma.costWbsCost.deleteMany).toHaveBeenCalledWith({ where: { wbsItemId: 'b' } });
+    await expect(useCase.reparent(MANAGER, 'p-1', 'a', 'a1')).rejects.toThrow(/sub-pekerjaannya/);
+    await expect(useCase.reparent(MANAGER, 'p-1', 'a', 'a')).rejects.toThrow(/sub-pekerjaannya/);
+    await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'a')).rejects.toThrow(/sudah berada/);
+    await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'zz')).rejects.toThrow(/induk not found/);
+    await expect(useCase.reparent(MANDOR, 'p-1', 'a1', null)).rejects.toThrow();
+  });
+
+  it('rejects a move that would exceed the depth limit', async () => {
+    const { useCase } = setup([
+      item({ id: 'l1', parentId: null }),
+      item({ id: 'l2', parentId: 'l1' }),
+      item({ id: 'l3', parentId: 'l2' }),
+      item({ id: 'l4', parentId: 'l3' }),
+      item({ id: 'x', parentId: null }),
+      item({ id: 'x1', parentId: 'x' }),
+    ]);
+    await expect(useCase.reparent(MANAGER, 'p-1', 'x', 'l4')).rejects.toThrow(/maksimal 5 tingkat/);
+  });
+
   it('protects WBS items that already have progress reports', async () => {
     const { prisma, useCase } = setup([item({ id: 'a', parentId: null, volume: '10' }), item({ id: 'b', parentId: 'a', volume: '4' })]);
     prisma.costProgressReport.count.mockResolvedValue(3);
@@ -223,7 +263,7 @@ describe('cost WBS validation', () => {
   });
 
   it('rejects bad bodies', async () => {
-    const { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove } = await import('../src/presentation/validation/costWbs.js');
+    const { validateCostWbsInput, validateCostWbsUpdate, validateWbsMove, validateWbsReparent } = await import('../src/presentation/validation/costWbs.js');
     expect(() => validateCostWbsInput({})).toThrow(/description is required/);
     expect(() => validateCostWbsInput({ description: '  ' })).toThrow(/cannot be empty/);
     expect(() => validateCostWbsInput({ description: 'A', volume: -1 })).toThrow(/at least 0/);
@@ -235,5 +275,8 @@ describe('cost WBS validation', () => {
     expect(() => validateCostWbsUpdate({ parentId: 'w-2' })).toThrow(/Unsupported field/);
     expect(() => validateCostWbsInput({ description: 'A', projectId: 'p-2' })).toThrow(/Unsupported field/);
     expect(() => validateWbsMove({ direction: 'left' })).toThrow(/direction must be one of/);
+    expect(validateWbsReparent({ parentId: null })).toBeNull();
+    expect(validateWbsReparent({ parentId: 'w-2' })).toBe('w-2');
+    expect(() => validateWbsReparent({})).toThrow();
   });
 });

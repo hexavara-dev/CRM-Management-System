@@ -66,6 +66,12 @@ function readWbsBody(input: unknown, partial: boolean): CostWbsCreateInput | Cos
   return result as CostWbsCreateInput;
 }
 
+/** Induk tujuan pemindahan; null = jadi pekerjaan paling atas. */
+export function validateWbsReparent(input: unknown): string | null {
+  const body = validateBody(input, { parentId: { type: 'string', max: 36, nullable: true, required: true } }) as { parentId: string | null };
+  return body.parentId;
+}
+
 export function validateWbsMove(input: unknown): 'up' | 'down' {
   const body = validateBody(input, { direction: { type: 'string', values: ['up', 'down'], required: true } });
   return body.direction as 'up' | 'down';

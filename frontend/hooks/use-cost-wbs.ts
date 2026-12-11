@@ -31,7 +31,17 @@ export interface CostWbsTree {
   project: { id: string; name: string; budget: string };
   categories: CostWbsCategory[];
   items: CostWbsRow[];
-  summary: { totalRab: string; budget: string; difference: string; itemCount: number };
+  summary: {
+    totalRab: string;
+    budget: string;
+    difference: string;
+    itemCount: number;
+    leafCount: number;
+    /** Total cost out yang sudah disetujui; null bila tidak diminta. */
+    realization: string | null;
+    /** Progress proyek (%) dengan 2 desimal; null bila tidak diminta. */
+    progress: string | null;
+  };
 }
 
 export interface CostWbsInput {
@@ -92,5 +102,15 @@ export function useCostWbsMutations(projectId: string) {
     onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
   });
 
-  return { save, remove, move };
+  const reparent = useMutation({
+    mutationFn: async ({ id, parentId }: { id: string; parentId: string | null }) =>
+      (await api.post<CostWbsTree>(`${base}/${id}/reparent`, { parentId })).data,
+    onSuccess: (tree) => {
+      apply(tree);
+      toast.success("Pekerjaan berhasil dipindahkan");
+    },
+    onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
+  });
+
+  return { save, remove, move, reparent };
 }

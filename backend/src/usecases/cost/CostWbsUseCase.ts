@@ -46,7 +46,8 @@ export function lineCost(costType: CostCategoryType, unitCost: Prisma.Decimal | 
 export class CostWbsUseCase {
   constructor(private prisma: PrismaClient) {}
 
-  async tree(actor: CostWbsActor, projectId: string) {
+  /** stats: tambahkan realisasi biaya dan progres ke ringkasan (halaman WBS); modul lain cukup pohonnya. */
+  async tree(actor: CostWbsActor, projectId: string, { stats = false }: { stats?: boolean } = {}) {
     const project = await this.findProject(this.prisma, actor, projectId);
     const [items, selections] = await Promise.all([
       this.loadItems(this.prisma, projectId),
@@ -110,12 +111,23 @@ export class CostWbsUseCase {
     };
     const totalRab = walk(null, '', 1);
     const budget = D(project.budget);
+    const approved = stats ? await this.prisma.costOut.aggregate({ where: { projectId, status: 'APPROVED' }, _sum: { totalAmount: true } }) : null;
 
     return {
       project: { id: project.id, name: project.name, budget: money(budget) },
       categories: selections.map(({ category }) => ({ ...category, total: money(categoryTotals.get(category.id) ?? D(0)) })),
       items: rows,
-      summary: { totalRab: money(totalRab), budget: money(budget), difference: money(budget.sub(totalRab)), itemCount: rows.length },
+      summary: {
+        totalRab: money(totalRab),
+        budget: money(budget),
+        difference: money(budget.sub(totalRab)),
+        itemCount: rows.length,
+        /** Pekerjaan paling bawah (work item). */
+        leafCount: rows.filter((row) => row.isLeaf).length,
+        /** Pengeluaran disetujui (biaya aktual) dan progres fisik proyek (%); hanya bila stats. */
+        realization: approved ? money(D(approved._sum.totalAmount ?? 0)) : null,
+        progress: stats ? D(project.progress ?? 0).toDecimalPlaces(2).toFixed(2) : null,
+      },
     };
   }
 
@@ -131,23 +143,7 @@ export class CostWbsUseCase {
         if (this.depth(items, parentId) >= MAX_WBS_DEPTH) {
           throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
         }
-        // Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi.
-        if (!items.some((item) => item.parentId === parentId)) {
-          const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parentId } });
-          if (allocated > 0) {
-            throw new Error(`Conflict: "${parent.description}" sudah dialokasikan ke ${allocated} termin, hapus alokasinya terlebih dahulu`);
-          }
-          const spent = await tx.costOut.count({ where: { wbsItemId: parentId } });
-          if (spent > 0) {
-            throw new Error(`Conflict: "${parent.description}" sudah memiliki ${spent} pengeluaran, tidak bisa diberi sub-pekerjaan`);
-          }
-          const reported = await tx.costProgressReport.count({ where: { wbsItemId: parentId } });
-          if (reported > 0) {
-            throw new Error(`Conflict: "${parent.description}" sudah memiliki ${reported} laporan progres, tidak bisa diberi sub-pekerjaan`);
-          }
-          await tx.costWbsCost.deleteMany({ where: { wbsItemId: parentId } });
-          await tx.costWbsItem.update({ where: { id: parentId }, data: { volume: 0, unit: null } });
-        }
+        if (!items.some((item) => item.parentId === parentId)) await this.makeParent(tx, parent);
       }
       if (input.costs?.length) await this.assertProjectCategories(tx, projectId, input.costs);
       const siblings = items.filter((item) => item.parentId === parentId);
@@ -167,7 +163,7 @@ export class CostWbsUseCase {
         await tx.costWbsCost.createMany({ data: input.costs.map((cost) => ({ wbsItemId: created.id, ...cost })) });
       }
     });
-    return this.tree(actor, projectId);
+    return this.tree(actor, projectId, { stats: true });
   }
 
   async update(actor: CostWbsActor, projectId: string, itemId: string, input: CostWbsUpdateInput) {
@@ -200,7 +196,7 @@ export class CostWbsUseCase {
         if (costs.length) await tx.costWbsCost.createMany({ data: costs.map((cost) => ({ wbsItemId: itemId, ...cost })) });
       }
     });
-    return this.tree(actor, projectId);
+    return this.tree(actor, projectId, { stats: true });
   }
 
   /** Anak-anak dan biayanya ikut terhapus (cascade). */
@@ -220,7 +216,7 @@ export class CostWbsUseCase {
     const reported = await this.prisma.costProgressReport.count({ where: { wbsItemId: { in: branch } } });
     if (reported > 0) throw new Error(`Conflict: pekerjaan ini sudah memiliki ${reported} laporan progres, tidak bisa dihapus`);
     await this.prisma.costWbsItem.delete({ where: { id: itemId } });
-    return this.tree(actor, projectId);
+    return this.tree(actor, projectId, { stats: true });
   }
 
   /** Tukar posisi dengan saudara di atas/bawahnya; urutan saudara dinomori ulang 0..n. */
@@ -240,7 +236,59 @@ export class CostWbsUseCase {
         if (row.sortOrder !== order) await tx.costWbsItem.update({ where: { id: row.id }, data: { sortOrder: order } });
       }
     });
-    return this.tree(actor, projectId);
+    return this.tree(actor, projectId, { stats: true });
+  }
+
+  /**
+   * Pindahkan pekerjaan (beserta seluruh sub-pekerjaannya) ke induk lain atau ke tingkat paling atas (parentId null).
+   * Diletakkan paling akhir di induk baru. Kedalaman total tetap maksimal MAX_WBS_DEPTH.
+   */
+  async reparent(actor: CostWbsActor, projectId: string, itemId: string, parentId: string | null) {
+    this.assertManager(actor);
+    await this.prisma.$transaction(async (tx) => {
+      await this.findProject(tx, actor, projectId);
+      const items = await this.loadItems(tx, projectId);
+      const item = items.find((row) => row.id === itemId);
+      if (!item) throw new Error('Pekerjaan not found');
+      if (item.parentId === parentId) throw new Error('Invalid parent: pekerjaan sudah berada di induk tersebut');
+      const children = this.childrenMap(items);
+      const branch = new Set([itemId]);
+      const height = (id: string): number => 1 + Math.max(0, ...(children.get(id) ?? []).map((child) => (branch.add(child.id), height(child.id))));
+      const branchHeight = height(itemId);
+      let parent: ItemRow | undefined;
+      if (parentId) {
+        parent = items.find((row) => row.id === parentId);
+        if (!parent) throw new Error('Pekerjaan induk not found');
+        if (branch.has(parentId)) throw new Error('Invalid parent: tidak bisa dipindah ke dirinya sendiri atau sub-pekerjaannya');
+      }
+      const parentDepth = parentId ? this.depth(items, parentId) : 0;
+      if (parentDepth + branchHeight > MAX_WBS_DEPTH) throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
+      if (parent && !children.has(parent.id)) await this.makeParent(tx, parent);
+      const siblings = items.filter((row) => row.parentId === parentId);
+      await tx.costWbsItem.update({
+        where: { id: itemId },
+        data: { parentId, sortOrder: siblings.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1 },
+      });
+    });
+    return this.tree(actor, projectId, { stats: true });
+  }
+
+  /** Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi, jadi tidak boleh sudah dipakai. */
+  private async makeParent(tx: Tx, parent: ItemRow) {
+    const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parent.id } });
+    if (allocated > 0) {
+      throw new Error(`Conflict: "${parent.description}" sudah dialokasikan ke ${allocated} termin, hapus alokasinya terlebih dahulu`);
+    }
+    const spent = await tx.costOut.count({ where: { wbsItemId: parent.id } });
+    if (spent > 0) {
+      throw new Error(`Conflict: "${parent.description}" sudah memiliki ${spent} pengeluaran, tidak bisa diberi sub-pekerjaan`);
+    }
+    const reported = await tx.costProgressReport.count({ where: { wbsItemId: parent.id } });
+    if (reported > 0) {
+      throw new Error(`Conflict: "${parent.description}" sudah memiliki ${reported} laporan progres, tidak bisa diberi sub-pekerjaan`);
+    }
+    await tx.costWbsCost.deleteMany({ where: { wbsItemId: parent.id } });
+    await tx.costWbsItem.update({ where: { id: parent.id }, data: { volume: 0, unit: null } });
   }
 
   private assertManager(actor: CostWbsActor) {
@@ -255,7 +303,7 @@ export class CostWbsUseCase {
         tenantId: actor.tenantId,
         ...(actor.seeAll ? {} : { members: { some: { userId: actor.userId } } }),
       },
-      select: { id: true, name: true, budget: true },
+      select: { id: true, name: true, budget: true, progress: true },
     });
     if (!project) throw new Error('Proyek not found');
     return project;

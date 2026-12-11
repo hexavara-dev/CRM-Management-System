@@ -530,6 +530,7 @@ app.post('/api/cost/projects/:id/wbs', authMiddleware, manageCostPlanning, costW
 app.put('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.update);
 app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.remove);
 app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
+app.post('/api/cost/projects/:id/wbs/:itemId/reparent', authMiddleware, manageCostPlanning, costWbs.reparent);
 
 const costTermins = new CostTerminController(new CostTerminUseCase(prisma));
 app.get('/api/cost/projects/:id/termins', authMiddleware, viewCostPlanning, costTermins.overview);
