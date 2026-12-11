@@ -47,6 +47,8 @@ import { ProjectFacilityUseCase } from './usecases/product/ProjectFacilityUseCas
 import { ProjectFacilityController } from './presentation/controllers/ProjectFacilityController.js';
 import { CostMasterController } from './presentation/controllers/CostMasterController.js';
 import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
+import { FinanceAccountController } from './presentation/controllers/FinanceAccountController.js';
+import { FinanceAccountUseCase } from './usecases/finance/FinanceAccountUseCase.js';
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { CostWbsController } from './presentation/controllers/CostWbsController.js';
@@ -509,6 +511,13 @@ app.get('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master
 app.post('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.manage'), costMaster.create);
 app.put('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.update);
 app.delete('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.remove);
+
+// Finance: master rekening kas & bank.
+const financeAccounts = new FinanceAccountController(new FinanceAccountUseCase(prisma));
+app.get('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.finance.view'), financeAccounts.list);
+app.post('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.create);
+app.put('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.update);
+app.delete('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.remove);
 
 const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
 const viewCostProjects = requirePermission('cost.projects.view');

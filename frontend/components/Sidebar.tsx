@@ -54,6 +54,8 @@ import {
   Database,
   ClipboardCheck,
   ClipboardList,
+  CircleDollarSign,
+  Landmark,
   CreditCard,
   DollarSign,
   FileClock,
@@ -80,6 +82,8 @@ export type MenuItem = {
   badge?: string | number;
   isActive?: boolean;
   visible?: boolean;
+  /** Label kecil di atas submenu ini (mis. "Master Data" di dalam Finance); tampil saat berganti dari submenu sebelumnya. */
+  section?: string;
   /** Submenu items. When set, the item toggles instead of navigating. */
   children?: Omit<MenuItem, "children">[];
 };
@@ -152,7 +156,7 @@ function NavParentItem({
   item: MenuItem;
   pathname: string;
 }) {
-  const children = item.children ?? [];
+  const children = (item.children ?? []).filter((child) => child.visible !== false);
   const hasActiveChild = children.some((child) => isPathActive(pathname, child.url));
   const [open, setOpen] = React.useState(hasActiveChild);
 
@@ -171,8 +175,12 @@ function NavParentItem({
         </Collapsible.Trigger>
         <Collapsible.Content>
           <SidebarMenuSub className="mx-0 mt-1 border-l-0 px-0 py-0">
-            {children.map((child) => (
-              <SidebarMenuSubItem key={child.title}>
+            {children.map((child, index) => (
+              <React.Fragment key={child.title}>
+              {child.section && child.section !== children[index - 1]?.section && (
+                <li className="px-2 pt-2 pb-1 text-xs text-ink-muted">{child.section}</li>
+              )}
+              <SidebarMenuSubItem>
                 <SidebarMenuSubButton
                   asChild
                   className={NAV_SUB_BUTTON_CLASS}
@@ -184,6 +192,7 @@ function NavParentItem({
                   </Link>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
+              </React.Fragment>
             ))}
           </SidebarMenuSub>
         </Collapsible.Content>
@@ -310,6 +319,14 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
         { title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess },
         { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
         { title: "Persetujuan Biaya", url: "/cost/approvals", icon: ClipboardCheck, visible: can("cost.out.approve") },
+        {
+          // Menu Finance lain (Transaksi Kas & Bank, Buku Besar, Laporan Keuangan) ditambahkan per tahap.
+          title: "Finance",
+          url: "/cost/finance",
+          icon: CircleDollarSign,
+          visible: can("cost.finance.view"),
+          children: [{ title: "Rekening Kas & Bank", url: "/cost/finance/accounts", icon: Landmark, section: "Master Data" }],
+        },
         { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
       ],
     },

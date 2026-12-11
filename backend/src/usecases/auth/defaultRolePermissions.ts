@@ -26,6 +26,8 @@ export const COST_PERMISSIONS = [
   { id: '00000000-0000-4000-8000-000000002012', code: 'cost.progress.view', name: 'Lihat Progress', feature: 'Progress Monitoring', description: 'Melihat progres pekerjaan proyek.' },
   { id: '00000000-0000-4000-8000-000000002013', code: 'cost.progress.create', name: 'Catat Progress', feature: 'Progress Monitoring', description: 'Mencatat progres pekerjaan beserta foto.' },
   { id: '00000000-0000-4000-8000-000000002014', code: 'cost.report.view', name: 'Lihat Cost Report', feature: 'Cost Report', description: 'Melihat laporan biaya proyek.' },
+  { id: '00000000-0000-4000-8000-000000002015', code: 'cost.finance.view', name: 'Lihat Finance', feature: 'Finance', description: 'Melihat rekening kas & bank dan data keuangan.' },
+  { id: '00000000-0000-4000-8000-000000002016', code: 'cost.finance.manage', name: 'Kelola Finance', feature: 'Finance', description: 'Mengelola rekening kas & bank dan data keuangan.' },
 ] as const;
 export const COST_PERMISSION_MODULE = 'Cost Management';
 export const COST_PERMISSION_CODES: readonly string[] = COST_PERMISSIONS.map((permission) => permission.code);

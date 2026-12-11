@@ -75,6 +75,7 @@ model Company {
   costVendors                      CostVendor[]
   costItemDescriptions             CostItemDescription[]
   costProjects                     CostProject[]
+  financeAccounts                  FinanceAccount[]
 
   @@map("company")
 }
@@ -1561,6 +1562,7 @@ model CostProject {
   costIns            CostIn[]
   costOuts           CostOut[]
   progressReports    CostProgressReport[]
+  financeAccounts    FinanceAccount[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1816,4 +1818,32 @@ model CostProgressPhoto {
 
   @@index([reportId])
   @@map("cost_progress_photos")
+}
+
+enum FinanceAccountType {
+  KAS
+  BANK
+}
+
+/// Master rekening kas & bank (modul Finance). Opsional terikat ke satu proyek konstruksi.
+model FinanceAccount {
+  id             String             @id @default(uuid()) @db.VarChar(36)
+  tenantId       String             @map("company_id") @db.VarChar(36)
+  code           String             @db.VarChar(30)
+  name           String             @db.VarChar(150)
+  type           FinanceAccountType
+  accountNumber  String?            @map("account_number") @db.VarChar(50)
+  ownerName      String             @map("owner_name") @db.VarChar(150)
+  openingBalance Decimal            @default(0) @map("opening_balance") @db.Decimal(18, 2)
+  projectId      String?            @map("project_id") @db.VarChar(36)
+  isActive       Boolean            @default(true) @map("is_active")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant         Company            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project        CostProject?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@index([projectId])
+  @@map("finance_accounts")
 }

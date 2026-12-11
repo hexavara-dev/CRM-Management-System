@@ -14,10 +14,10 @@ const list = (role: string) => {
 };
 
 describe('default role permissions', () => {
-  it('defines 14 unique Cost Management permissions and two unique roles', () => {
-    expect(COST_PERMISSIONS).toHaveLength(14);
-    expect(new Set(COST_PERMISSIONS.map((p) => p.code)).size).toBe(14);
-    expect(new Set(COST_PERMISSIONS.map((p) => p.id)).size).toBe(14);
+  it('defines 16 unique Cost Management permissions and two unique roles', () => {
+    expect(COST_PERMISSIONS).toHaveLength(16);
+    expect(new Set(COST_PERMISSIONS.map((p) => p.code)).size).toBe(16);
+    expect(new Set(COST_PERMISSIONS.map((p) => p.id)).size).toBe(16);
     expect(COST_PERMISSION_CODES.every((code) => code.startsWith('cost.'))).toBe(true);
     expect(COST_ROLES.map((r) => r.code)).toEqual(['project_manager', 'mandor']);
   });
