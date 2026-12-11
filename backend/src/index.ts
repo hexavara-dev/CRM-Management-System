@@ -49,6 +49,8 @@ import { CostMasterController } from './presentation/controllers/CostMasterContr
 import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
 import { FinanceAccountController } from './presentation/controllers/FinanceAccountController.js';
 import { FinanceAccountUseCase } from './usecases/finance/FinanceAccountUseCase.js';
+import { FinanceExpenseCategoryController } from './presentation/controllers/FinanceExpenseCategoryController.js';
+import { FinanceExpenseCategoryUseCase } from './usecases/finance/FinanceExpenseCategoryUseCase.js';
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { CostWbsController } from './presentation/controllers/CostWbsController.js';
@@ -518,6 +520,11 @@ app.get('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.fi
 app.post('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.create);
 app.put('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.update);
 app.delete('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.remove);
+const financeExpenseCategories = new FinanceExpenseCategoryController(new FinanceExpenseCategoryUseCase(prisma));
+app.get('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.view'), financeExpenseCategories.list);
+app.post('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.create);
+app.put('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.update);
+app.delete('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.remove);
 
 const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
 const viewCostProjects = requirePermission('cost.projects.view');
