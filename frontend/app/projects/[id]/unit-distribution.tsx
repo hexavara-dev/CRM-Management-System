@@ -378,9 +378,11 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
 
   const scopeUnits = selectedChild
     ? nodeUnits.filter(
+        // Cocokkan lewat ID lokasi; nama hanya dipakai bila data lama tanpa path.
         (unit) =>
-          unit.locationPathIds?.includes(selectedChild.id) ||
-          unit.location === selectedChild.name,
+          unit.locationPathIds
+            ? unit.locationPathIds.includes(selectedChild.id)
+            : unit.location === selectedChild.name,
       )
     : nodeUnits;
   
