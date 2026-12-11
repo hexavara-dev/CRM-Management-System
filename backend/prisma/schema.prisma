@@ -77,6 +77,7 @@ model Company {
   costProjects                     CostProject[]
   financeAccounts                  FinanceAccount[]
   financeExpenseCategories         FinanceExpenseCategory[]
+  financeTransactions              FinanceTransaction[]
 
   @@map("company")
 }
@@ -122,6 +123,8 @@ model User {
   createdCostIns                CostIn[]                  @relation("CostInCreator")
   submittedCostOuts             CostOut[]                 @relation("CostOutSubmitter")
   reviewedCostOuts              CostOut[]                 @relation("CostOutReviewer")
+  createdFinanceTransactions    FinanceTransaction[]      @relation("FinanceTransactionCreator")
+  confirmedFinanceTransactions  FinanceTransaction[]      @relation("FinanceTransactionConfirmer")
   costProgressReports           CostProgressReport[]      @relation("CostProgressReporter")
 
   @@map("user")
@@ -1539,31 +1542,32 @@ enum CostProjectStatus {
 
 /// Proyek konstruksi (Cost Management), terpisah dari proyek properti CRM.
 model CostProject {
-  id                 String                @id @default(uuid()) @db.VarChar(36)
-  tenantId           String                @map("company_id") @db.VarChar(36)
-  name               String                @db.VarChar(150)
-  description        String?               @db.Text
-  location           String?               @db.VarChar(255)
-  budget             Decimal               @default(0) @db.Decimal(18, 2)
-  startDate          DateTime              @map("start_date") @db.Date
-  endDate            DateTime              @map("end_date") @db.Date
-  status             CostProjectStatus     @default(ONGOING)
-  isTerminByProgress Boolean               @default(false) @map("is_termin_by_progress")
-  imageUrl           String?               @map("image_url") @db.VarChar(1024)
-  progress           Decimal               @default(0) @db.Decimal(5, 2)
-  createdById        String?               @map("created_by_id") @db.VarChar(36)
-  createdAt          DateTime              @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.DateTime(6)
-  tenant             Company               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy          User?                 @relation("CostProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  members            CostProjectMember[]
-  categories         CostProjectCategory[]
-  wbsItems           CostWbsItem[]
-  termins            CostTermin[]
-  costIns            CostIn[]
-  costOuts           CostOut[]
-  progressReports    CostProgressReport[]
-  financeAccounts    FinanceAccount[]
+  id                  String                @id @default(uuid()) @db.VarChar(36)
+  tenantId            String                @map("company_id") @db.VarChar(36)
+  name                String                @db.VarChar(150)
+  description         String?               @db.Text
+  location            String?               @db.VarChar(255)
+  budget              Decimal               @default(0) @db.Decimal(18, 2)
+  startDate           DateTime              @map("start_date") @db.Date
+  endDate             DateTime              @map("end_date") @db.Date
+  status              CostProjectStatus     @default(ONGOING)
+  isTerminByProgress  Boolean               @default(false) @map("is_termin_by_progress")
+  imageUrl            String?               @map("image_url") @db.VarChar(1024)
+  progress            Decimal               @default(0) @db.Decimal(5, 2)
+  createdById         String?               @map("created_by_id") @db.VarChar(36)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant              Company               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy           User?                 @relation("CostProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members             CostProjectMember[]
+  categories          CostProjectCategory[]
+  wbsItems            CostWbsItem[]
+  termins             CostTermin[]
+  costIns             CostIn[]
+  costOuts            CostOut[]
+  progressReports     CostProgressReport[]
+  financeAccounts     FinanceAccount[]
+  financeTransactions FinanceTransaction[]
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1828,20 +1832,22 @@ enum FinanceAccountType {
 
 /// Master rekening kas & bank (modul Finance). Opsional terikat ke satu proyek konstruksi.
 model FinanceAccount {
-  id             String             @id @default(uuid()) @db.VarChar(36)
-  tenantId       String             @map("company_id") @db.VarChar(36)
-  code           String             @db.VarChar(30)
-  name           String             @db.VarChar(150)
-  type           FinanceAccountType
-  accountNumber  String?            @map("account_number") @db.VarChar(50)
-  ownerName      String             @map("owner_name") @db.VarChar(150)
-  openingBalance Decimal            @default(0) @map("opening_balance") @db.Decimal(18, 2)
-  projectId      String?            @map("project_id") @db.VarChar(36)
-  isActive       Boolean            @default(true) @map("is_active")
-  createdAt      DateTime           @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt      DateTime           @updatedAt @map("updated_at") @db.DateTime(6)
-  tenant         Company            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project        CostProject?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  id                String               @id @default(uuid()) @db.VarChar(36)
+  tenantId          String               @map("company_id") @db.VarChar(36)
+  code              String               @db.VarChar(30)
+  name              String               @db.VarChar(150)
+  type              FinanceAccountType
+  accountNumber     String?              @map("account_number") @db.VarChar(50)
+  ownerName         String               @map("owner_name") @db.VarChar(150)
+  openingBalance    Decimal              @default(0) @map("opening_balance") @db.Decimal(18, 2)
+  projectId         String?              @map("project_id") @db.VarChar(36)
+  isActive          Boolean              @default(true) @map("is_active")
+  createdAt         DateTime             @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant            Company              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project           CostProject?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  transactions      FinanceTransaction[] @relation("FinanceTransactionAccount")
+  incomingTransfers FinanceTransaction[] @relation("FinanceTransactionTargetAccount")
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
@@ -1851,17 +1857,98 @@ model FinanceAccount {
 
 /// Master kategori pengeluaran (modul Finance), dipakai transaksi kas & bank.
 model FinanceExpenseCategory {
-  id          String   @id @default(uuid()) @db.VarChar(36)
-  tenantId    String   @map("company_id") @db.VarChar(36)
-  code        String   @db.VarChar(30)
-  name        String   @db.VarChar(150)
-  description String?  @db.VarChar(500)
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.DateTime(6)
-  tenant      Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id           String               @id @default(uuid()) @db.VarChar(36)
+  tenantId     String               @map("company_id") @db.VarChar(36)
+  code         String               @db.VarChar(30)
+  name         String               @db.VarChar(150)
+  description  String?              @db.VarChar(500)
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant       Company              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transactions FinanceTransaction[]
 
   @@unique([tenantId, code])
   @@index([tenantId, isActive])
   @@map("finance_expense_categories")
+}
+
+enum FinanceTransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum FinanceTransactionStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum FinanceTransactionSource {
+  MANUAL
+  COST_IN
+  COST_OUT
+}
+
+/// Transaksi kas & bank (modul Finance). Saldo rekening hanya dihitung dari transaksi CONFIRMED.
+model FinanceTransaction {
+  id              String                         @id @default(uuid()) @db.VarChar(36)
+  tenantId        String                         @map("company_id") @db.VarChar(36)
+  number          String                         @db.VarChar(30)
+  type            FinanceTransactionType
+  status          FinanceTransactionStatus       @default(PENDING)
+  source          FinanceTransactionSource       @default(MANUAL)
+  /// ID data sumber (Cost In/Cost Out) bila source bukan MANUAL.
+  sourceId        String?                        @map("source_id") @db.VarChar(36)
+  transactionDate DateTime                       @map("transaction_date") @db.Date
+  amount          Decimal                        @db.Decimal(18, 2)
+  description     String?                        @db.VarChar(255)
+  /// Rekening penerima (INCOME), sumber (EXPENSE), atau asal (TRANSFER).
+  accountId       String                         @map("account_id") @db.VarChar(36)
+  /// Rekening tujuan, hanya untuk TRANSFER.
+  targetAccountId String?                        @map("target_account_id") @db.VarChar(36)
+  categoryId      String?                        @map("category_id") @db.VarChar(36)
+  projectId       String?                        @map("project_id") @db.VarChar(36)
+  rejectionReason String?                        @map("rejection_reason") @db.VarChar(1000)
+  createdById     String?                        @map("created_by_id") @db.VarChar(36)
+  confirmedById   String?                        @map("confirmed_by_id") @db.VarChar(36)
+  confirmedAt     DateTime?                      @map("confirmed_at") @db.DateTime(6)
+  createdAt       DateTime                       @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt       DateTime                       @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant          Company                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account         FinanceAccount                 @relation("FinanceTransactionAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  targetAccount   FinanceAccount?                @relation("FinanceTransactionTargetAccount", fields: [targetAccountId], references: [id], onDelete: Restrict)
+  category        FinanceExpenseCategory?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  project         CostProject?                   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy       User?                          @relation("FinanceTransactionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedBy     User?                          @relation("FinanceTransactionConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  attachments     FinanceTransactionAttachment[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, transactionDate])
+  @@index([tenantId, status])
+  @@index([accountId])
+  @@index([targetAccountId])
+  @@index([categoryId])
+  @@index([projectId])
+  @@index([tenantId, source, sourceId])
+  @@index([createdById])
+  @@index([confirmedById])
+  @@map("finance_transactions")
+}
+
+/// Bukti transaksi kas & bank (boleh lebih dari satu).
+model FinanceTransactionAttachment {
+  id            String             @id @default(uuid()) @db.VarChar(36)
+  transactionId String             @map("transaction_id") @db.VarChar(36)
+  fileName      String             @map("file_name") @db.VarChar(255)
+  fileUrl       String             @map("file_url") @db.VarChar(1024)
+  fileType      String             @map("file_type") @db.VarChar(100)
+  fileSize      Int                @map("file_size")
+  sortOrder     Int                @default(0) @map("sort_order")
+  transaction   FinanceTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+  @@map("finance_transaction_attachments")
 }

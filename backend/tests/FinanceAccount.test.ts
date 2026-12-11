@@ -21,19 +21,20 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function setup(over: { existing?: unknown; duplicate?: unknown; project?: unknown } = {}) {
+function setup(over: { existing?: unknown; duplicate?: unknown; project?: unknown; groups?: (args: any) => unknown[] } = {}) {
   const prisma: any = {
     financeAccount: {
       findMany: fn([row()]),
       count: fn(1),
       findFirst: jest.fn(async ({ where }: any) =>
-        'code' in where ? (over.duplicate ?? null) : ('existing' in over ? over.existing : { id: where.id, type: 'BANK', accountNumber: '123' }),
+        'code' in where ? (over.duplicate ?? null) : ('existing' in over ? over.existing : { id: where.id, type: 'BANK', accountNumber: '123', openingBalance: new Prisma.Decimal('1000000') }),
       ),
       create: jest.fn(async ({ data }: any) => row({ ...data, openingBalance: data.openingBalance })),
       update: jest.fn(async ({ data }: any) => row(data)),
       delete: fn({}),
     },
     costProject: { findFirst: fn('project' in over ? over.project : { id: 'p-1' }) },
+    financeTransaction: { groupBy: jest.fn(async (args: any) => over.groups?.(args) ?? []) },
   };
   return { prisma, useCase: new FinanceAccountUseCase(prisma) };
 }
@@ -73,6 +74,26 @@ describe('FinanceAccountUseCase', () => {
     await expect(useCase.update('t-1', 'a-1', { accountNumber: null })).rejects.toThrow(/nomor rekening wajib/);
     await expect(setup({ existing: null }).useCase.update('t-1', 'zz', { name: 'X' })).rejects.toThrow(/Rekening not found/);
     await expect(setup({ existing: null }).useCase.remove('t-1', 'zz')).rejects.toThrow(/Rekening not found/);
+  });
+
+  it('adds confirmed movements to the current balance and locks used accounts', async () => {
+    // a-1: masuk 500rb, keluar 200rb, transfer keluar 100rb, transfer masuk 50rb.
+    const groups = (args: any) => {
+      if (args._count) return args.by[0] === 'accountId' ? [{ accountId: 'a-1', _count: { _all: 3 } }] : [];
+      return args.by.includes('type')
+        ? [
+            { accountId: 'a-1', type: 'INCOME', _sum: { amount: new Prisma.Decimal('500000') } },
+            { accountId: 'a-1', type: 'EXPENSE', _sum: { amount: new Prisma.Decimal('200000') } },
+            { accountId: 'a-1', type: 'TRANSFER', _sum: { amount: new Prisma.Decimal('100000') } },
+          ]
+        : [{ targetAccountId: 'a-1', _sum: { amount: new Prisma.Decimal('50000') } }];
+    };
+    const { useCase } = setup({ groups });
+    const result = await useCase.list('t-1', { page: 1, limit: 10 });
+    expect(result.data[0]).toMatchObject({ openingBalance: '1000000.00', currentBalance: '1250000.00', hasTransactions: true });
+    await expect(useCase.remove('t-1', 'a-1')).rejects.toThrow(/sudah dipakai 3 transaksi/);
+    await expect(useCase.update('t-1', 'a-1', { openingBalance: 5 })).rejects.toThrow(/Saldo awal tidak bisa diubah/);
+    await expect(useCase.update('t-1', 'a-1', { openingBalance: 1000000, name: 'X' })).resolves.toBeDefined();
   });
 });
 

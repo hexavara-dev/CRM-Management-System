@@ -108,7 +108,14 @@ export function AccountDialog({ account, onClose }: { account: FinanceAccount | 
                   <div className="hidden sm:block" />
                 )}
                 <FormInput name="ownerName" label="Nama Pemilik" placeholder="e.g. Operasional Kantor" maxLength={150} required />
-                <FormInput name="openingBalance" label="Saldo Awal" currency placeholder="e.g. 1.000.000" />
+                <FormInput
+                  name="openingBalance"
+                  label="Saldo Awal"
+                  currency
+                  placeholder="e.g. 1.000.000"
+                  disabled={account?.hasTransactions}
+                  helperText={account?.hasTransactions ? "Terkunci karena rekening sudah dipakai transaksi." : undefined}
+                />
               </div>
               <FormSelect
                 name="projectId"

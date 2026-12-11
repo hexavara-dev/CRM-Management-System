@@ -43,9 +43,11 @@ export class FinanceExpenseCategoryUseCase {
     return this.prisma.financeExpenseCategory.update({ where: { id }, data: input, select: SELECT });
   }
 
-  /** Belum ada transaksi yang memakai kategori; pengecekan pemakaian ditambahkan bersama modul transaksi. */
+  /** Kategori yang sudah dipakai transaksi tidak bisa dihapus; cukup dinonaktifkan. */
   async remove(tenantId: string, id: string) {
     await this.findOwned(tenantId, id);
+    const used = await this.prisma.financeTransaction.count({ where: { categoryId: id } });
+    if (used > 0) throw new Error(`Conflict: Kategori dipakai ${used} transaksi, nonaktifkan saja`);
     await this.prisma.financeExpenseCategory.delete({ where: { id } });
     return { message: 'Kategori pengeluaran deleted' };
   }

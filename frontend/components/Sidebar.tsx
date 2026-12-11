@@ -56,6 +56,7 @@ import {
   ClipboardList,
   CircleDollarSign,
   Landmark,
+  ArrowLeftRight,
   Tags,
   CreditCard,
   DollarSign,
@@ -327,6 +328,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           icon: CircleDollarSign,
           visible: can("cost.finance.view"),
           children: [
+            { title: "Transaksi Kas & Bank", url: "/cost/finance/transactions", icon: ArrowLeftRight },
             { title: "Rekening Kas & Bank", url: "/cost/finance/accounts", icon: Landmark, section: "Master Data" },
             { title: "Kategori Pengeluaran", url: "/cost/finance/expense-categories", icon: Tags, section: "Master Data" },
           ],

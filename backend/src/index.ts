@@ -51,6 +51,9 @@ import { FinanceAccountController } from './presentation/controllers/FinanceAcco
 import { FinanceAccountUseCase } from './usecases/finance/FinanceAccountUseCase.js';
 import { FinanceExpenseCategoryController } from './presentation/controllers/FinanceExpenseCategoryController.js';
 import { FinanceExpenseCategoryUseCase } from './usecases/finance/FinanceExpenseCategoryUseCase.js';
+import { FinanceTransactionController } from './presentation/controllers/FinanceTransactionController.js';
+import { FinanceTransactionUseCase } from './usecases/finance/FinanceTransactionUseCase.js';
+import { MAX_FINANCE_ATTACHMENTS } from './presentation/validation/financeTransaction.js';
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { CostWbsController } from './presentation/controllers/CostWbsController.js';
@@ -525,6 +528,16 @@ app.get('/api/cost/finance/expense-categories', authMiddleware, requirePermissio
 app.post('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.create);
 app.put('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.update);
 app.delete('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.remove);
+const financeTransactions = new FinanceTransactionController(new FinanceTransactionUseCase(prisma));
+const FINANCE_TRX = '/api/cost/finance/transactions';
+const financeAttachments = upload.array('attachments', MAX_FINANCE_ATTACHMENTS);
+app.get(FINANCE_TRX, authMiddleware, requirePermission('cost.finance.view'), financeTransactions.list);
+app.post(FINANCE_TRX, authMiddleware, requirePermission('cost.finance.manage'), financeAttachments, financeTransactions.create);
+app.get(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.view'), financeTransactions.detail);
+app.put(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeAttachments, financeTransactions.update);
+app.delete(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.remove);
+app.post(`${FINANCE_TRX}/:id/confirm`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.confirm);
+app.post(`${FINANCE_TRX}/:id/reject`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.reject);
 
 const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
 const viewCostProjects = requirePermission('cost.projects.view');

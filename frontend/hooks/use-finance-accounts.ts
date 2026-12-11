@@ -16,6 +16,8 @@ export interface FinanceAccount {
   ownerName: string;
   openingBalance: string;
   currentBalance: string;
+  /** Sudah dipakai transaksi: saldo awal terkunci dan rekening tidak bisa dihapus. */
+  hasTransactions: boolean;
   isActive: boolean;
   project: { id: string; name: string } | null;
   createdAt: string;

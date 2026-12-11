@@ -1,4 +1,5 @@
 import { Prisma, type FinanceAccountType, type PrismaClient } from '@prisma/client';
+import { accountMovements } from './financeBalances.js';
 
 export type FinanceAccountInput = {
   code?: string;
@@ -36,11 +37,12 @@ const SELECT = {
 
 type Row = Prisma.FinanceAccountGetPayload<{ select: typeof SELECT }>;
 
-/** Saldo saat ini = saldo awal + mutasi transaksi. Transaksi kas & bank belum ada (tahap 3), jadi sama dengan saldo awal. */
-const present = (row: Row) => ({
+/** Saldo saat ini = saldo awal + mutasi transaksi yang sudah dikonfirmasi. hasTransactions mengunci saldo awal dan hapus. */
+const present = (row: Row, movement: Prisma.Decimal | undefined, transactionCount: number) => ({
   ...row,
   openingBalance: row.openingBalance.toFixed(2),
-  currentBalance: row.openingBalance.toFixed(2),
+  currentBalance: row.openingBalance.plus(movement ?? 0).toFixed(2),
+  hasTransactions: transactionCount > 0,
 });
 
 /**
@@ -71,8 +73,10 @@ export class FinanceAccountUseCase {
       }),
       this.prisma.financeAccount.count({ where }),
     ]);
+    const ids = rows.map((row) => row.id);
+    const [movements, counts] = await Promise.all([accountMovements(this.prisma, tenantId, ids), this.transactionCounts(ids)]);
     return {
-      data: rows.map(present),
+      data: rows.map((row) => present(row, movements.get(row.id), counts.get(row.id) ?? 0)),
       meta: { total, page: filters.page, limit: filters.limit, totalPages: Math.max(1, Math.ceil(total / filters.limit)) },
     };
   }
@@ -95,7 +99,7 @@ export class FinanceAccountUseCase {
       },
       select: SELECT,
     });
-    return present(row);
+    return present(row, undefined, 0);
   }
 
   async update(tenantId: string, id: string, input: FinanceAccountInput) {
@@ -103,6 +107,10 @@ export class FinanceAccountUseCase {
     const data = this.normalize(input, existing);
     if (data.code !== undefined) await this.assertUniqueCode(tenantId, data.code, id);
     if (data.projectId !== undefined) await this.assertProject(tenantId, data.projectId);
+    const used = (await this.transactionCounts([id])).get(id) ?? 0;
+    if (used > 0 && data.openingBalance !== undefined && !existing.openingBalance.equals(data.openingBalance)) {
+      throw new Error(`Conflict: Saldo awal tidak bisa diubah karena rekening sudah dipakai ${used} transaksi`);
+    }
     const row = await this.prisma.financeAccount.update({
       where: { id },
       data: {
@@ -111,20 +119,36 @@ export class FinanceAccountUseCase {
       },
       select: SELECT,
     });
-    return present(row);
+    const movements = await accountMovements(this.prisma, tenantId, [id]);
+    return present(row, movements.get(id), used);
   }
 
-  /** Belum ada transaksi yang bisa memakai rekening; pengecekan pemakaian ditambahkan bersama modul transaksi. */
+  /** Rekening yang sudah dipakai transaksi tidak bisa dihapus; cukup dinonaktifkan. */
   async remove(tenantId: string, id: string) {
     await this.findOwned(tenantId, id);
+    const used = (await this.transactionCounts([id])).get(id) ?? 0;
+    if (used > 0) throw new Error(`Conflict: Rekening sudah dipakai ${used} transaksi, nonaktifkan saja`);
     await this.prisma.financeAccount.delete({ where: { id } });
     return { message: 'Rekening deleted' };
   }
 
   private async findOwned(tenantId: string, id: string) {
-    const row = await this.prisma.financeAccount.findFirst({ where: { id, tenantId }, select: { id: true, type: true, accountNumber: true } });
+    const row = await this.prisma.financeAccount.findFirst({ where: { id, tenantId }, select: { id: true, type: true, accountNumber: true, openingBalance: true } });
     if (!row) throw new Error('Rekening not found');
     return row;
+  }
+
+  /** Jumlah transaksi (semua status) yang memakai rekening sebagai sumber atau tujuan. */
+  private async transactionCounts(ids: string[]) {
+    const counts = new Map<string, number>();
+    if (!ids.length) return counts;
+    const [own, incoming] = await Promise.all([
+      this.prisma.financeTransaction.groupBy({ by: ['accountId'], where: { accountId: { in: ids } }, _count: { _all: true } }),
+      this.prisma.financeTransaction.groupBy({ by: ['targetAccountId'], where: { targetAccountId: { in: ids } }, _count: { _all: true } }),
+    ]);
+    for (const row of own) counts.set(row.accountId, (counts.get(row.accountId) ?? 0) + row._count._all);
+    for (const row of incoming) if (row.targetAccountId) counts.set(row.targetAccountId, (counts.get(row.targetAccountId) ?? 0) + row._count._all);
+    return counts;
   }
 
   /** Rekening BANK wajib punya nomor rekening; rekening KAS tidak menyimpan nomor rekening. */

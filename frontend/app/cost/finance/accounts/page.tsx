@@ -202,9 +202,9 @@ export default function FinanceAccountsPage() {
                                   Edit
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(row)}>
+                                <DropdownMenuItem variant="destructive" disabled={row.hasTransactions} onSelect={() => setDeleting(row)}>
                                   <Trash2 className="size-4" />
-                                  Delete
+                                  {row.hasTransactions ? "Delete (sudah dipakai)" : "Delete"}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
