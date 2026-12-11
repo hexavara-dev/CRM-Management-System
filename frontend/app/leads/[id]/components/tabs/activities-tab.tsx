@@ -11,7 +11,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -28,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
 import { useLeads } from "@/hooks/use-leads";
-import { isLeadEvidenceGrandfathered } from "@/app/leads/components/lead-stage-evidence-dialog";
+import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
 import api from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
 import type { Activity, Attachment } from "@/lib/data";
@@ -106,6 +105,7 @@ function timelineActivityType(type: string): Activity["type"] {
   if (normalized.includes("penawaran") || normalized.includes("proposal")) return "penawaran";
   if (normalized.includes("registration")) return "registration";
   if (normalized.includes("conversion")) return "conversion";
+  if (normalized === "stage_changed" || normalized.startsWith("lost_")) return normalized as Activity["type"];
   return normalized === "note" ? "note" : "comment";
 }
 
@@ -149,8 +149,14 @@ function activityPresentation(type: string) {
       iconClass: "bg-[#E9F2FF] text-[#1769FF]",
     };
   }
+  const known: Record<string, string> = {
+    registration: "Registrasi",
+    stage_changed: "Perubahan Fase",
+    conversion: "Konversi Lead",
+    archive: "Arsip",
+  };
   return {
-    label: normalized.includes("note") ? "Catatan" : type,
+    label: normalized.includes("note") ? "Catatan" : known[normalized] ?? type.replaceAll("_", " "),
     icon: ClipboardList,
     iconClass: "bg-[#F2F4F7] text-[#475467]",
   };
@@ -194,8 +200,6 @@ export function ActivitiesTab({
   const [activityType, setActivityType] = useState("follow-up");
   const [activityDescription, setActivityDescription] = useState("");
   const [targetStageId, setTargetStageId] = useState("");
-  const [pendingStage, setPendingStage] = useState<PipelineStage>();
-  const [evidenceFiles, setEvidenceFiles] = useState<Record<string, File>>({});
   const [saving, setSaving] = useState(false);
   const [activityDate, setActivityDate] = useState<Date>(() => new Date());
   const [activityStageId, setActivityStageId] = useState("");
@@ -208,7 +212,13 @@ export function ActivitiesTab({
   } | null>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { setLeadStage } = useLeads();
+  const { transitionLeadStage, transitionLeadStageWithViewing, isTransitioningStage } = useLeads();
+  const stageMove = useLeadStageMove({
+    stages: stages.filter((stage) => stage.isActive),
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    saving: isTransitioningStage,
+  });
 
   const activities = useMemo(
     () =>
@@ -241,8 +251,8 @@ export function ActivitiesTab({
   const activeStages = stages
     .filter((stage) => stage.isActive)
     .sort((a, b) => a.position - b.position);
-  const requiredEvidence =
-    pendingStage?.evidences.filter((item) => item.isRequired) ?? [];
+  const stageState = (stage: PipelineStage) =>
+    leadStageMoveState(lead, stage, activeStages);
 
   const resetActivityForm = () => {
     setActivityType("follow-up");
@@ -303,12 +313,6 @@ export function ActivitiesTab({
     const selectedStage = activityStageId
       ? activeStages.find((item) => item.id === activityStageId)
       : undefined;
-    if (selectedStage?.evidences.some((item) => item.isRequired) && !isLeadEvidenceGrandfathered(lead, selectedStage, activeStages)) {
-      toast.error(
-        `${selectedStage.name} membutuhkan evidence. Pindahkan fase lewat panel Fase di samping.`,
-      );
-      return;
-    }
     setSaving(true);
     const uploadedIds: string[] = [];
     let createdActivityId: string | undefined;
@@ -334,15 +338,6 @@ export function ActivitiesTab({
           uploadedIds.push(response.data.attachment.id);
         }
       }
-      if (selectedStage && selectedStage.id !== lead.stageId) {
-        await setLeadStage({
-          id: lead.id,
-          stageName: selectedStage.name,
-          evidenceAttachmentIds: [],
-        });
-        await queryClient.invalidateQueries({ queryKey: ["lead", lead.id] });
-        toast.success(`Fase Lead diubah ke ${selectedStage.name}.`);
-      }
       if (uploadedIds.length) {
         await queryClient.invalidateQueries({ queryKey: ["lead"] });
         toast.success(
@@ -351,6 +346,10 @@ export function ActivitiesTab({
       }
       resetActivityForm();
       setAddOpen(false);
+      // Pindah fase memakai alur yang sama dengan Pipeline (evidence & jadwal survey).
+      if (selectedStage && selectedStage.id !== lead.stageId) {
+        void stageMove.requestMove(lead, selectedStage);
+      }
     } catch (error) {
       await Promise.all(
         uploadedIds.map((id) =>
@@ -385,66 +384,8 @@ export function ActivitiesTab({
   const requestStageChange = () => {
     const stage = activeStages.find((item) => item.id === targetStageId);
     if (!stage || stage.id === lead.stageId) return;
-    if (stage.evidences.some((item) => item.isRequired) && !isLeadEvidenceGrandfathered(lead, stage, activeStages)) {
-      setEvidenceFiles({});
-      setPendingStage(stage);
-      return;
-    }
-    void changeStage(stage, []).catch(() => undefined);
-  };
-
-  const changeStage = async (stage: PipelineStage, attachmentIds: string[]) => {
-    setSaving(true);
-    try {
-      await setLeadStage({
-        id: lead.id,
-        stageName: stage.name,
-        evidenceAttachmentIds: attachmentIds,
-      });
-      toast.success(`Fase Lead diubah ke ${stage.name}.`);
-      setTargetStageId("");
-      setPendingStage(undefined);
-      setEvidenceFiles({});
-    } catch (error) {
-      await Promise.all(
-        attachmentIds.map((id) =>
-          api.delete(`/api/attachment/${id}`).catch(() => undefined),
-        ),
-      );
-      throw error;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const uploadEvidenceAndMove = async () => {
-    if (
-      !pendingStage ||
-      requiredEvidence.some((item) => !evidenceFiles[item.id ?? item.name])
-    )
-      return;
-    setSaving(true);
-    const ids: string[] = [];
-    try {
-      for (const evidence of requiredEvidence) {
-        const form = new FormData();
-        form.append("document", evidenceFiles[evidence.id ?? evidence.name]);
-        const response = await api.post<{ attachment: { id: string } }>(
-          `/api/lead/${lead.id}/upload`,
-          form,
-        );
-        ids.push(response.data.attachment.id);
-      }
-      await changeStage(pendingStage, ids);
-    } catch (error) {
-      await Promise.all(
-        ids.map((id) =>
-          api.delete(`/api/attachment/${id}`).catch(() => undefined),
-        ),
-      );
-      toast.error(apiErrorMessage(error, "Gagal mengubah fase Lead."));
-      setSaving(false);
-    }
+    setTargetStageId("");
+    void stageMove.requestMove(lead, stage);
   };
 
   const stats = [
@@ -692,7 +633,10 @@ export function ActivitiesTab({
                         </SelectTrigger>
                         <SelectContent>
                           {activeStages
-                            .filter((stage) => stage.id !== lead.stageId)
+                            .filter((stage) => {
+                              const state = stageState(stage);
+                              return state === "allowed" || state === "evidence";
+                            })
                             .map((stage) => (
                               <SelectItem key={stage.id} value={stage.id}>
                                 {stage.name}
@@ -916,7 +860,7 @@ export function ActivitiesTab({
                   <SelectItem
                     key={stage.id}
                     value={stage.id}
-                    disabled={stage.id === lead.stageId}
+                    disabled={!stageState(stage) || stageState(stage) === "blocked"}
                   >
                     {stage.name}
                   </SelectItem>
@@ -926,7 +870,7 @@ export function ActivitiesTab({
             <Button
               className="h-8 px-3 text-[10px]"
               disabled={
-                !targetStageId || targetStageId === lead.stageId || saving
+                !targetStageId || targetStageId === lead.stageId || saving || isTransitioningStage
               }
               onClick={requestStageChange}
             >
@@ -998,77 +942,7 @@ export function ActivitiesTab({
         </section>
       </aside>
 
-      <Dialog
-        open={!!pendingStage}
-        onOpenChange={(open) => !open && !saving && setPendingStage(undefined)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Evidence Wajib</DialogTitle>
-            <DialogDescription>
-              Lengkapi evidence sebelum berpindah ke {pendingStage?.name}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            {requiredEvidence.map((evidence) => {
-              const key = evidence.id ?? evidence.name;
-              const accept = evidence.fileTypes
-                .flatMap(
-                  (type) =>
-                    ({
-                      PDF: [".pdf"],
-                      DOC: [".doc", ".docx"],
-                      IMAGE: [".jpg", ".jpeg", ".png", ".webp"],
-                      SHEET: [".xls", ".xlsx"],
-                    })[type],
-                )
-                .join(",");
-              return (
-                <label key={key} className="block rounded-lg border p-3">
-                  <span className="flex items-center gap-2 text-sm font-semibold">
-                    <Paperclip className="size-4" />
-                    {evidence.name}
-                  </span>
-                  <Input
-                    type="file"
-                    accept={accept}
-                    className="mt-2"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file)
-                        setEvidenceFiles((current) => ({
-                          ...current,
-                          [key]: file,
-                        }));
-                    }}
-                  />
-                </label>
-              );
-            })}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={saving}
-              onClick={() => setPendingStage(undefined)}
-            >
-              Batal
-            </Button>
-            <Button
-              disabled={
-                saving ||
-                requiredEvidence.some(
-                  (item) => !evidenceFiles[item.id ?? item.name],
-                )
-              }
-              onClick={uploadEvidenceAndMove}
-            >
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              Upload & Pindahkan
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {stageMove.dialogs}
     </div>
   );
 }

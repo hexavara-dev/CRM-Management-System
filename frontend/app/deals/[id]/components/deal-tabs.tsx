@@ -1,10 +1,9 @@
 "use client";
 
-import { ActivityTimelineTab } from "@/app/leads/[id]/components/tabs/activity-timeline-tab";
 import { AttachmentsTab } from "@/app/leads/[id]/components/tabs/attachments-tab";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { Activity, Attachment } from "@/lib/data";
+import type { Attachment } from "@/lib/data";
 import { useState } from "react";
 
 export function DealTabs({
@@ -14,7 +13,8 @@ export function DealTabs({
 }: {
   /** Menerima fungsi untuk berpindah tab, mis. dari "Lihat Semua" Dokumen Penting. */
   overview: (openTab: (tab: string) => void) => React.ReactNode;
-  activities: Activity[];
+  /** Tab Aktivitas; menerima fungsi untuk berpindah tab. */
+  activities: (openTab: (tab: string) => void) => React.ReactNode;
   attachments: Attachment[];
 }) {
   const [tab, setTab] = useState("overview");
@@ -53,11 +53,7 @@ export function DealTabs({
           {overview(setTab)}
         </TabsContent>
         <TabsContent value="activities" className="m-0 p-6">
-          <ActivityTimelineTab
-            activities={activities}
-            attachments={attachments}
-            entityLabel="deal"
-          />
+          {activities(setTab)}
         </TabsContent>
         <TabsContent value="documents" className="m-0 p-6">
           <AttachmentsTab

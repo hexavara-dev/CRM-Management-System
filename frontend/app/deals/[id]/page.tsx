@@ -34,6 +34,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DealHeader } from "./components/deal-header";
 import { DealOverview } from "./components/deal-overview";
+import { DealActivitiesTab } from "./components/deal-activities-tab";
 import { DealTabs } from "./components/deal-tabs";
 import { applicableDealEvidences, DealStageEvidenceDialog, isDealEvidenceGrandfathered } from "../components/deal-stage-evidence-dialog";
 
@@ -109,6 +110,7 @@ export default function DealDetailPage() {
       return {
         activities: [] as Activity[],
         attachments: [] as Attachment[],
+        latestNote: undefined as string | undefined,
       };
     const dealActivities = deal.activities ?? [];
     const activities: Activity[] = dealActivities.map(
@@ -125,6 +127,10 @@ export default function DealDetailPage() {
         createdAt: new Date(activity.createdAt),
       }),
     );
+    const latestNote = [...dealActivities]
+      .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
+      .find((activity) => activity.activityType === "note" && activity.notes?.[0]?.content)
+      ?.notes?.[0]?.content;
     const attachments: Attachment[] = (deal.attachments ?? []).map(
       (attachment: AttachmentRecord) => ({
         id: attachment.id,
@@ -149,7 +155,7 @@ export default function DealDetailPage() {
           : undefined,
       }),
     );
-    return { activities, attachments };
+    return { activities, attachments, latestNote };
   }, [deal]);
 
   if (isLoading || stagesQuery.isLoading) {
@@ -207,10 +213,12 @@ export default function DealDetailPage() {
     setEditDialogOpen(false);
   };
 
-  const saveStage = async () => {
-    if (!selectedStageId || !deal.stageId) return;
+  const saveStage = () => requestStage(selectedStageId);
+
+  const requestStage = async (targetStageId: string) => {
+    if (!targetStageId || !deal.stageId) return;
     const source = stages.find((stage) => stage.id === deal.stageId);
-    const target = stages.find((stage) => stage.id === selectedStageId);
+    const target = stages.find((stage) => stage.id === targetStageId);
     if (!source || !target || source.id === target.id) {
       setStageOpen(false);
       return;
@@ -328,7 +336,25 @@ export default function DealDetailPage() {
               onOpenDocuments={() => openTab("documents")}
             />
           )}
-          activities={mapped.activities}
+          activities={(openTab) => (
+            <DealActivitiesTab
+              deal={deal}
+              stages={stages}
+              activities={mapped.activities}
+              attachments={mapped.attachments}
+              payments={workflow.payments}
+              latestNote={mapped.latestNote}
+              changingStage={isTransitioning}
+              onAddActivity={() => setActivityOpen(true)}
+              onEditNote={() => {
+                setActivityType("note");
+                setActivityDescription(mapped.latestNote ?? "");
+                setActivityOpen(true);
+              }}
+              onChangeStage={(stageId) => void requestStage(stageId)}
+              onOpenOverview={() => openTab("overview")}
+            />
+          )}
           attachments={mapped.attachments}
         />
       </div>
@@ -689,9 +715,10 @@ export default function DealDetailPage() {
                 value={activityType}
                 onChange={(event) => setActivityType(event.target.value)}
               >
-                <option value="follow_up">Follow Up</option>
-                <option value="call">Call</option>
-                <option value="meeting">Meeting</option>
+                <option value="follow_up">Follow Up (FU)</option>
+                <option value="call">Panggilan</option>
+                <option value="penawaran">Penawaran</option>
+                <option value="visit">Visit / Survey</option>
                 <option value="note">Catatan</option>
               </select>
             </div>
