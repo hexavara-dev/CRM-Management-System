@@ -11,6 +11,7 @@ import type {
 } from "@/components/availability/cluster/types";
 import { formatHierarchyLevel } from "@/components/availability/cluster/format";
 import { SimplePagination } from "@/components/availability/simple-pagination";
+import { useHierarchyState } from "@/components/availability/use-hierarchy-state";
 import type { ClusterAvailability } from "@/components/availability/detail/types";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,6 +25,8 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
+/** Filter yang disimpan di URL; group kosong = grup pertama. */
+const FILTER_DEFAULTS = { byType: "0", group: "", child: "all", type: "all", variant: "all", q: "", view: "grid", page: "1" };
 
 // Card dan tabel memakai ClusterUnitList; map menampilkan denah site plan.
 type UnitBrowserView = ClusterView | "map";
@@ -51,22 +54,27 @@ export function AvailabilityUnitBrowser({
   units,
   siteplanImage,
 }: AvailabilityUnitBrowserProps) {
-  const [byType, setByType] = useState(false);
-  const [selectedGroupId, setSelectedGroupId] = useState("all");
-  const [selectedChildId, setSelectedChildId] = useState("all");
-  const [selectedType, setSelectedType] = useState("all");
-  const [selectedVariant, setSelectedVariant] = useState("all");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [view, setView] = useState<UnitBrowserView>("grid");
-  const [page, setPage] = useState(1);
-  const searchRef = useRef<HTMLInputElement>(null);
-
+  // Filter disimpan di URL agar kembali dari detail unit membuka posisi yang sama.
+  const [filters, setFilters] = useHierarchyState(FILTER_DEFAULTS);
   const firstGroupId = groups[0]?.id ?? "all";
-  useEffect(() => {
-    setSelectedGroupId(firstGroupId);
-    setSelectedChildId("all");
-  }, [firstGroupId]);
+  const byType = filters.byType === "1";
+  const selectedGroupId = filters.group && groups.some((group) => group.id === filters.group) ? filters.group : firstGroupId;
+  const selectedChildId = filters.child;
+  const selectedType = filters.type;
+  const selectedVariant = filters.variant;
+  const search = filters.q;
+  const view = (["grid", "list", "map"].includes(filters.view) ? filters.view : "grid") as UnitBrowserView;
+  const page = Math.max(1, Number(filters.page) || 1);
+  const setByType = (value: boolean) => setFilters({ byType: value ? "1" : "0" });
+  const setSelectedGroupId = (value: string) => setFilters({ group: value });
+  const setSelectedChildId = (value: string) => setFilters({ child: value });
+  const setSelectedType = (value: string) => setFilters({ type: value });
+  const setSelectedVariant = (value: string) => setFilters({ variant: value });
+  const setSearch = (value: string) => setFilters({ q: value });
+  const setView = (value: UnitBrowserView) => setFilters({ view: value });
+  const setPage = (value: number) => setFilters({ page: String(value) });
+  const [searchOpen, setSearchOpen] = useState(Boolean(filters.q));
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
