@@ -25,7 +25,7 @@ export function terminInfo(costIn: CostInRow, termins: CostInOverview["termins"]
 export const formatLongDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 
 /** Cetak bukti lewat iframe same-origin (blob); bila file tidak bisa diambil, buka di tab baru untuk dicetak manual. */
-async function printProof(url: string) {
+export async function printProof(url: string) {
   try {
     const response = await fetch(url);
     if (!response.ok) throw new Error("fetch failed");

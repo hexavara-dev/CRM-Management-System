@@ -8,10 +8,10 @@ import { errorMessage } from "@/hooks/use-projects";
 export type CostOutStatus = "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED";
 
 export const COST_OUT_STATUS_LABEL: Record<CostOutStatus, string> = {
-  PENDING: "Menunggu",
-  IN_REVIEW: "Diproses",
-  APPROVED: "Disetujui",
-  REJECTED: "Ditolak",
+  PENDING: "Need Approval",
+  IN_REVIEW: "In Review",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
 };
 
 type UserRef = { id: string; name: string | null } | null;
@@ -28,6 +28,8 @@ export interface CostOutRow {
   vendor: { id: string; name: string };
   submittedBy: UserRef;
   itemCount: number;
+  /** Item pertama untuk ringkasan kartu pengajuan. */
+  firstItem: { description: string; category: string; unitCost: string; quantity: string } | null;
 }
 
 export interface CostOutDetail extends CostOutRow {
@@ -38,6 +40,8 @@ export interface CostOutDetail extends CostOutRow {
   rejectionReason: string | null;
   items: { id: string; category: { id: string; name: string; costType: string }; description: string; unitCost: string; quantity: string; total: string }[];
   canDelete: boolean;
+  /** Pengaju boleh mengubah selama Menunggu atau Ditolak; Disetujui terkunci. */
+  canEdit: boolean;
   canReview: boolean;
 }
 
@@ -76,8 +80,17 @@ export interface CostOutInput {
   activityName: string;
   transactionDate: string;
   items: { categoryId: string; description: string; unitCost: number; quantity: number }[];
-  nota: File;
+  /** Wajib saat ajukan; saat ubah boleh null (nota lama dipakai). */
+  nota: File | null;
 }
+
+const costOutForm = ({ nota, items, ...fields }: CostOutInput) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  form.append("items", JSON.stringify(items));
+  if (nota) form.append("nota", nota);
+  return form;
+};
 
 const listKey = (tenantId: string | undefined, projectId: string | undefined) => ["cost-out", tenantId, projectId] as const;
 const detailKey = (tenantId: string | undefined, projectId: string | undefined, id: string | undefined) => ["cost-out-detail", tenantId, projectId, id] as const;
@@ -144,18 +157,21 @@ export function useCostOutMutations(projectId: string) {
   };
 
   const create = useMutation({
-    mutationFn: async ({ nota, items, ...fields }: CostOutInput) => {
-      const form = new FormData();
-      for (const [name, value] of Object.entries(fields)) form.append(name, value);
-      form.append("items", JSON.stringify(items));
-      form.append("nota", nota);
-      return (await api.post<CostOutDetail>(base, form)).data;
-    },
+    mutationFn: async (input: CostOutInput) => (await api.post<CostOutDetail>(base, costOutForm(input))).data,
     onSuccess: (detail) => {
       refresh(detail);
       toast.success("Pengeluaran berhasil diajukan");
     },
     onError: failed("Gagal mengajukan pengeluaran."),
+  });
+
+  const update = useMutation({
+    mutationFn: async ({ id, ...input }: CostOutInput & { id: string }) => (await api.put<CostOutDetail>(`${base}/${id}`, costOutForm(input))).data,
+    onSuccess: (detail) => {
+      refresh(detail);
+      toast.success("Pengajuan berhasil diperbarui");
+    },
+    onError: failed("Gagal memperbarui pengajuan."),
   });
 
   const process = useMutation({
@@ -198,5 +214,5 @@ export function useCostOutMutations(projectId: string) {
     onError: failed("Gagal menghapus pengajuan."),
   });
 
-  return { create, process, approve, reject, remove };
+  return { create, update, process, approve, reject, remove };
 }

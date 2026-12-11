@@ -555,6 +555,7 @@ app.get(COST_OUT, authMiddleware, viewCostOut, costOuts.list);
 app.get(`${COST_OUT}/options`, authMiddleware, createCostOut, costOuts.options);
 app.post(COST_OUT, authMiddleware, createCostOut, upload.single('nota'), costOuts.create);
 app.get(`${COST_OUT}/:costOutId`, authMiddleware, viewCostOut, costOuts.detail);
+app.put(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, upload.single('nota'), costOuts.update);
 app.delete(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, costOuts.remove);
 app.post(`${COST_OUT}/:costOutId/process`, authMiddleware, approveCostOut, costOuts.process);
 app.post(`${COST_OUT}/:costOutId/approve`, authMiddleware, approveCostOut, upload.single('paymentProof'), costOuts.approve);

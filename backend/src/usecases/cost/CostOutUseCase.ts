@@ -23,6 +23,8 @@ type Db = Tx | PrismaClient;
 const D = (value: Prisma.Decimal | string | number) => new Prisma.Decimal(value);
 const money = (value: Prisma.Decimal) => value.toDecimalPlaces(2).toFixed(2);
 const OPEN: CostOutStatus[] = ['PENDING', 'IN_REVIEW'];
+/** Status yang masih boleh diubah atau dihapus pengaju. Disetujui terkunci karena sudah masuk biaya aktual. */
+const EDITABLE: CostOutStatus[] = ['PENDING', 'REJECTED'];
 const userSelect = { select: { id: true, name: true } } as const;
 
 const listSelect = {
@@ -37,6 +39,12 @@ const listSelect = {
   vendor: { select: { id: true, name: true } },
   submittedBy: userSelect,
   _count: { select: { items: true } },
+  /** Item pertama untuk ringkasan kartu pengajuan. */
+  items: {
+    take: 1,
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    select: { description: true, unitCost: true, quantity: true, category: { select: { name: true } } },
+  },
 } satisfies Prisma.CostOutSelect;
 
 /** Total item: harga satuan × jumlah, dibulatkan 2 desimal. */
@@ -114,7 +122,8 @@ export class CostOutUseCase {
         quantity: D(item.quantity).toFixed(3),
         total: money(D(item.total)),
       })),
-      canDelete: row.status === 'PENDING' && row.submittedBy?.id === actor.userId && actor.canCreate,
+      canDelete: EDITABLE.includes(row.status) && row.submittedBy?.id === actor.userId && actor.canCreate,
+      canEdit: EDITABLE.includes(row.status) && row.submittedBy?.id === actor.userId && actor.canCreate,
       canReview: actor.canApprove && OPEN.includes(row.status),
     };
   }
@@ -188,14 +197,74 @@ export class CostOutUseCase {
     return this.detail(actor, projectId, id);
   }
 
-  /** Pengaju menghapus pengajuannya sendiri selama masih Menunggu; item dan nota ikut terhapus. */
+  /**
+   * Pengaju mengubah pengajuannya selama Menunggu atau Ditolak. Item diganti seluruhnya; pengajuan Ditolak
+   * otomatis diajukan ulang (kembali Menunggu). Nota hanya diganti bila dikirim.
+   */
+  async update(actor: CostOutActor, projectId: string, costOutId: string, input: CostOutCreateInput, nota?: CostOutFile) {
+    this.assertCreator(actor);
+    await this.findProject(this.prisma, actor, projectId);
+    const row = await this.findCostOut(this.prisma, projectId, costOutId);
+    this.assertEditable(actor, row, 'mengubah');
+    let publicUrl: string | null = null;
+    if (nota) {
+      const filePath = this.filePath(actor.tenantId, projectId, 'nota', nota.originalname);
+      await this.storage.upload(filePath, nota.buffer);
+      publicUrl = this.storage.getPublicUrl(filePath).publicUrl;
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.findProject(tx, actor, projectId);
+        await this.assertRelations(tx, actor.tenantId, projectId, input);
+        const items = input.items.map((item) => ({ ...item, total: itemTotal(item) }));
+        const totalAmount = items.reduce((sum, item) => sum.add(item.total), D(0));
+        if (totalAmount.lte(0)) throw new Error('Invalid items: total pengeluaran harus lebih dari 0');
+        // Hanya berhasil bila status belum berubah sejak dibaca (mis. baru saja disetujui).
+        const updated = await tx.costOut.updateMany({
+          where: { id: costOutId, status: { in: EDITABLE } },
+          data: {
+            wbsItemId: input.wbsItemId,
+            vendorId: input.vendorId,
+            activityName: input.activityName,
+            transactionDate: input.transactionDate,
+            totalAmount,
+            status: 'PENDING',
+            reviewedById: null,
+            reviewedAt: null,
+            rejectionReason: null,
+            ...(nota && publicUrl ? { notaFileName: nota.originalname, notaFileUrl: publicUrl, notaFileType: nota.mimetype } : {}),
+          },
+        });
+        if (updated.count === 0) throw new Error('Conflict: status pengajuan sudah berubah, muat ulang halaman');
+        await tx.costOutItem.deleteMany({ where: { costOutId } });
+        await tx.costOutItem.createMany({
+          data: items.map((item, index) => ({
+            costOutId,
+            sortOrder: index,
+            categoryId: item.categoryId,
+            description: item.description,
+            unitCost: item.unitCost,
+            quantity: item.quantity,
+            total: item.total,
+          })),
+        });
+      });
+    } catch (error) {
+      if (publicUrl) await this.removeFiles([publicUrl]);
+      throw error;
+    }
+    if (publicUrl) await this.removeFiles([row.notaFileUrl]);
+    return this.detail(actor, projectId, costOutId);
+  }
+
+  /** Pengaju menghapus pengajuannya sendiri selama Menunggu atau Ditolak; item dan nota ikut terhapus. */
   async remove(actor: CostOutActor, projectId: string, costOutId: string) {
     this.assertCreator(actor);
     await this.findProject(this.prisma, actor, projectId);
     const row = await this.findCostOut(this.prisma, projectId, costOutId);
-    if (row.submittedById !== actor.userId) throw new Error('Unauthorized: hanya pengaju yang bisa menghapus pengajuan');
-    if (row.status !== 'PENDING') throw new Error('Conflict: hanya pengajuan berstatus Menunggu yang bisa dihapus');
-    const deleted = await this.prisma.costOut.deleteMany({ where: { id: costOutId, status: 'PENDING' } });
+    this.assertEditable(actor, row, 'menghapus');
+    const deleted = await this.prisma.costOut.deleteMany({ where: { id: costOutId, status: { in: EDITABLE } } });
     if (deleted.count === 0) throw new Error('Conflict: status pengajuan sudah berubah');
     await this.removeFiles([row.notaFileUrl]);
     return { message: 'Pengeluaran deleted' };
@@ -277,6 +346,14 @@ export class CostOutUseCase {
       vendor: row.vendor,
       submittedBy: row.submittedBy,
       itemCount: row._count.items,
+      firstItem: row.items[0]
+        ? {
+            description: row.items[0].description,
+            category: row.items[0].category.name,
+            unitCost: money(D(row.items[0].unitCost)),
+            quantity: D(row.items[0].quantity).toFixed(3),
+          }
+        : null,
     };
   }
 
@@ -335,6 +412,11 @@ export class CostOutUseCase {
 
   private assertCreator(actor: CostOutActor) {
     if (!actor.canCreate) throw new Error('Unauthorized: tidak boleh mengajukan pengeluaran');
+  }
+
+  private assertEditable(actor: CostOutActor, row: { status: CostOutStatus; submittedById: string | null }, action: string) {
+    if (row.submittedById !== actor.userId) throw new Error(`Unauthorized: hanya pengaju yang bisa ${action} pengajuan`);
+    if (!EDITABLE.includes(row.status)) throw new Error(`Conflict: hanya pengajuan Menunggu atau Ditolak yang bisa ${action === 'mengubah' ? 'diubah' : 'dihapus'}`);
   }
 
   private assertApprover(actor: CostOutActor) {

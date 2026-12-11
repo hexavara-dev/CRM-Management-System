@@ -54,6 +54,13 @@ export class CostOutController {
     res.json(await this.costOuts.detail(actor, projectOf(req), costOutOf(req)));
   });
 
+  /** Nota boleh tidak dikirim saat ubah; nota lama tetap dipakai. */
+  update = handle(async (req, res, actor) => {
+    const input = validateCostOutInput(req.body);
+    const nota = req.file ? validateCostOutFile(req.file, 'nota') : undefined;
+    res.json(await this.costOuts.update(actor, projectOf(req), costOutOf(req), input, nota));
+  });
+
   remove = handle(async (req, res, actor) => {
     res.json(await this.costOuts.remove(actor, projectOf(req), costOutOf(req)));
   });

@@ -1,22 +1,23 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, Eye, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { Stepper } from "@/app/projects/create/stepper";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
+import { FileDropzone } from "@/components/ui/file-dropzone";
 import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type CostOutSummary, useCostOutMutations, useCostOutOptions } from "@/hooks/use-cost-out";
+import { type CostOutDetail, type CostOutSummary, useCostOutMutations, useCostOutOptions } from "@/hooks/use-cost-out";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { todayInJakarta } from "../../cost-in/components/cost-in-dialog";
+
 
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -60,202 +61,340 @@ type FormValues = z.infer<typeof schema>;
 const lineTotal = (item: { unitCost?: number | ""; quantity?: string }) =>
   Math.round((typeof item.unitCost === "number" ? item.unitCost : 0) * (Number(item.quantity) || 0) * 100) / 100;
 
-/** Ajukan pengeluaran: pekerjaan WBS, vendor, rincian item, dan nota. Total dihitung ulang oleh server. */
-export function CostOutDialog({ projectId, summary, onClose }: { projectId: string; summary: CostOutSummary; onClose: () => void }) {
+
+const STEPS = ["Pengajuan", "Cost Item", "Preview"] as const;
+const STEP_FIELDS = [["wbsItemId", "vendorId", "activityName", "transactionDate"], ["items"]] as const;
+const emptyItem = () => ({ categoryId: "", description: "", unitCost: "" as const, quantity: "1" });
+const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+const formatQuantity = (value: string) => (Number(value) || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 });
+
+function Panel({ title, subtitle, aside, children, footer }: { title: string; subtitle?: string; aside?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-neutral-border">
+      <div className="flex items-start justify-between gap-3 border-b border-neutral-border px-5 py-4">
+        <div>
+          <h3 className="text-lg font-semibold text-primary">{title}</h3>
+          {subtitle && <p className="text-sm text-primary">{subtitle}</p>}
+        </div>
+        {aside}
+      </div>
+      <div className="p-5">{children}</div>
+      {footer}
+    </section>
+  );
+}
+
+function TotalBar({ total }: { total: number }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-neutral-border bg-neutral-surface px-5 py-4">
+      <span className="text-ink-secondary">Total Cost</span>
+      <span className="text-2xl font-bold text-ink tabular-nums">{formatRupiah(total)}</span>
+    </div>
+  );
+}
+
+/**
+ * Record / Edit Cost Out dalam 3 langkah: Pengajuan → Cost Item → Preview. Total dihitung ulang oleh server.
+ * Ubah (costOut) hanya untuk Menunggu/Ditolak; nota boleh tidak diganti.
+ */
+export function CostOutDialog({ projectId, summary, costOut, onClose }: { projectId: string; summary: CostOutSummary; costOut?: CostOutDetail; onClose: () => void }) {
   const options = useCostOutOptions(projectId, true);
-  const { create } = useCostOutMutations(projectId);
+  const { create, update } = useCostOutMutations(projectId);
+  const save = costOut ? update : create;
+  const [step, setStep] = useState(0);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
+    mode: "onTouched",
     defaultValues: {
-      wbsItemId: "",
-      vendorId: "",
-      activityName: "",
-      transactionDate: todayInJakarta(),
-      items: [{ categoryId: "", description: "", unitCost: "", quantity: "1" }],
+      wbsItemId: costOut?.wbsItem.id ?? "",
+      vendorId: costOut?.vendor.id ?? "",
+      activityName: costOut?.activityName ?? "",
+      transactionDate: costOut?.transactionDate ?? todayInJakarta(),
+      items: costOut
+        ? costOut.items.map((item) => ({ categoryId: item.category.id, description: item.description, unitCost: Number(item.unitCost), quantity: String(Number(item.quantity)) }))
+        : [emptyItem()],
     },
   });
   const items = useFieldArray({ control: form.control, name: "items" });
-  const watched = useWatch({ control: form.control, name: "items" });
+  const values = useWatch({ control: form.control });
   const [nota, setNota] = useState<File | null>(null);
   const [notaError, setNotaError] = useState<string | null>(null);
+  const notaPreview = useMemo(() => (nota ? URL.createObjectURL(nota) : null), [nota]);
+  useEffect(
+    () => () => {
+      if (notaPreview) URL.revokeObjectURL(notaPreview);
+    },
+    [notaPreview],
+  );
 
-  const total = (watched ?? []).reduce((sum, item) => sum + lineTotal(item), 0);
-  const available = Number(summary.availableBudget);
+  const total = (values.items ?? []).reduce((sum, item) => sum + lineTotal(item ?? {}), 0);
+  // Pengajuan Menunggu yang diubah sudah terhitung di "menunggu"; kembalikan nilainya agar tidak dihitung dua kali.
+  const available = Number(summary.availableBudget) + (costOut?.status === "PENDING" ? Number(costOut.totalAmount) : 0);
   const overBudget = total > 0 && total > available;
   const data = options.data;
   const missing = data && [data.wbsItems.length === 0 && "pekerjaan WBS", data.vendors.length === 0 && "vendor aktif", data.categories.length === 0 && "kategori CBS proyek"].filter(Boolean);
+  const checkNota = (file: File | null) => (file || !costOut ? checkCostFile(file, "Nota") : null);
+
+  const next = async () => {
+    const valid = await form.trigger([...STEP_FIELDS[step]] as (keyof FormValues)[]);
+    if (step === 0) {
+      const problem = checkNota(nota);
+      setNotaError(problem);
+      if (problem || !valid) return;
+    }
+    if (valid) setStep((current) => current + 1);
+  };
 
   const submit = form.handleSubmit(
-    async (values) => {
-      const problem = checkCostFile(nota, "Nota");
+    async (formValues) => {
+      const problem = checkNota(nota);
       setNotaError(problem);
-      if (problem || !nota) return;
+      if (problem) return setStep(0);
+      const input = {
+        wbsItemId: formValues.wbsItemId,
+        vendorId: formValues.vendorId,
+        activityName: formValues.activityName,
+        transactionDate: formValues.transactionDate,
+        items: formValues.items.map((item) => ({
+          categoryId: item.categoryId,
+          description: item.description,
+          unitCost: item.unitCost === "" ? 0 : item.unitCost,
+          quantity: Number(item.quantity),
+        })),
+        nota,
+      };
       try {
-        await create.mutateAsync({
-          wbsItemId: values.wbsItemId,
-          vendorId: values.vendorId,
-          activityName: values.activityName,
-          transactionDate: values.transactionDate,
-          items: values.items.map((item) => ({
-            categoryId: item.categoryId,
-            description: item.description,
-            unitCost: item.unitCost === "" ? 0 : item.unitCost,
-            quantity: Number(item.quantity),
-          })),
-          nota,
-        });
+        if (costOut) await update.mutateAsync({ id: costOut.id, ...input });
+        else await create.mutateAsync(input);
         onClose();
       } catch {
         // Pesan error ditampilkan oleh mutation; dialog tetap terbuka untuk diperbaiki.
       }
     },
-    () => setNotaError(checkCostFile(nota, "Nota")),
+    (errors) => setStep(errors.items ? 1 : 0),
   );
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>Ajukan Pengeluaran</DialogTitle>
-          <DialogDescription>Pengeluaran dihitung sebagai biaya aktual setelah disetujui.</DialogDescription>
-        </DialogHeader>
-        {options.isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
-            <Skeleton className="h-32" />
-          </div>
-        ) : options.isError || !data ? (
-          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
-            {errorMessage(options.error, "Gagal memuat pilihan form.")}
-            <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => options.refetch()}>
-              Coba lagi
-            </button>
-          </div>
-        ) : missing && missing.length > 0 ? (
-          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
-            Belum ada {missing.join(", ")}. Lengkapi data tersebut terlebih dahulu sebelum mengajukan pengeluaran.
-          </div>
-        ) : (
-          <FormProvider {...form}>
-            <form onSubmit={submit} className="grid gap-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormSelect
-                  name="wbsItemId"
-                  label="Pekerjaan WBS"
-                  required
-                  searchable
-                  filterOptionsBySearch
-                  portalInsideDialog
-                  placeholder="Pilih pekerjaan"
-                  options={data.wbsItems.map((item) => ({ value: item.id, label: `${item.code} ${item.description}` }))}
-                />
-                <FormSelect
-                  name="vendorId"
-                  label="Vendor"
-                  required
-                  searchable
-                  filterOptionsBySearch
-                  portalInsideDialog
-                  placeholder="Pilih vendor"
-                  options={data.vendors.map((vendor) => ({ value: vendor.id, label: vendor.name }))}
-                />
-                <FormInput name="activityName" label="Nama Kegiatan" placeholder="Pembelian semen" maxLength={150} required />
-                <FormInput name="transactionDate" label="Tanggal Transaksi" type="date" max={todayInJakarta()} required />
-              </div>
+  const wbs = data?.wbsItems.find((item) => item.id === values.wbsItemId);
+  const vendor = data?.vendors.find((item) => item.id === values.vendorId);
+  const categoryName = (id?: string) => data?.categories.find((category) => category.id === id)?.name ?? "-";
+  const notaUrl = notaPreview ?? costOut?.nota.fileUrl ?? null;
+  const ready = data && !(missing && missing.length > 0);
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label>
-                    Rincian Item<span className="text-danger">*</span>
-                  </Label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={items.fields.length >= MAX_ITEMS}
-                    onClick={() => items.append({ categoryId: "", description: "", unitCost: "", quantity: "1" })}
-                  >
-                    <Plus className="size-4" />
-                    Tambah Item
-                  </Button>
-                </div>
-                <datalist id="cost-out-descriptions">
-                  {data.descriptions.map((description) => (
-                    <option key={description} value={description} />
-                  ))}
-                </datalist>
+  return (
+    <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+        <div className="flex flex-col gap-3 border-b border-neutral-border py-5 pr-14 pl-6 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <DialogTitle className="text-xl font-semibold text-ink">{costOut ? "Edit Cost Out" : "Record Cost Out"}</DialogTitle>
+            <DialogDescription className="sr-only">Isi data pengajuan, rincian item, lalu periksa ringkasannya.</DialogDescription>
+          </div>
+          <Stepper current={step} steps={STEPS} className="flex-wrap text-sm" />
+        </div>
+
+        <FormProvider {...form}>
+          <form onSubmit={(event) => event.preventDefault()} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              {options.isLoading ? (
                 <div className="space-y-3">
-                  {items.fields.map((field, index) => (
-                    <div key={field.id} className="grid gap-3 rounded-lg border border-neutral-border p-3 sm:grid-cols-[1.2fr_1.6fr_1.2fr_0.8fr_auto] sm:items-start">
-                      <FormSelect
-                        name={`items.${index}.categoryId`}
-                        label="Kategori"
-                        portalInsideDialog
-                        placeholder="Pilih"
-                        options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
+                  <Skeleton className="h-12" />
+                  <Skeleton className="h-12" />
+                  <Skeleton className="h-32" />
+                </div>
+              ) : options.isError || !data ? (
+                <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
+                  {errorMessage(options.error, "Gagal memuat pilihan form.")}
+                  <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => options.refetch()}>
+                    Coba lagi
+                  </button>
+                </div>
+              ) : !ready ? (
+                <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
+                  Belum ada {missing?.join(", ")}. Lengkapi data tersebut terlebih dahulu sebelum mengajukan pengeluaran.
+                </div>
+              ) : step === 0 ? (
+                <Panel title="Pengajuan Cost Out" subtitle={costOut ? "Ubah data pengajuan pengeluaran" : "Ajukan pengeluaran baru disini"}>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <FormSelect
+                      name="wbsItemId"
+                      label="WBS Item"
+                      required
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      placeholder="Select WBS"
+                      options={data.wbsItems.map((item) => ({ value: item.id, label: `${item.code} ${item.description}` }))}
+                    />
+                    <FormInput name="activityName" label="Activity Name" placeholder="Input" maxLength={150} required />
+                    <FormSelect
+                      name="vendorId"
+                      label="Vendor/Supplier"
+                      required
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      placeholder="Select Vendor/Supplier"
+                      options={data.vendors.map((item) => ({ value: item.id, label: item.name }))}
+                    />
+                    <FormInput name="transactionDate" label="Transaction Date" type="date" max={todayInJakarta()} required />
+                    <div className="md:col-span-2">
+                      <FileDropzone
+                        label="Upload Nota"
+                        required={!costOut}
+                        accept=".pdf,image/jpeg,image/png,image/webp"
+                        file={nota}
+                        currentName={costOut?.nota.fileName ?? undefined}
+                        onChange={(file) => {
+                          setNota(file);
+                          setNotaError(file ? checkCostFile(file, "Nota") : null);
+                        }}
+                        hint={costOut ? "PDF, JPG, PNG, atau WEBP, maksimal 10 MB. Kosongkan bila nota tidak diganti." : "PDF, JPG, PNG, atau WEBP, maksimal 10 MB."}
+                        error={notaError}
+                        disabled={save.isPending}
                       />
-                      <FormInput name={`items.${index}.description`} label="Keterangan" list="cost-out-descriptions" placeholder="Semen 50 kg" maxLength={191} />
-                      <FormInput name={`items.${index}.unitCost`} label="Harga Satuan" currency placeholder="0" />
-                      <FormInput name={`items.${index}.quantity`} label="Jumlah" inputMode="decimal" placeholder="1" />
-                      <div className="flex items-end justify-between gap-2 sm:h-full sm:flex-col sm:items-end sm:justify-between">
+                    </div>
+                  </div>
+                </Panel>
+              ) : step === 1 ? (
+                <Panel
+                  title="Cost Items"
+                  subtitle="Masukan item cost"
+                  aside={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-primary text-primary hover:bg-primary-surface hover:text-primary"
+                      disabled={items.fields.length >= MAX_ITEMS}
+                      onClick={() => items.append(emptyItem())}
+                    >
+                      <Plus className="size-4" />
+                      Add New Item
+                    </Button>
+                  }
+                  footer={<TotalBar total={total} />}
+                >
+                  <datalist id="cost-out-descriptions">
+                    {data.descriptions.map((description) => (
+                      <option key={description} value={description} />
+                    ))}
+                  </datalist>
+                  <div className="space-y-3">
+                    {items.fields.map((field, index) => (
+                      <div key={field.id} className="grid gap-3 rounded-xl border border-neutral-border p-4 md:grid-cols-[1fr_1fr_1fr_0.6fr_auto] md:items-start">
+                        <FormSelect
+                          name={`items.${index}.categoryId`}
+                          label="CBS Category"
+                          required
+                          portalInsideDialog
+                          placeholder="Select CBS"
+                          options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
+                        />
+                        <FormInput name={`items.${index}.description`} label="Descriptions" list="cost-out-descriptions" placeholder="Input Descriptions" maxLength={191} required />
+                        <FormInput name={`items.${index}.unitCost`} label="Unit Cost Price" currency placeholder="Rp 0" required />
+                        <FormInput name={`items.${index}.quantity`} label="QTY" inputMode="decimal" placeholder="0" required />
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon-sm"
+                          variant="outline"
+                          size="icon"
                           aria-label={`Hapus item ${index + 1}`}
-                          className="text-danger hover:text-danger sm:mt-6"
+                          className="text-danger hover:bg-danger-bg hover:text-danger md:mt-6"
                           disabled={items.fields.length === 1}
                           onClick={() => items.remove(index)}
                         >
                           <Trash2 className="size-4" />
                         </Button>
-                        <span className="text-sm font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(lineTotal(watched?.[index] ?? {}))}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <ErrorText>{form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message}</ErrorText>
+                  {overBudget && (
+                    <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      Total melebihi anggaran tersedia {formatRupiah(available)} (anggaran dikurangi pengeluaran disetujui dan yang masih menunggu). Pengajuan tetap bisa dikirim.
+                    </p>
+                  )}
+                </Panel>
+              ) : (
+                <>
+                  <Panel title="Pengajuan Cost Out">
+                    <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                      <div>
+                        <p className="text-sm text-ink-muted">WBS Item</p>
+                        <p className="font-medium text-ink">{wbs ? `${wbs.code} ${wbs.description}` : "-"}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-ink-muted">Activity Name</p>
+                        <p className="font-medium break-words text-ink">{values.activityName || "-"}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-ink-muted">Vendor/Supplier</p>
+                        <p className="font-medium text-ink">{vendor?.name ?? "-"}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-ink-muted">Transaction Date</p>
+                        <p className="font-medium text-ink">{values.transactionDate ? formatDate(values.transactionDate) : "-"}</p>
                       </div>
                     </div>
-                  ))}
-                </div>
-                <ErrorText>{form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message}</ErrorText>
-                <div className="flex items-center justify-between rounded-lg bg-neutral-surface px-3 py-2 text-sm">
-                  <span className="font-medium text-ink-secondary">Total</span>
-                  <span className="text-base font-semibold text-ink tabular-nums">{formatRupiah(total)}</span>
-                </div>
-                {overBudget && (
-                  <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                    Total melebihi anggaran tersedia {formatRupiah(available)} (anggaran dikurangi pengeluaran disetujui dan yang masih menunggu). Pengajuan tetap bisa dikirim.
-                  </p>
-                )}
-              </div>
+                    {notaUrl && (
+                      <Button asChild variant="outline" className="mt-5 border-success text-success hover:bg-success-bg hover:text-success">
+                        <a href={notaUrl} target="_blank" rel="noreferrer">
+                          <Eye className="size-4" />
+                          Lihat Nota
+                        </a>
+                      </Button>
+                    )}
+                  </Panel>
+                  <Panel title="Cost Items" footer={<TotalBar total={total} />}>
+                    <div className="overflow-x-auto rounded-lg border border-neutral-border">
+                      <table className="w-full min-w-[600px] text-sm">
+                        <thead className="bg-neutral-surface text-xs tracking-wide text-ink-secondary uppercase">
+                          <tr>
+                            <th className="px-5 py-3 text-left font-medium">Description</th>
+                            <th className="px-3 py-3 text-left font-medium">CBS Category</th>
+                            <th className="px-3 py-3 text-right font-medium">Unit Cost</th>
+                            <th className="px-3 py-3 text-right font-medium">Qty</th>
+                            <th className="px-5 py-3 text-right font-medium">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(values.items ?? []).map((item, index) => (
+                            <tr key={index} className="border-t border-neutral-border">
+                              <td className="px-5 py-3 font-semibold break-words text-ink">{item?.description || "-"}</td>
+                              <td className="px-3 py-3 text-ink-secondary">{categoryName(item?.categoryId)}</td>
+                              <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">{formatRupiah(typeof item?.unitCost === "number" ? item.unitCost : 0)}</td>
+                              <td className="px-3 py-3 text-right tabular-nums">{formatQuantity(item?.quantity ?? "0")}</td>
+                              <td className="px-5 py-3 text-right font-semibold whitespace-nowrap tabular-nums">{formatRupiah(lineTotal(item ?? {}))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Panel>
+                </>
+              )}
+            </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="costOutNota">
-                  Nota<span className="text-danger">*</span>
-                </Label>
-                <Input
-                  id="costOutNota"
-                  type="file"
-                  accept=".pdf,image/jpeg,image/png,image/webp"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    setNota(file);
-                    setNotaError(file ? checkCostFile(file, "Nota") : null);
-                  }}
-                />
-                {notaError ? <ErrorText>{notaError}</ErrorText> : <p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
-              </div>
-
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>
-                  Batal
+            <div className="mx-6 grid grid-cols-2 gap-4 border-t border-neutral-border py-5">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 border-primary text-primary hover:bg-primary-surface hover:text-primary"
+                disabled={save.isPending}
+                onClick={() => (step === 0 ? onClose() : setStep(step - 1))}
+              >
+                {step === 0 ? "Cancel" : "Back"}
+              </Button>
+              {step < STEPS.length - 1 ? (
+                <Button type="button" className="h-11" disabled={!ready} onClick={next}>
+                  Next
                 </Button>
-                <Button type="submit" disabled={create.isPending} className="bg-primary text-white hover:bg-primary-hover">
-                  {create.isPending ? "Mengirim..." : "Ajukan"}
+              ) : (
+                <Button type="button" className="h-11" disabled={save.isPending || !ready} onClick={submit}>
+                  {save.isPending ? "Menyimpan..." : costOut ? (costOut.status === "REJECTED" ? "Ajukan Ulang" : "Save Change") : "Save"}
                 </Button>
-              </DialogFooter>
-            </form>
-          </FormProvider>
-        )}
+              )}
+            </div>
+          </form>
+        </FormProvider>
       </DialogContent>
     </Dialog>
   );

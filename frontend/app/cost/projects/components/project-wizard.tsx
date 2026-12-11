@@ -223,7 +223,7 @@ export function ProjectWizard({
   return (
     <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        <div className="flex flex-col gap-3 border-b border-neutral-border px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 border-b border-neutral-border py-5 pr-14 pl-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <DialogTitle className="text-xl font-semibold text-ink">{editing ? "Edit Project" : "Create New Project"}</DialogTitle>
             <DialogDescription className="sr-only">Isi data proyek, termin, dan kategori CBS lalu periksa ringkasannya.</DialogDescription>

@@ -82,6 +82,7 @@ function setup(over: { project?: unknown; costOut?: unknown; wbsLeaf?: unknown; 
       updateMany: fn({ count: over.updated ?? 1 }),
       deleteMany: fn({ count: 1 }),
     },
+    costOutItem: { deleteMany: fn({}), createMany: fn({}) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
   return { prisma, storage, useCase: new CostOutUseCase(prisma as never, storage as never) };
@@ -192,15 +193,51 @@ describe('CostOutUseCase', () => {
     await expect(raced.useCase.process(PM, 'p-1', 'co-1')).rejects.toThrow('Conflict');
   });
 
-  it('lets only the submitter delete a pending cost out, together with its nota', async () => {
+  it('lets only the submitter delete a pending or rejected cost out, together with its nota', async () => {
     const own = setup();
     await own.useCase.remove(MANDOR, 'p-1', 'co-1');
-    expect(own.prisma.costOut.deleteMany).toHaveBeenCalledWith({ where: { id: 'co-1', status: 'PENDING' } });
+    expect(own.prisma.costOut.deleteMany).toHaveBeenCalledWith({ where: { id: 'co-1', status: { in: ['PENDING', 'REJECTED'] } } });
+    const rejected = setup({ costOut: row({ status: 'REJECTED' }) });
+    await rejected.useCase.remove(MANDOR, 'p-1', 'co-1');
+    expect(rejected.prisma.costOut.deleteMany).toHaveBeenCalled();
     expect(own.storage.remove).toHaveBeenCalledWith(['t-1/cost/p-1/cost-out/nota/a.pdf']);
     await expect(own.useCase.remove(PM, 'p-1', 'co-1')).rejects.toThrow('Unauthorized');
     const reviewed = setup({ costOut: row({ status: 'IN_REVIEW' }) });
     await expect(reviewed.useCase.remove(MANDOR, 'p-1', 'co-1')).rejects.toThrow('Conflict');
     expect(reviewed.prisma.costOut.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('updates a pending cost out, replacing items and keeping the nota', async () => {
+    const { prisma, storage, useCase } = setup();
+    await useCase.update(MANDOR, 'p-1', 'co-1', INPUT);
+    const call = prisma.costOut.updateMany.mock.calls[0][0];
+    expect(call.where).toEqual({ id: 'co-1', status: { in: ['PENDING', 'REJECTED'] } });
+    expect(call.data).toMatchObject({ activityName: 'Beli semen', status: 'PENDING', reviewedById: null, rejectionReason: null });
+    expect(call.data.totalAmount.toFixed(2)).toBe('652560.00');
+    expect(call.data.notaFileUrl).toBeUndefined();
+    expect(prisma.costOutItem.deleteMany).toHaveBeenCalledWith({ where: { costOutId: 'co-1' } });
+    expect(prisma.costOutItem.createMany.mock.calls[0][0].data).toHaveLength(2);
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('resubmits a rejected cost out and replaces the nota', async () => {
+    const { prisma, storage, useCase } = setup({ costOut: row({ status: 'REJECTED', rejectionReason: 'Nota buram' }) });
+    await useCase.update(MANDOR, 'p-1', 'co-1', INPUT, NOTA);
+    expect(prisma.costOut.updateMany.mock.calls[0][0].data.notaFileUrl).toMatch(/^\/uploads\/t-1\/cost\/p-1\/cost-out\/nota\//);
+    expect(storage.remove).toHaveBeenCalledWith(['t-1/cost/p-1/cost-out/nota/a.pdf']);
+  });
+
+  it('locks approved cost outs and other submitters out of editing', async () => {
+    const approved = setup({ costOut: row({ status: 'APPROVED' }) });
+    await expect(approved.useCase.update(MANDOR, 'p-1', 'co-1', INPUT, NOTA)).rejects.toThrow('Conflict');
+    expect(approved.storage.upload).not.toHaveBeenCalled();
+    await expect(approved.useCase.remove(MANDOR, 'p-1', 'co-1')).rejects.toThrow('Conflict');
+    const other = setup();
+    await expect(other.useCase.update(PM, 'p-1', 'co-1', INPUT)).rejects.toThrow('Unauthorized');
+    const raced = setup({ updated: 0 });
+    await expect(raced.useCase.update(MANDOR, 'p-1', 'co-1', INPUT, NOTA)).rejects.toThrow('Conflict');
+    expect(raced.prisma.costOutItem.createMany).not.toHaveBeenCalled();
+    expect(raced.storage.remove).toHaveBeenCalledWith([expect.stringMatching(/cost-out\/nota\/\d+_nota_toko\.pdf$/)]);
   });
 
   it('returns not found for a cost out of another project', async () => {
@@ -211,8 +248,8 @@ describe('CostOutUseCase', () => {
 
   it('shows detail actions by role and status', async () => {
     const { useCase } = setup();
-    expect(await useCase.detail(MANDOR, 'p-1', 'co-1')).toMatchObject({ canDelete: true, canReview: false, paymentProof: null });
-    expect(await useCase.detail(PM, 'p-1', 'co-1')).toMatchObject({ canDelete: false, canReview: true });
+    expect(await useCase.detail(MANDOR, 'p-1', 'co-1')).toMatchObject({ canDelete: true, canEdit: true, canReview: false, paymentProof: null });
+    expect(await useCase.detail(PM, 'p-1', 'co-1')).toMatchObject({ canDelete: false, canEdit: false, canReview: true });
   });
 
   it('builds the approval queue from visible projects only', async () => {
