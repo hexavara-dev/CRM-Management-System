@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Phone, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { ScrollContainer } from "@/components/ui/scroll-container";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { Input } from "@/components/ui/input";
@@ -229,11 +230,11 @@ export function LeadsPipelineTab({
         <div className="flex h-64 items-center justify-center rounded-xl border text-sm text-muted-foreground">Memuat pipeline...</div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={laneFirstCollision}measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} autoScroll onDragStart={handleDragStart} onDragOver={(event) => setOverStageId(stageFromEvent(event) ?? null)} onDragCancel={() => { setActiveLead(undefined); setOverStageId(null); }} onDragEnd={handleDragEnd}>
-          <div className="max-h-[calc(100dvh-260px)] w-full overflow-auto pb-3">
+          <ScrollContainer className="max-h-[calc(100dvh-260px)] w-full pb-3">
             <div className={cn(fitPipelineViewport ? "grid gap-2" : "flex w-full gap-2")} style={fitPipelineViewport ? { gridTemplateColumns: `repeat(${sortedStages.length}, minmax(0, 1fr))` } : undefined}>
               {sortedStages.map((stage) => <StageLane key={stage.id} stage={stage} leads={grouped[stage.id] ?? []} expanded={expandedStages.has(stage.id)} fitViewport={fitPipelineViewport} visibleColumns={visibleStageLimit} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} onToggle={() => setExpandedStages((current) => { const next = new Set(current); if (next.has(stage.id)) next.delete(stage.id); else next.add(stage.id); return next; })} />)}
             </div>
-          </div>
+          </ScrollContainer>
           <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{activeLead ? <PipelineCard lead={activeLead} overlay /> : null}</DragOverlay>
         </DndContext>
       )}

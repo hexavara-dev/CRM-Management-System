@@ -546,7 +546,7 @@ export default function DealsPage() {
             </div>
             <TabsContent value="list" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               <Card className="rounded-xl border border-[#E4E7EC] py-0 shadow-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-                <div className="overflow-auto lg:min-h-0 lg:flex-1">
+                <div className="scrollbar-styled overflow-auto lg:min-h-0 lg:flex-1">
                   <table className="w-full min-w-[1558px] table-fixed text-xs">
                     <colgroup>
                       {dealColumns.map((title) => (

@@ -3,6 +3,7 @@
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCorners, defaultDropAnimationSideEffects, pointerWithin, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type DropAnimation, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useSortable, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { ScrollContainer } from "@/components/ui/scroll-container";
 import { Card } from "@/components/ui/card";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useDeals, type DealFilters } from "@/hooks/use-deals";
@@ -142,7 +143,7 @@ export function DealsPipelineTab({ filters = {}, hiddenStageIds = [] }: { filter
   if (!stages.length) return <Card className="p-8 text-center text-sm">Belum ada fase yang ditampilkan. Atur kolom lewat tombol Columns, atau konfigurasi di <button className="font-medium text-primary underline" onClick={() => router.push("/crm-configuration/deals-pipeline")}>Konfigurasi Deals Pipeline</button>.</Card>;
   return <>
   <DndContext sensors={sensors} collisionDetection={laneFirstCollision} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} autoScroll onDragStart={(event: DragStartEvent) => setActive(event.active.data.current?.deal as Deal)} onDragOver={(event) => setOverStageId(stageFromEvent(event) ?? null)} onDragCancel={() => { setActive(null); setOverStageId(null); }} onDragEnd={async (event) => { const deal = event.active.data.current?.deal as Deal | undefined; const destination = stageFromEvent(event); const target = configured.find((stage) => stage.id === destination); setActive(null); setOverStageId(null); if (!deal || !target || target.id === deal.stageId) return; await requestMove(deal, target); }}>
-    <div className="max-h-[calc(100dvh-270px)] overflow-y-auto overflow-x-auto pb-3">{/* Desktop: semua kolom berbagi lebar yang tersedia (tanpa scroll horizontal) selama tiap kolom masih ≥ 140px. */}<div className={cn("gap-2", isMobile ? "flex" : "grid")} style={isMobile ? undefined : { gridTemplateColumns: `repeat(${stages.length}, minmax(140px, 1fr))` }}>{stages.map((stage) => <Lane key={stage.id} id={stage.id} name={stage.name} color={stage.color} deals={byStage[stage.id] ?? []} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} />)}</div></div>
+    <ScrollContainer className="max-h-[calc(100dvh-270px)] pb-3">{/* Desktop: semua kolom berbagi lebar yang tersedia (tanpa scroll horizontal) selama tiap kolom masih ≥ 140px. */}<div className={cn("gap-2", isMobile ? "flex" : "grid")} style={isMobile ? undefined : { gridTemplateColumns: `repeat(${stages.length}, minmax(140px, 1fr))` }}>{stages.map((stage) => <Lane key={stage.id} id={stage.id} name={stage.name} color={stage.color} deals={byStage[stage.id] ?? []} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} />)}</div></ScrollContainer>
     <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{active ? <DealCard deal={active} overlay /> : null}</DragOverlay>
   </DndContext>
   {pending && <DealStageEvidenceDialog
