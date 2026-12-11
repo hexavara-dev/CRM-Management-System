@@ -205,6 +205,18 @@ export function respondWithError(res: Response, error: unknown) {
   });
 }
 
+/** Pesan bisnis berbahasa Indonesia yang ditulis untuk pengguna dan diteruskan apa adanya. */
+const USER_MESSAGES = [
+  /^Unit berikut tidak dapat dihapus/i,
+  /tidak boleh lebih rendah dari harga/i,
+  /berada di proyek yang tidak aktif/i,
+  /^(Unit|Sales|Pemesan \(lead\)|Reservasi) tidak ditemukan/i,
+  /^Unit sudah tidak tersedia/i,
+  /^Unit hanya dapat diganti/i,
+  /^Status (reservasi|unit) /i,
+  /^Tanggal kedaluwarsa/i,
+];
+
 const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah. Silakan coba lagi.';
 
 /** Hanya pesan bisnis yang sengaja dirancang untuk pengguna yang keluar dari API. */
@@ -221,6 +233,8 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
     return cleaned;
   }
   if (/^Pilih file terlebih dahulu\.?$/i.test(cleaned)) return cleaned;
+  const userMessage = cleaned.replace(/^Conflict:\s*/i, '').replace(/\s*\((not found|invalid)\)\.?$/i, '.').trim();
+  if (USER_MESSAGES.some((pattern) => pattern.test(userMessage))) return userMessage.replace(/\.\.$/, '.');
   if (/^Invalid email or password\.?$/i.test(cleaned)) return LOGIN_FAILED_MESSAGE;
   if (/cannot manually set viewing to a final status/i.test(cleaned)) {
     return 'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.';

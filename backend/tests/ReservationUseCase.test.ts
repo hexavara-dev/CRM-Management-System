@@ -19,7 +19,7 @@ describe('ReservationUseCase tenant isolation', () => {
     };
     const useCase = new ReservationUseCase({ reservation } as never);
 
-    await expect(useCase.get('reservation-1', 'tenant-1')).rejects.toThrow('Reservation not found');
+    await expect(useCase.get('reservation-1', 'tenant-1')).rejects.toThrow('Reservasi tidak ditemukan');
 
     expect(reservation.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'reservation-1', tenantId: 'tenant-1' } })
@@ -43,7 +43,7 @@ describe('ReservationUseCase tenant isolation', () => {
         },
         OWNER
       )
-    ).rejects.toThrow('expiresAt must be after reservedAt');
+    ).rejects.toThrow('Tanggal kedaluwarsa harus setelah tanggal reservasi');
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -94,7 +94,7 @@ describe('ReservationUseCase tenant isolation', () => {
       return new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', leadId: 'lead-1', price }, OWNER);
     };
     // 500 jt dasar − 20 jt penyesuaian unit = 480 jt: lolos cek harga (lalu gagal karena unit tidak tersedia di mock).
-    await expect(run(480_000_000)).rejects.toThrow('Unit is not available');
+    await expect(run(480_000_000)).rejects.toThrow('Unit sudah tidak tersedia');
     await expect(run(479_999_999)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
 
@@ -128,9 +128,35 @@ describe('ReservationUseCase tenant isolation', () => {
       return new ReservationUseCase(prisma as never).update('r-1', OWNER, dto as never);
     };
     // Lolos pemeriksaan harga, lalu berhenti di penyimpanan.
-    await expect(run({ price: 400, notes: 'Baru' })).rejects.toThrow('Reservation status conflict');
+    await expect(run({ price: 400, notes: 'Baru' })).rejects.toThrow('Status reservasi tidak dapat diubah');
     await expect(run({ price: 399 })).rejects.toThrow('harga jual resmi');
     await expect(run({ unitId: 'unit-2' })).rejects.toThrow('harga jual resmi');
+  });
+
+  it('requires a future expiry and rechecks price and project when reactivating', async () => {
+    const past = new Date('2020-01-02');
+    const run = (dto: Record<string, unknown>, unit: Record<string, unknown> = {}) => {
+      const tx = {
+        reservation: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'r-1', unitId: 'unit-1', status: 'EXPIRED', price: 400n, reservedAt: new Date('2020-01-01'), expiresAt: past }),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        productUnit: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'unit-1', code: 'A-01', categoryId: 'block', typeVariantId: 'tv-1', typeVariant: { basePrice: 400n }, ...unit }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        ...pricing(),
+      };
+      const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
+      return new ReservationUseCase(prisma as never).update('r-1', OWNER, dto as never);
+    };
+    const future = new Date(Date.now() + 86_400_000);
+    await expect(run({ status: 'ACTIVE' })).rejects.toThrow('Tanggal kedaluwarsa sudah lewat');
+    await expect(run({ status: 'ACTIVE', expiresAt: past })).rejects.toThrow('harus di masa depan');
+    await expect(run({ status: 'ACTIVE', expiresAt: future }, { typeVariant: { basePrice: 500n } })).rejects.toThrow('harga jual resmi');
+    await expect(run({ status: 'ACTIVE', expiresAt: future }, { variant: { product: { isActive: false } } })).rejects.toThrow('proyek yang tidak aktif');
+    // Lolos semua pemeriksaan, lalu berhenti di penyimpanan.
+    await expect(run({ status: 'ACTIVE', expiresAt: future })).rejects.toThrow('Status reservasi tidak dapat diubah');
   });
 
   it('maps reservation lifecycle to the authoritative unit status', () => {
@@ -162,7 +188,7 @@ describe('ReservationUseCase lead integration', () => {
   it('copies the customer from the lead and always starts as an active reservation', async () => {
     const { tx, useCase } = setup();
     // get() setelah simpan tidak dimock, jadi berhenti di "not found" setelah data tersimpan.
-    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-1', price: 500 }, OWNER)).rejects.toThrow('Reservation not found');
+    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-1', price: 500 }, OWNER)).rejects.toThrow('Reservasi tidak ditemukan');
 
     expect(tx.reservation.create.mock.calls[0][0].data).toMatchObject({
       lead: { connect: { id: 'lead-1' } },
@@ -192,7 +218,7 @@ describe('ReservationUseCase lead integration', () => {
 
   it('rejects a lead from another company, archived or not assigned before claiming the unit', async () => {
     const { tx, useCase } = setup(null);
-    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-x', price: 500 }, SALES)).rejects.toThrow('Lead not found');
+    await expect(useCase.create({ unitId: 'unit-1', leadId: 'lead-x', price: 500 }, SALES)).rejects.toThrow('Pemesan (lead) tidak ditemukan');
     expect(tx.productUnit.updateMany).not.toHaveBeenCalled();
     expect(tx.reservation.create).not.toHaveBeenCalled();
   });
@@ -235,7 +261,7 @@ describe('ReservationUseCase lead on edit', () => {
 
   it('copies the customer again when the lead changes', async () => {
     const { tx, useCase } = setup(null);
-    await expect(useCase.update('r-1', SALES, { leadId: 'lead-1' })).rejects.toThrow('Reservation not found');
+    await expect(useCase.update('r-1', SALES, { leadId: 'lead-1' })).rejects.toThrow('Reservasi tidak ditemukan');
 
     expect(tx.lead.findFirst.mock.calls[0][0].where).toEqual({ id: 'lead-1', tenantId: 'tenant-1', isDeleted: false, archivedAt: null, assignedUserId: 'sales-1' });
     expect(tx.reservation.updateMany.mock.calls[0][0].data).toEqual({
@@ -248,14 +274,14 @@ describe('ReservationUseCase lead on edit', () => {
 
   it('keeps the stored customer when the same lead is sent', async () => {
     const { tx, useCase } = setup('lead-1');
-    await expect(useCase.update('r-1', OWNER, { leadId: 'lead-1', notes: 'x' })).rejects.toThrow('Reservation not found');
+    await expect(useCase.update('r-1', OWNER, { leadId: 'lead-1', notes: 'x' })).rejects.toThrow('Reservasi tidak ditemukan');
     expect(tx.lead.findFirst).not.toHaveBeenCalled();
     expect(tx.reservation.updateMany.mock.calls[0][0].data).toEqual({ notes: 'x' });
   });
 
   it('rejects a lead outside the actor scope', async () => {
     const { tx, useCase } = setup(null, null);
-    await expect(useCase.update('r-1', SALES, { leadId: 'lead-x' })).rejects.toThrow('Lead not found');
+    await expect(useCase.update('r-1', SALES, { leadId: 'lead-x' })).rejects.toThrow('Pemesan (lead) tidak ditemukan');
     expect(tx.reservation.updateMany).not.toHaveBeenCalled();
   });
 });

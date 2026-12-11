@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
+import { Input } from "@/components/ui/input";
 import FormSelect from "@/components/ui/form-select";
 import { LabelText } from "@/components/ui/label-text";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -30,7 +31,7 @@ import {
   useReservationLeadOptions,
   useUpdateReservation,
 } from "@/hooks/use-reservations";
-import { errorMessage, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { leadSelectOption, renderLeadOption } from "./lead-option";
 import { ReservationPriceInput } from "./reservation-price-input";
@@ -55,7 +56,15 @@ const schema = z.object({
     "COMPLETED",
   ]),
   notes: z.string().max(10000),
+  /** YYYY-MM-DD (zona Jakarta); kosong = tanpa batas waktu. */
+  expiresAt: z.string(),
 });
+
+const jakartaDay = (value: Date | string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date(value));
+/** Akhir hari pada zona Jakarta agar reservasi berlaku sepanjang tanggal yang dipilih. */
+const endOfJakartaDay = (day: string) => `${day}T23:59:59+07:00`;
+const isActiveStatus = (status: string) => status === "ACTIVE" || status === "PAYMENT_PENDING";
 type FormData = z.infer<typeof schema>;
 
 const statusLabels: Record<ReservationStatusCode, string> = {
@@ -132,7 +141,7 @@ export function ReservationDetailDialog({
 }) {
   const detail = useReservationDetail(id);
   const { users, isLoading: usersLoading } = useUsers();
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const update = useUpdateReservation();
   const leadsQuery = useReservationLeadOptions(!!id && mode === "edit");
   const form = useForm<FormData>({
@@ -145,6 +154,7 @@ export function ReservationDetailDialog({
       price: "",
       status: "ACTIVE",
       notes: "",
+      expiresAt: "",
     },
   });
   const projectId = useWatch({ control: form.control, name: "projectId" });
@@ -153,6 +163,11 @@ export function ReservationDetailDialog({
   const canChangeUnit =
     reservation?.statusCode === "ACTIVE" ||
     reservation?.statusCode === "PAYMENT_PENDING";
+  const selectedStatus = useWatch({ control: form.control, name: "status" });
+  // Reservasi kedaluwarsa/dibatalkan yang diaktifkan lagi wajib diberi tanggal kedaluwarsa baru.
+  const reactivating = !!reservation && !isActiveStatus(reservation.statusCode) && isActiveStatus(selectedStatus);
+  const showExpiry = isActiveStatus(selectedStatus);
+  const today = jakartaDay(new Date());
   const reset = form.reset;
   const isDirty = form.formState.isDirty;
 
@@ -167,6 +182,7 @@ export function ReservationDetailDialog({
       price: String(reservation.price),
       status: reservation.statusCode,
       notes: reservation.notes ?? "",
+      expiresAt: reservation.expiresAt ? jakartaDay(reservation.expiresAt) : "",
     });
   }, [id, mode, isDirty, reservation, reset]);
 
@@ -244,6 +260,16 @@ export function ReservationDetailDialog({
 
   const submit = form.handleSubmit(async (values) => {
     if (!id) return;
+    if (showExpiry && values.expiresAt && values.expiresAt < today) {
+      form.setError("expiresAt", { message: "Tanggal kedaluwarsa tidak boleh sebelum hari ini." });
+      return;
+    }
+    if (reactivating && !values.expiresAt) {
+      form.setError("expiresAt", { message: "Isi tanggal kedaluwarsa baru untuk mengaktifkan kembali reservasi." });
+      return;
+    }
+    const savedExpiry = reservation?.expiresAt ? jakartaDay(reservation.expiresAt) : "";
+    const expiryChanged = showExpiry && (reactivating || values.expiresAt !== savedExpiry);
     try {
       await update.mutateAsync({
         id,
@@ -254,6 +280,7 @@ export function ReservationDetailDialog({
           price: Number(values.price),
           status: values.status,
           notes: values.notes.trim() || null,
+          ...(expiryChanged ? { expiresAt: values.expiresAt ? endOfJakartaDay(values.expiresAt) : null } : {}),
         },
       });
       onModeChange("detail");
@@ -520,6 +547,36 @@ export function ReservationDetailDialog({
                     </div>
                   )}
                 />
+                {showExpiry && (
+                  <Controller
+                    control={form.control}
+                    name="expiresAt"
+                    render={({ field, fieldState }) => (
+                      <div className="space-y-2">
+                        <LabelText htmlFor="edit-reservation-expires">
+                          Tanggal kedaluwarsa{reactivating ? "" : " (opsional)"}
+                        </LabelText>
+                        <Input
+                          id="edit-reservation-expires"
+                          type="date"
+                          min={today}
+                          aria-invalid={!!fieldState.error}
+                          className="h-9 text-sm"
+                          {...field}
+                        />
+                        {fieldState.error ? (
+                          <ErrorText>{fieldState.error.message}</ErrorText>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            {reactivating
+                              ? "Wajib diisi saat mengaktifkan kembali reservasi."
+                              : "Kosongkan bila reservasi tidak memiliki batas waktu."}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  />
+                )}
                 <div className="sm:col-span-2">
                   <Controller
                     control={form.control}

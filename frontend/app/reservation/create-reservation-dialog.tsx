@@ -14,7 +14,7 @@ import { ErrorText } from "@/components/ui/error-text";
 import FormSelect from "@/components/ui/form-select";
 import { LabelText } from "@/components/ui/label-text";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects } from "@/hooks/use-projects";
 import {
   reservationErrorMessage,
   useAvailableReservationUnits,
@@ -76,7 +76,7 @@ export function CreateReservationDialog({
   initialSelection?: ReservationUnitSelection;
 }) {
   const { user } = useAuth();
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const { users, isLoading: usersLoading } = useUsers();
   const createReservation = useCreateReservation();
   const leadsQuery = useReservationLeadOptions(open);
