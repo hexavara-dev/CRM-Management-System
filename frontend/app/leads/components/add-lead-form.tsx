@@ -28,7 +28,7 @@ import type { DealLeadOption } from "@/hooks/use-create-deal";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { errorMessage, useProject, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects, useProject } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -203,7 +203,7 @@ function ChoiceGroup({ field, options, multiple }: { field: FormField & { key: s
 
 function ProjectField({ field }: { field: FormField & { key: string } }) {
   const { setValue } = useFormContext();
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const options = (projectsQuery.data?.data ?? []).map((project) => ({ value: project.id, label: project.name }));
   return (
     <FormSelect

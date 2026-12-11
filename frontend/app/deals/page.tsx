@@ -30,7 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type DealFilters, useDeals } from "@/hooks/use-deals";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { formatRupiah } from "@/lib/helper";
 import type { DealPaymentMethod } from "@/types/deal";
@@ -198,7 +198,7 @@ export default function DealsPage() {
   const { deals, pagination, summary, isLoading, deleteDeal, isDeleting } =
     useDeals(filters);
   const { data: configuredStages = [] } = usePipelineStages("deal");
-  const { data: projects } = useProjects({ page: 1, limit: 100 });
+  const { data: projects } = useAllProjects();
   const { users } = useUsers();
   const { user } = useAuth();
   // Sama dengan backend: hapus permanen hanya untuk owner dengan deals.update.

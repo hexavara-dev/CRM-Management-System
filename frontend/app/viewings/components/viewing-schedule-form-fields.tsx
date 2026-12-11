@@ -5,7 +5,7 @@ import FormSelect from "@/components/ui/form-select";
 import { FormTextarea } from "@/components/ui/form-textarea";
 import { useCustomers } from "@/hooks/use-customers";
 import { useDealUnits } from "@/hooks/use-deals";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useStatuses } from "@/hooks/use-statuses";
 import { useUsers } from "@/hooks/use-users";
 import { useMemo, useState } from "react";
@@ -27,7 +27,7 @@ export function ViewingScheduleFormFields({
   const [customerSearch, setCustomerSearch] = useState("");
   const { customers: customerResponse, isLoading: isCustomersLoading } = useCustomers();
   const { users } = useUsers();
-  const { data: projectList, isLoading: isProjectsLoading } = useProjects({ page: 1, limit: 100, isActive: true });
+  const { data: projectList, isLoading: isProjectsLoading } = useAllProjects({ isActive: true });
   const { statuses: viewingStatuses } = useStatuses({ additionalParams: { type: "viewing" } });
   const projectId = form.watch("projectId");
   const { data: units = [], isLoading: isUnitsLoading } = useDealUnits(projectId);

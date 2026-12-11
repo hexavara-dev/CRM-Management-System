@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type ArchiveCategory, useLeadArchive } from "@/hooks/use-lead-archive";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { Archive, BellOff, ChevronLeft, ChevronRight, CircleAlert, Handshake, Pencil, RotateCcw, Search, Trash2, UserX } from "lucide-react";
 import Link from "next/link";
@@ -51,7 +51,7 @@ export default function LeadArchivePage() {
   const [selected, setSelected] = useState<string[]>([]); const [editing, setEditing] = useState<{ id: string; category: ArchiveCategory; reason?: string | null } | null>(null); const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   useEffect(() => { const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300); return () => window.clearTimeout(timer); }, [searchInput]);
   const params = useMemo(() => ({ page, limit, search: search || undefined, category: tab === "all" ? undefined : tab, projectId: projectId || undefined, sourceId: sourceId || undefined, assignedUserId: assignedUserId || undefined, direction }), [page, limit, search, tab, projectId, sourceId, assignedUserId, direction]);
-  const archive = useLeadArchive(params); const projectsQuery = useProjects({ page: 1, limit: 100 }); const projects = projectsQuery.data?.data ?? []; const { sources } = useActiveLeadSources(); const { users } = useUsers();
+  const archive = useLeadArchive(params); const projectsQuery = useAllProjects(); const projects = projectsQuery.data?.data ?? []; const { sources } = useActiveLeadSources(); const { users } = useUsers();
   const rows = archive.data?.data ?? []; const meta = archive.data?.meta; const summary = archive.data?.summary ?? { total: 0, notRespond: 0, invalid: 0, notQualified: 0, dealLost: 0 };
   const selectAll = rows.length > 0 && rows.every((row) => selected.includes(row.id));
   const selectedHasDeals = rows.some((row) => selected.includes(row.id) && row.hasDeals);

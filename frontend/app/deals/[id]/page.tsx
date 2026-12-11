@@ -21,7 +21,7 @@ import { useDealDetailWorkflow } from "@/hooks/use-deal-detail-workflow";
 import { useDealDetail, useDealUnits, useDeals } from "@/hooks/use-deals";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import type { Activity, Attachment } from "@/lib/data";
 import type {
@@ -53,7 +53,7 @@ export default function DealDetailPage() {
   const { updateDeal, isUpdating, transitionDealStage, isTransitioning } = useDeals({}, false);
   const stagesQuery = usePipelineStages("deal");
   const stages = stagesQuery.data ?? [];
-  const { data: projects } = useProjects({ page: 1, limit: 100 });
+  const { data: projects } = useAllProjects();
   const { users } = useUsers();
   const { data: banks = [] } = useFinancingBanks(true);
   const { createLeadActivity, isCreatingActivity } = useActivities();

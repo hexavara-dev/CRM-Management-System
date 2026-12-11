@@ -20,7 +20,7 @@ import { useCreateDeal, useCreateLeadAndDeal, useDealLeadOptions, type DealLeadO
 import type { PendingLeadDeal } from "@/app/leads/components/add-lead-form";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { errorMessage, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects } from "@/hooks/use-projects";
 import { useAvailableReservationUnits } from "@/hooks/use-reservations";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
@@ -171,7 +171,7 @@ export function AddDealDialog({
   pendingLead?: PendingLeadDeal;
 }) {
   const leads = useDealLeadOptions();
-  const projects = useProjects({ page: 1, limit: 100, isActive: true });
+  const projects = useAllProjects({ isActive: true });
   const stages = usePipelineStages("deal");
   const banks = useFinancingBanks(true);
   const create = useCreateDeal();
