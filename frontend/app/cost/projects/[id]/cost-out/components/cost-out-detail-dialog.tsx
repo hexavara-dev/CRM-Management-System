@@ -23,7 +23,7 @@ const formatDateTime = (value: string) => new Date(value).toLocaleString("id-ID"
 const formatQuantity = (value: string) => Number(value).toLocaleString("id-ID", { maximumFractionDigits: 3 });
 
 function FileLink({ file, fallback }: { file: { fileName: string | null; fileUrl: string } | null; fallback: string }) {
-  if (!file) return <span className="text-[#98A2B3]">{fallback}</span>;
+  if (!file) return <span className="text-ink-subtle">{fallback}</span>;
   return (
     <a href={file.fileUrl} target="_blank" rel="noreferrer" title={file.fileName ?? undefined} className="inline-flex max-w-full items-center gap-1 font-medium text-[#1570EF] hover:underline">
       <FileText className="size-3.5 shrink-0" />
@@ -35,8 +35,8 @@ function FileLink({ file, fallback }: { file: { fileName: string | null; fileUrl
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs text-[#6b6b6b]">{label}</p>
-      <div className="text-sm break-words text-[#1f1f1f]">{children}</div>
+      <p className="text-xs text-ink-muted">{label}</p>
+      <div className="text-sm break-words text-ink">{children}</div>
     </div>
   );
 }
@@ -96,17 +96,17 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
             <Skeleton className="h-32" />
           </div>
         ) : detail.isError || !data ? (
-          <div className="rounded-xl border border-dashed border-[#E4E4E7] py-10 text-center text-sm text-[#6b6b6b]">
+          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
             {notFound ? "Pengeluaran tidak ditemukan atau sudah dihapus." : errorMessage(detail.error, "Gagal memuat detail pengeluaran.")}
             {!notFound && (
-              <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => detail.refetch()}>
+              <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => detail.refetch()}>
                 Coba lagi
               </button>
             )}
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid gap-3 rounded-lg border border-[#E4E4E7] p-3 sm:grid-cols-3">
+            <div className="grid gap-3 rounded-lg border border-neutral-border p-3 sm:grid-cols-3">
               <Field label="Tanggal transaksi">{formatDate(data.transactionDate)}</Field>
               <Field label="Vendor">{data.vendor.name}</Field>
               <Field label="Total">
@@ -114,11 +114,11 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
               </Field>
               <Field label="Diajukan oleh">
                 {data.submittedBy?.name ?? "-"}
-                <p className="text-xs text-[#98A2B3]">{formatDateTime(data.createdAt)}</p>
+                <p className="text-xs text-ink-subtle">{formatDateTime(data.createdAt)}</p>
               </Field>
               <Field label={data.status === "REJECTED" ? "Ditolak oleh" : data.status === "APPROVED" ? "Disetujui oleh" : "Diperiksa oleh"}>
                 {data.reviewedBy?.name ?? "-"}
-                {data.reviewedAt && <p className="text-xs text-[#98A2B3]">{formatDateTime(data.reviewedAt)}</p>}
+                {data.reviewedAt && <p className="text-xs text-ink-subtle">{formatDateTime(data.reviewedAt)}</p>}
               </Field>
               <Field label="Nota">
                 <FileLink file={data.nota} fallback="-" />
@@ -128,15 +128,15 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
               </Field>
             </div>
             {data.status === "REJECTED" && data.rejectionReason && (
-              <div className="rounded-lg bg-[#FDECEC] px-3 py-2 text-sm text-[#B42318]">
+              <div className="rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger-pressed">
                 <span className="font-medium">Alasan penolakan:</span> {data.rejectionReason}
               </div>
             )}
 
-            <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+            <div className="overflow-x-auto rounded-xl border border-neutral-border">
               <Table className="min-w-[600px]">
                 <TableHeader>
-                  <TableRow className="bg-[#F8FAFC]">
+                  <TableRow className="bg-neutral-surface">
                     <TableHead>Kategori</TableHead>
                     <TableHead>Keterangan</TableHead>
                     <TableHead className="text-right">Harga Satuan</TableHead>
@@ -167,9 +167,9 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
             </div>
 
             {mode === "approve" && (
-              <div className="space-y-1.5 rounded-lg border border-[#E4E4E7] p-3">
+              <div className="space-y-1.5 rounded-lg border border-neutral-border p-3">
                 <Label htmlFor="costOutProof">
-                  Bukti Pembayaran<span className="text-[#D64545]">*</span>
+                  Bukti Pembayaran<span className="text-danger">*</span>
                 </Label>
                 <Input
                   id="costOutProof"
@@ -181,13 +181,13 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
                     setProofError(file ? checkCostFile(file, "Bukti pembayaran") : null);
                   }}
                 />
-                {proofError ? <ErrorText>{proofError}</ErrorText> : <p className="text-xs text-[#667085]">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
+                {proofError ? <ErrorText>{proofError}</ErrorText> : <p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
               </div>
             )}
             {mode === "reject" && (
-              <div className="space-y-1.5 rounded-lg border border-[#E4E4E7] p-3">
+              <div className="space-y-1.5 rounded-lg border border-neutral-border p-3">
                 <Label htmlFor="costOutReason">
-                  Alasan Penolakan<span className="text-[#D64545]">*</span>
+                  Alasan Penolakan<span className="text-danger">*</span>
                 </Label>
                 <Textarea id="costOutReason" value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="Nota tidak terbaca" />
                 <ErrorText>{reasonError}</ErrorText>
@@ -200,7 +200,7 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
           <DialogFooter className="gap-2 sm:justify-between">
             <div>
               {data.canDelete && mode === "view" && (
-                <Button type="button" variant="outline" className="text-[#D64545] hover:text-[#D64545]" disabled={busy} onClick={() => setDeleting(true)}>
+                <Button type="button" variant="outline" className="text-danger hover:text-danger" disabled={busy} onClick={() => setDeleting(true)}>
                   Hapus Pengajuan
                 </Button>
               )}
@@ -212,18 +212,18 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
                     Batal
                   </Button>
                   {mode === "approve" ? (
-                    <Button type="button" disabled={busy} onClick={onApprove} className="bg-[#12833B] text-white hover:bg-[#0f6e31]">
+                    <Button type="button" disabled={busy} onClick={onApprove} className="bg-success text-white hover:bg-success-hover">
                       {approve.isPending ? "Menyimpan..." : "Konfirmasi Setujui"}
                     </Button>
                   ) : (
-                    <Button type="button" disabled={busy} onClick={onReject} className="bg-[#D64545] text-white hover:bg-[#bf3a3a]">
+                    <Button type="button" disabled={busy} onClick={onReject} className="bg-danger text-white hover:bg-danger-hover">
                       {reject.isPending ? "Menyimpan..." : "Konfirmasi Tolak"}
                     </Button>
                   )}
                 </>
               ) : data.canReview ? (
                 <>
-                  <Button type="button" variant="outline" className="text-[#D64545] hover:text-[#D64545]" disabled={busy} onClick={() => setMode("reject")}>
+                  <Button type="button" variant="outline" className="text-danger hover:text-danger" disabled={busy} onClick={() => setMode("reject")}>
                     Tolak
                   </Button>
                   {data.status === "PENDING" && (
@@ -231,7 +231,7 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose }: { project
                       {process.isPending ? "Memproses..." : "Proses"}
                     </Button>
                   )}
-                  <Button type="button" disabled={busy} onClick={() => setMode("approve")} className="bg-[#12833B] text-white hover:bg-[#0f6e31]">
+                  <Button type="button" disabled={busy} onClick={() => setMode("approve")} className="bg-success text-white hover:bg-success-hover">
                     Setujui
                   </Button>
                 </>

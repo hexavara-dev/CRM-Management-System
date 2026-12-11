@@ -214,7 +214,7 @@ export default function LeadsPage() {
               className="min-w-36 cursor-pointer text-left"
               onClick={() => router.push(`/leads/${lead.id}`)}
             >
-              <span className="font-semibold text-[#141B34] hover:text-[#0B63F6]">
+              <span className="font-semibold text-ink hover:text-primary">
                 {name}
               </span>
             </button>
@@ -241,7 +241,7 @@ export default function LeadsPage() {
           row.original.project?.name || row.original.location?.name ? (
             <span
               title={row.original.project?.name || row.original.location?.name}
-              className="block max-w-40 truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]"
+              className="block max-w-40 truncate rounded-md bg-primary-surface px-2 py-1 text-[11px] font-medium text-primary"
             >
               {row.original.project?.name || row.original.location?.name}
             </span>
@@ -350,10 +350,10 @@ export default function LeadsPage() {
           const days = getDaysSince(getLastUpdate(row.original));
           const tone =
             days <= 1
-              ? "bg-[#E8F7EC] text-[#16803A]"
+              ? "bg-success-bg text-success"
               : days <= 3
-                ? "bg-[#FFF3E0] text-[#C66A00]"
-                : "bg-[#FFE7E7] text-[#D92D20]";
+                ? "bg-warning-bg text-warning"
+                : "bg-danger-bg text-danger";
           return (
             <span
               className={`whitespace-nowrap rounded-md px-2 py-1 text-xs ${tone}`}
@@ -382,7 +382,7 @@ export default function LeadsPage() {
                   title="Lihat atau ubah Lead"
                   aria-label="Lihat atau ubah Lead"
                 >
-                  <Pencil className="h-4 w-4 text-[#141B34]" />
+                  <Pencil className="h-4 w-4 text-ink" />
                 </Button>
               )}
               {canDeleteLead && (
@@ -396,7 +396,7 @@ export default function LeadsPage() {
                   title="Arsipkan Lead"
                   aria-label="Arsipkan Lead"
                 >
-                  <Archive className="h-4 w-4 text-[#D92D20]" />
+                  <Archive className="h-4 w-4 text-danger" />
                 </Button>
               )}
             </div>
@@ -475,7 +475,7 @@ export default function LeadsPage() {
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold text-[#101828]">Leads Management</h1>
+              <h1 className="truncate text-lg font-semibold text-ink">Leads Management</h1>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -495,17 +495,17 @@ export default function LeadsPage() {
                       Add Lead
                     </Button>
                   </DialogTrigger>
-                  <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-[#D6E4FF] bg-[#FBFCFF] p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
-                    <DialogHeader className="border-b border-[#DCE7F8] bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
+                  <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-primary/30 bg-neutral-surface p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
+                    <DialogHeader className="border-b border-primary/30 bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
                       <div className="flex items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#0B63F6] shadow-sm">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-surface text-primary shadow-sm">
                           <UserRound className="size-5" />
                         </span>
                         <div>
-                          <DialogTitle className="text-xl font-bold tracking-tight text-[#121B41]">
+                          <DialogTitle className="text-xl font-bold tracking-tight text-ink">
                             Add New Lead
                           </DialogTitle>
-                          <DialogDescription className="mt-1 text-xs text-[#667085]">
+                          <DialogDescription className="mt-1 text-xs text-ink-tertiary">
                             Tambah data prospek baru ke dalam sistem CRM.
                           </DialogDescription>
                         </div>
@@ -532,22 +532,22 @@ export default function LeadsPage() {
           </div>
         </header>
 
-        <div className="min-w-0 bg-[#FAFBFC] p-3 lg:flex-1 lg:overflow-hidden">
+        <div className="min-w-0 bg-neutral-surface p-3 lg:flex-1 lg:overflow-hidden">
           <Tabs
             defaultValue="list"
             className="space-y-3 lg:flex lg:h-full lg:min-h-0 lg:flex-col"
           >
-            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-[#E4E7EC] bg-[#F7F8FA] p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
+            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-neutral-border bg-neutral-surface p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
               <TabsTrigger
                 value="list"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <List className="size-4" />
                 List Leads
               </TabsTrigger>
               <TabsTrigger
                 value="pipeline"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <Columns3 className="size-4" />
                 Pipeline

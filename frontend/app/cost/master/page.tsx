@@ -42,8 +42,8 @@ const TABS: Record<CostMasterKind, { title: string; icon: LucideIcon; search: st
 
 function StatusBadge({ active }: { active: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", active ? "text-[#12833B]" : "text-[#667085]")}>
-      <span aria-hidden="true" className={cn("size-2 rounded-full", active ? "bg-[#1E9E55]" : "bg-[#98A2B3]")} />
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", active ? "text-success" : "text-ink-tertiary")}>
+      <span aria-hidden="true" className={cn("size-2 rounded-full", active ? "bg-[#1E9E55]" : "bg-ink-subtle")} />
       {active ? "Aktif" : "Nonaktif"}
     </span>
   );
@@ -53,20 +53,20 @@ function StatusBadge({ active }: { active: boolean }) {
 function columns(kind: CostMasterKind): { header: string; cell: (row: CostMasterRow<CostMasterKind>) => React.ReactNode }[] {
   if (kind === "categories") {
     return [
-      { header: "Nama Kategori", cell: (row) => <span className="font-medium text-[#1f1f1f]">{(row as CostCategory).name}</span> },
+      { header: "Nama Kategori", cell: (row) => <span className="font-medium text-ink">{(row as CostCategory).name}</span> },
       { header: "Tipe Biaya", cell: (row) => COST_CATEGORY_TYPE_LABEL[(row as CostCategory).costType] },
       { header: "Deskripsi", cell: (row) => (row as CostCategory).description || "-" },
     ];
   }
   if (kind === "vendors") {
     return [
-      { header: "Nama Vendor", cell: (row) => <span className="font-medium text-[#1f1f1f]">{(row as CostVendor).name}</span> },
+      { header: "Nama Vendor", cell: (row) => <span className="font-medium text-ink">{(row as CostVendor).name}</span> },
       { header: "Contact Person", cell: (row) => (row as CostVendor).contactPerson || "-" },
       { header: "Telepon", cell: (row) => (row as CostVendor).phone || "-" },
       { header: "Email", cell: (row) => (row as CostVendor).email || "-" },
     ];
   }
-  return [{ header: "Deskripsi Item", cell: (row) => <span className="font-medium text-[#1f1f1f]">{(row as CostItemDescription).description}</span> }];
+  return [{ header: "Deskripsi Item", cell: (row) => <span className="font-medium text-ink">{(row as CostItemDescription).description}</span> }];
 }
 
 const nameOf = (row: CostMasterRow<CostMasterKind>) => ("name" in row ? row.name : row.description);
@@ -98,7 +98,7 @@ function MasterTab({ kind, canManage }: { kind: CostMasterKind; canManage: boole
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative sm:w-80">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-muted" />
             <Input
               type="search"
               value={query}
@@ -150,7 +150,7 @@ function MasterTab({ kind, canManage }: { kind: CostMasterKind; canManage: boole
           </Select>
         </div>
         {canManage && (
-          <Button type="button" onClick={() => setDialog({})} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+          <Button type="button" onClick={() => setDialog({})} className="bg-primary text-white hover:bg-primary-hover">
             <Plus className="size-4" />
             Tambah {tab.title}
           </Button>
@@ -160,21 +160,21 @@ function MasterTab({ kind, canManage }: { kind: CostMasterKind; canManage: boole
       {list.isLoading ? (
         <Skeleton className="h-60 rounded-xl" />
       ) : list.isError ? (
-        <div className="rounded-xl border border-dashed border-[#D64545]/40 py-12 text-center text-sm text-[#D64545]">
+        <div className="rounded-xl border border-dashed border-danger/40 py-12 text-center text-sm text-danger">
           {errorMessage(list.error, `Gagal memuat ${tab.title.toLowerCase()}.`)}{" "}
           <button type="button" className="cursor-pointer font-medium underline" onClick={() => list.refetch()}>
             Coba lagi
           </button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+        <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
           {filtered ? "Tidak ada data yang cocok dengan filter." : `${tab.empty}${canManage ? ` Klik Tambah ${tab.title} untuk menambahkan.` : ""}`}
         </div>
       ) : (
-        <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", list.isFetching && "opacity-70")}>
+        <div className={cn("overflow-x-auto rounded-xl border border-neutral-border", list.isFetching && "opacity-70")}>
           <Table className="min-w-[640px]">
             <TableHeader>
-              <TableRow className="bg-[#F8FAFC]">
+              <TableRow className="bg-neutral-surface">
                 {cols.map((column) => (
                   <TableHead key={column.header}>{column.header}</TableHead>
                 ))}
@@ -204,7 +204,7 @@ function MasterTab({ kind, canManage }: { kind: CostMasterKind; canManage: boole
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Hapus ${nameOf(row)}`}
-                          className="text-[#D64545] hover:text-[#D64545]"
+                          className="text-danger hover:text-danger"
                           onClick={() => setDeleting(row)}
                         >
                           <Trash2 className="size-4" />
@@ -281,7 +281,7 @@ export default function CostMasterPage() {
             title="Master Data"
             description="Kategori CBS, vendor, dan deskripsi item biaya yang dipakai untuk perencanaan dan pencatatan biaya proyek konstruksi."
           />
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+          <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis master data">
               {(Object.keys(TABS) as CostMasterKind[]).map((key) => {
                 const { title, icon: Icon } = TABS[key];
@@ -295,7 +295,7 @@ export default function CostMasterPage() {
                     onClick={() => setKind(key)}
                     className={cn(
                       "flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors",
-                      active ? "border-[#1980C0] bg-white text-[#1980C0]" : "border-transparent bg-[#F3F4F6] text-[#1f1f1f] hover:bg-[#E9E8EC]",
+                      active ? "border-primary bg-white text-primary" : "border-transparent bg-[#F3F4F6] text-ink hover:bg-[#E9E8EC]",
                     )}
                   >
                     <Icon className="size-4" />

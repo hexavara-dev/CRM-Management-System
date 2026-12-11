@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type CostTerminLeaf, type CostTerminRow, useCostTerminMutations } from "@/hooks/use-cost-termins";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
@@ -61,32 +62,32 @@ export function AllocationDialog({
           <DialogDescription>Isi volume pekerjaan yang direncanakan selesai pada termin ini. Kosongkan bila tidak dikerjakan.</DialogDescription>
         </DialogHeader>
         {leaves.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[#E4E4E7] p-6 text-center text-sm text-[#6b6b6b]">
+          <p className="rounded-lg border border-dashed border-neutral-border p-6 text-center text-sm text-ink-muted">
             Belum ada pekerjaan dengan volume. Susun WBS & RAB terlebih dahulu.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead className="bg-[#F8FAFC] text-left text-xs text-[#475467]">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Pekerjaan</th>
-                  <th className="px-3 py-2 text-right font-medium">Volume</th>
-                  <th className="px-3 py-2 text-right font-medium">Tersedia</th>
-                  <th className="w-40 px-3 py-2 font-medium">Volume termin ini</th>
-                  <th className="px-3 py-2 text-right font-medium">Nilai rencana</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto rounded-lg border border-neutral-border">
+            <Table className="w-full min-w-[620px] text-sm">
+              <TableHeader className="bg-neutral-surface text-left text-xs text-ink-secondary">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="h-auto px-3 py-2 font-medium">Pekerjaan</TableHead>
+                  <TableHead className="h-auto px-3 py-2 text-right font-medium">Volume</TableHead>
+                  <TableHead className="h-auto px-3 py-2 text-right font-medium">Tersedia</TableHead>
+                  <TableHead className="h-auto w-40 px-3 py-2 font-medium">Volume termin ini</TableHead>
+                  <TableHead className="h-auto px-3 py-2 text-right font-medium">Nilai rencana</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows.map(({ leaf, available, text, error, value }) => (
-                  <tr key={leaf.id} className="border-t border-[#F2F4F7] align-top">
-                    <td className="px-3 py-2">
-                      <span className="text-[#475467] tabular-nums">{leaf.code}</span> <span className="text-[#1f1f1f]">{leaf.description}</span>
-                    </td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                  <TableRow key={leaf.id} className="border-neutral-focus align-top">
+                    <TableCell className="px-3 py-2">
+                      <span className="text-ink-secondary tabular-nums">{leaf.code}</span> <span className="text-ink">{leaf.description}</span>
+                    </TableCell>
+                    <TableCell className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
                       {formatVolume(Number(leaf.volume))} {leaf.unit}
-                    </td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatVolume(available)}</td>
-                    <td className="px-3 py-2">
+                    </TableCell>
+                    <TableCell className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{formatVolume(available)}</TableCell>
+                    <TableCell className="px-3 py-2">
                       <Input
                         type="number"
                         inputMode="decimal"
@@ -102,23 +103,23 @@ export function AllocationDialog({
                         placeholder="0"
                       />
                       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-                    </td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{error ? "-" : formatRupiah(value)}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{error ? "-" : formatRupiah(value)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
         <DialogFooter className="items-center sm:justify-between">
-          <span className="text-sm text-[#6b6b6b]">
-            Nilai rencana: <span className="font-semibold text-[#1f1f1f] tabular-nums">{formatRupiah(plannedValue)}</span>
+          <span className="text-sm text-ink-muted">
+            Nilai rencana: <span className="font-semibold text-ink tabular-nums">{formatRupiah(plannedValue)}</span>
           </span>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={allocate.isPending}>
               Batal
             </Button>
-            <Button type="button" onClick={save} disabled={allocate.isPending || hasError || leaves.length === 0} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+            <Button type="button" onClick={save} disabled={allocate.isPending || hasError || leaves.length === 0} className="bg-primary text-white hover:bg-primary-hover">
               {allocate.isPending ? "Menyimpan..." : "Simpan"}
             </Button>
           </div>

@@ -29,13 +29,13 @@ const ALL = "all";
 
 function SummaryCard({ icon: Icon, label, value, title, loading }: { icon: LucideIcon; label: string; value: string; title?: string; loading: boolean }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#E8F3FB] text-[#1980C0]">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        {loading ? <Skeleton className="mt-1 h-6 w-20" /> : <p className="truncate text-lg font-semibold text-[#1f1f1f]" title={title}>{value}</p>}
+        <p className="text-xs text-ink-muted">{label}</p>
+        {loading ? <Skeleton className="mt-1 h-6 w-20" /> : <p className="truncate text-lg font-semibold text-ink" title={title}>{value}</p>}
       </div>
     </div>
   );
@@ -92,11 +92,11 @@ export default function CostProjectsPage() {
             />
           </div>
 
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+          <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative sm:w-80">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-muted" />
                   <Input
                     type="search"
                     value={query}
@@ -130,7 +130,7 @@ export default function CostProjectsPage() {
                 </Select>
               </div>
               {canManage && (
-                <Button type="button" onClick={() => setCreating(true)} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                <Button type="button" onClick={() => setCreating(true)} className="bg-primary text-white hover:bg-primary-hover">
                   <Plus className="size-4" />
                   Tambah Proyek
                 </Button>
@@ -140,14 +140,14 @@ export default function CostProjectsPage() {
             {list.isLoading ? (
               <Skeleton className="h-60 rounded-xl" />
             ) : list.isError ? (
-              <div className="rounded-xl border border-dashed border-[#D64545]/40 py-12 text-center text-sm text-[#D64545]">
+              <div className="rounded-xl border border-dashed border-danger/40 py-12 text-center text-sm text-danger">
                 {errorMessage(list.error, "Gagal memuat proyek.")}{" "}
                 <button type="button" className="cursor-pointer font-medium underline" onClick={() => list.refetch()}>
                   Coba lagi
                 </button>
               </div>
             ) : rows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+              <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                 {filtered
                   ? "Tidak ada proyek yang cocok dengan filter."
                   : canManage
@@ -155,10 +155,10 @@ export default function CostProjectsPage() {
                     : "Anda belum ditugaskan ke proyek mana pun. Hubungi Project Manager untuk ditambahkan sebagai anggota."}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", list.isFetching && "opacity-70")}>
+              <div className={cn("overflow-x-auto rounded-xl border border-neutral-border", list.isFetching && "opacity-70")}>
                 <Table className="min-w-[860px]">
                   <TableHeader>
-                    <TableRow className="bg-[#F8FAFC]">
+                    <TableRow className="bg-neutral-surface">
                       <TableHead>Nama Proyek</TableHead>
                       <TableHead>Lokasi</TableHead>
                       <TableHead>Periode</TableHead>
@@ -172,7 +172,7 @@ export default function CostProjectsPage() {
                     {rows.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell className="max-w-xs">
-                          <Link href={`/cost/projects/${row.id}`} className="font-medium break-words text-[#1980C0] hover:underline">
+                          <Link href={`/cost/projects/${row.id}`} className="font-medium break-words text-primary hover:underline">
                             {row.name}
                           </Link>
                         </TableCell>

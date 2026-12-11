@@ -126,14 +126,14 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
             <Skeleton className="h-32" />
           </div>
         ) : options.isError || !data ? (
-          <div className="rounded-xl border border-dashed border-[#E4E4E7] py-10 text-center text-sm text-[#6b6b6b]">
+          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
             {errorMessage(options.error, "Gagal memuat pilihan form.")}
-            <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => options.refetch()}>
+            <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => options.refetch()}>
               Coba lagi
             </button>
           </div>
         ) : missing && missing.length > 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E4E4E7] py-10 text-center text-sm text-[#6b6b6b]">
+          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
             Belum ada {missing.join(", ")}. Lengkapi data tersebut terlebih dahulu sebelum mengajukan pengeluaran.
           </div>
         ) : (
@@ -167,7 +167,7 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label>
-                    Rincian Item<span className="text-[#D64545]">*</span>
+                    Rincian Item<span className="text-danger">*</span>
                   </Label>
                   <Button
                     type="button"
@@ -187,7 +187,7 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
                 </datalist>
                 <div className="space-y-3">
                   {items.fields.map((field, index) => (
-                    <div key={field.id} className="grid gap-3 rounded-lg border border-[#E4E4E7] p-3 sm:grid-cols-[1.2fr_1.6fr_1.2fr_0.8fr_auto] sm:items-start">
+                    <div key={field.id} className="grid gap-3 rounded-lg border border-neutral-border p-3 sm:grid-cols-[1.2fr_1.6fr_1.2fr_0.8fr_auto] sm:items-start">
                       <FormSelect
                         name={`items.${index}.categoryId`}
                         label="Kategori"
@@ -204,24 +204,24 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Hapus item ${index + 1}`}
-                          className="text-[#D64545] hover:text-[#D64545] sm:mt-6"
+                          className="text-danger hover:text-danger sm:mt-6"
                           disabled={items.fields.length === 1}
                           onClick={() => items.remove(index)}
                         >
                           <Trash2 className="size-4" />
                         </Button>
-                        <span className="text-sm font-medium whitespace-nowrap text-[#1f1f1f] tabular-nums">{formatRupiah(lineTotal(watched?.[index] ?? {}))}</span>
+                        <span className="text-sm font-medium whitespace-nowrap text-ink tabular-nums">{formatRupiah(lineTotal(watched?.[index] ?? {}))}</span>
                       </div>
                     </div>
                   ))}
                 </div>
                 <ErrorText>{form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message}</ErrorText>
-                <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-3 py-2 text-sm">
-                  <span className="font-medium text-[#475467]">Total</span>
-                  <span className="text-base font-semibold text-[#1f1f1f] tabular-nums">{formatRupiah(total)}</span>
+                <div className="flex items-center justify-between rounded-lg bg-neutral-surface px-3 py-2 text-sm">
+                  <span className="font-medium text-ink-secondary">Total</span>
+                  <span className="text-base font-semibold text-ink tabular-nums">{formatRupiah(total)}</span>
                 </div>
                 {overBudget && (
-                  <p className="flex items-start gap-2 rounded-lg bg-[#FEF4E6] px-3 py-2 text-sm text-[#B54708]">
+                  <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     Total melebihi anggaran tersedia {formatRupiah(available)} (anggaran dikurangi pengeluaran disetujui dan yang masih menunggu). Pengajuan tetap bisa dikirim.
                   </p>
@@ -230,7 +230,7 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
 
               <div className="space-y-1.5">
                 <Label htmlFor="costOutNota">
-                  Nota<span className="text-[#D64545]">*</span>
+                  Nota<span className="text-danger">*</span>
                 </Label>
                 <Input
                   id="costOutNota"
@@ -242,14 +242,14 @@ export function CostOutDialog({ projectId, summary, onClose }: { projectId: stri
                     setNotaError(file ? checkCostFile(file, "Nota") : null);
                   }}
                 />
-                {notaError ? <ErrorText>{notaError}</ErrorText> : <p className="text-xs text-[#667085]">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
+                {notaError ? <ErrorText>{notaError}</ErrorText> : <p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
               </div>
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>
                   Batal
                 </Button>
-                <Button type="submit" disabled={create.isPending} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                <Button type="submit" disabled={create.isPending} className="bg-primary text-white hover:bg-primary-hover">
                   {create.isPending ? "Mengirim..." : "Ajukan"}
                 </Button>
               </DialogFooter>

@@ -63,8 +63,8 @@ export function RegionSelect({
   const visibleOptions = matches.slice(0, 60);
   return (
     <div className="min-w-0">
-      <label className="mb-2 block text-sm font-medium text-[#1f1f1f]">
-        {label} <span className="text-[#D64545]">*</span>
+      <label className="mb-2 block text-sm font-medium text-ink">
+        {label} <span className="text-danger">*</span>
       </label>
       <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
         <PopoverTrigger asChild>

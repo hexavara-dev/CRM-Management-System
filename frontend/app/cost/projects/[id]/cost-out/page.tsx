@@ -22,16 +22,16 @@ import { CostOutDialog } from "./components/cost-out-dialog";
 import { CostOutStatusBadge } from "./components/cost-out-status";
 
 function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: LucideIcon; label: string; value: string; note?: string; tone?: "blue" | "green" | "amber" | "red" }) {
-  const toneClass = { blue: "bg-[#E8F3FB] text-[#1980C0]", green: "bg-[#E7F6EC] text-[#12833B]", amber: "bg-[#FEF4E6] text-[#B54708]", red: "bg-[#FDECEC] text-[#D64545]" }[tone];
+  const toneClass = { blue: "bg-primary-surface text-primary", green: "bg-success-bg text-success", amber: "bg-warning-bg text-warning", red: "bg-danger-bg text-danger" }[tone];
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", toneClass)}>
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        <p className={cn("truncate text-lg font-semibold tabular-nums", tone === "red" ? "text-[#D64545]" : "text-[#1f1f1f]")}>{value}</p>
-        {note && <p className="text-xs text-[#6b6b6b]">{note}</p>}
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className={cn("truncate text-lg font-semibold tabular-nums", tone === "red" ? "text-danger" : "text-ink")}>{value}</p>
+        {note && <p className="text-xs text-ink-muted">{note}</p>}
       </div>
     </div>
   );
@@ -80,10 +80,10 @@ export default function CostOutPage() {
               <Skeleton className="h-64 rounded-xl" />
             </div>
           ) : list.isError || !data ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {notFound ? "Proyek tidak ditemukan atau Anda tidak ditugaskan ke proyek ini." : errorMessage(list.error, "Gagal memuat pengeluaran.")}
               {!notFound && (
-                <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => list.refetch()}>
+                <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => list.refetch()}>
                   Coba lagi
                 </button>
               )}
@@ -109,17 +109,17 @@ export default function CostOutPage() {
                 />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h1 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                      <Receipt className="size-4 text-[#1980C0]" />
+                    <h1 className="flex items-center gap-2 text-base font-semibold text-ink">
+                      <Receipt className="size-4 text-primary" />
                       Pengeluaran
                     </h1>
-                    <p className="text-sm text-[#6b6b6b]">{data.project.name} · dihitung sebagai biaya aktual setelah disetujui</p>
+                    <p className="text-sm text-ink-muted">{data.project.name} · dihitung sebagai biaya aktual setelah disetujui</p>
                   </div>
                   {canCreate && (
-                    <Button type="button" onClick={() => setSubmitting(true)} className="shrink-0 bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                    <Button type="button" onClick={() => setSubmitting(true)} className="shrink-0 bg-primary text-white hover:bg-primary-hover">
                       <Plus className="size-4" />
                       Ajukan Pengeluaran
                     </Button>
@@ -136,7 +136,7 @@ export default function CostOutPage() {
                       onClick={() => setStatus(value)}
                       className={cn(
                         "cursor-pointer rounded-full border px-3 py-1 text-sm",
-                        status === value ? "border-[#1980C0] bg-[#E8F3FB] font-medium text-[#1980C0]" : "border-[#E4E4E7] text-[#475467] hover:bg-[#F8FAFC]",
+                        status === value ? "border-primary bg-primary-surface font-medium text-primary" : "border-neutral-border text-ink-secondary hover:bg-neutral-surface",
                       )}
                     >
                       {value ? COST_OUT_STATUS_LABEL[value] : "Semua"}
@@ -145,15 +145,15 @@ export default function CostOutPage() {
                 </div>
 
                 {rows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     {status ? `Tidak ada pengeluaran berstatus ${COST_OUT_STATUS_LABEL[status]}.` : "Belum ada pengeluaran."}{" "}
                     {!status && canCreate ? "Klik Ajukan Pengeluaran untuk mencatat biaya proyek." : ""}
                   </div>
                 ) : (
-                  <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", list.isPlaceholderData && "opacity-60")}>
+                  <div className={cn("overflow-x-auto rounded-xl border border-neutral-border", list.isPlaceholderData && "opacity-60")}>
                     <Table className="min-w-[900px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead>Tanggal</TableHead>
                           <TableHead className="min-w-44">Kegiatan</TableHead>
                           <TableHead className="min-w-44">Pekerjaan WBS</TableHead>
@@ -170,10 +170,10 @@ export default function CostOutPage() {
                             <TableCell className="whitespace-nowrap">{formatDate(row.transactionDate)}</TableCell>
                             <TableCell className="break-words">
                               {row.activityName}
-                              <p className="text-xs text-[#98A2B3]">{row.itemCount} item</p>
+                              <p className="text-xs text-ink-subtle">{row.itemCount} item</p>
                             </TableCell>
                             <TableCell className="break-words">
-                              <span className="text-[#475467] tabular-nums">{row.wbsItem.code}</span> {row.wbsItem.description}
+                              <span className="text-ink-secondary tabular-nums">{row.wbsItem.code}</span> {row.wbsItem.description}
                             </TableCell>
                             <TableCell className="break-words">{row.vendor.name}</TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatRupiah(Number(row.totalAmount))}</TableCell>

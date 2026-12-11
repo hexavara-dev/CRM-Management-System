@@ -50,40 +50,40 @@ export default function CostApprovalsPage() {
               <Skeleton className="h-64 rounded-xl" />
             </div>
           ) : queue.isError || !data ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {errorMessage(queue.error, "Gagal memuat antrean persetujuan.")}
-              <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => queue.refetch()}>
+              <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => queue.refetch()}>
                 Coba lagi
               </button>
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:w-fit sm:min-w-80">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#FEF4E6] text-[#B54708]">
+              <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4 sm:w-fit sm:min-w-80">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-warning-bg text-warning">
                   <Clock className="size-5" />
                 </span>
                 <div>
-                  <p className="text-xs text-[#6b6b6b]">Menunggu persetujuan</p>
-                  <p className="text-lg font-semibold text-[#1f1f1f] tabular-nums">{formatRupiah(Number(data.summary.totalAmount))}</p>
-                  <p className="text-xs text-[#6b6b6b]">{data.summary.count} pengajuan</p>
+                  <p className="text-xs text-ink-muted">Menunggu persetujuan</p>
+                  <p className="text-lg font-semibold text-ink tabular-nums">{formatRupiah(Number(data.summary.totalAmount))}</p>
+                  <p className="text-xs text-ink-muted">{data.summary.count} pengajuan</p>
                 </div>
               </div>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div>
-                  <h1 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                    <ClipboardCheck className="size-4 text-[#1980C0]" />
+                  <h1 className="flex items-center gap-2 text-base font-semibold text-ink">
+                    <ClipboardCheck className="size-4 text-primary" />
                     Antrean Persetujuan
                   </h1>
-                  <p className="text-sm text-[#6b6b6b]">Pengeluaran yang menunggu atau sedang diproses, paling lama di atas.</p>
+                  <p className="text-sm text-ink-muted">Pengeluaran yang menunggu atau sedang diproses, paling lama di atas.</p>
                 </div>
                 {rows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">Tidak ada pengeluaran yang menunggu persetujuan.</div>
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">Tidak ada pengeluaran yang menunggu persetujuan.</div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
                     <Table className="min-w-[940px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead>Proyek</TableHead>
                           <TableHead>Tanggal</TableHead>
                           <TableHead className="min-w-44">Kegiatan</TableHead>
@@ -98,14 +98,14 @@ export default function CostApprovalsPage() {
                         {rows.map((row) => (
                           <TableRow key={row.id}>
                             <TableCell className="break-words">
-                              <Link href={`/cost/projects/${row.project.id}/cost-out`} className="font-medium text-[#1980C0] hover:underline">
+                              <Link href={`/cost/projects/${row.project.id}/cost-out`} className="font-medium text-primary hover:underline">
                                 {row.project.name}
                               </Link>
                             </TableCell>
                             <TableCell className="whitespace-nowrap">{formatDate(row.transactionDate)}</TableCell>
                             <TableCell className="break-words">
                               {row.activityName}
-                              <p className="text-xs text-[#98A2B3]">{row.wbsItem.description}</p>
+                              <p className="text-xs text-ink-subtle">{row.wbsItem.description}</p>
                             </TableCell>
                             <TableCell className="break-words">{row.vendor.name}</TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatRupiah(Number(row.totalAmount))}</TableCell>

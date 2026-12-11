@@ -25,14 +25,14 @@ import { TerminDialog } from "./components/termin-dialog";
 
 function SummaryCard({ icon: Icon, label, value, note, warn }: { icon: LucideIcon; label: string; value: string; note?: string; warn?: boolean }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
-      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", warn ? "bg-[#FEF4E6] text-[#B54708]" : "bg-[#E8F3FB] text-[#1980C0]")}>
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", warn ? "bg-warning-bg text-warning" : "bg-primary-surface text-primary")}>
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        <p className="truncate text-lg font-semibold text-[#1f1f1f] tabular-nums">{value}</p>
-        {note && <p className={cn("text-xs", warn ? "text-[#B54708]" : "text-[#6b6b6b]")}>{note}</p>}
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className="truncate text-lg font-semibold text-ink tabular-nums">{value}</p>
+        {note && <p className={cn("text-xs", warn ? "text-warning" : "text-ink-muted")}>{note}</p>}
       </div>
     </div>
   );
@@ -84,10 +84,10 @@ export default function CostTerminPage() {
               <Skeleton className="h-48 rounded-xl" />
             </div>
           ) : overview.isError || !data ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {notFound ? "Proyek tidak ditemukan atau Anda tidak ditugaskan ke proyek ini." : errorMessage(overview.error, "Gagal memuat termin.")}
               {!notFound && (
-                <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => overview.refetch()}>
+                <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => overview.refetch()}>
                   Coba lagi
                 </button>
               )}
@@ -123,19 +123,19 @@ export default function CostTerminPage() {
                 />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h1 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                      <CalendarRange className="size-4 text-[#1980C0]" />
+                    <h1 className="flex items-center gap-2 text-base font-semibold text-ink">
+                      <CalendarRange className="size-4 text-primary" />
                       Termin & Adendum
                     </h1>
-                    <p className="text-sm text-[#6b6b6b]">
+                    <p className="text-sm text-ink-muted">
                       {data.project.name} · {byProgress ? "Termin berdasarkan progress" : "Termin tidak berdasarkan progress"}
                     </p>
                   </div>
                   {canManage && (
-                    <Button type="button" onClick={() => setDialog({})} className="shrink-0 bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                    <Button type="button" onClick={() => setDialog({})} className="shrink-0 bg-primary text-white hover:bg-primary-hover">
                       <Plus className="size-4" />
                       Tambah Termin
                     </Button>
@@ -143,14 +143,14 @@ export default function CostTerminPage() {
                 </div>
 
                 {termins.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada termin. {canManage ? "Klik Tambah Termin untuk menyusun jadwal penagihan." : ""}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
                     <Table className="min-w-[960px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead>Termin</TableHead>
                           <TableHead>Keterangan</TableHead>
                           {byProgress && <TableHead className="text-right">Progress</TableHead>}
@@ -193,7 +193,7 @@ export default function CostTerminPage() {
                                     aria-label={`Hapus ${termin.label}`}
                                     disabled={Number(termin.received) > 0}
                                     title={Number(termin.received) > 0 ? "Termin sudah menerima pemasukan" : undefined}
-                                    className="text-[#D64545] hover:text-[#D64545]"
+                                    className="text-danger hover:text-danger"
                                     onClick={() => setDeleting(termin)}
                                   >
                                     <Trash2 className="size-4" />
@@ -209,27 +209,27 @@ export default function CostTerminPage() {
                 )}
               </section>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                    <Layers className="size-4 text-[#1980C0]" />
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                    <Layers className="size-4 text-primary" />
                     Alokasi Volume Pekerjaan
                   </h2>
-                  <p className="text-sm text-[#6b6b6b]">Rencana volume setiap pekerjaan yang diselesaikan pada tiap termin.</p>
+                  <p className="text-sm text-ink-muted">Rencana volume setiap pekerjaan yang diselesaikan pada tiap termin.</p>
                 </div>
                 {leaves.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada pekerjaan.{" "}
-                    <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-[#1980C0] hover:underline">
+                    <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-primary hover:underline">
                       Susun WBS & RAB
                     </Link>{" "}
                     terlebih dahulu.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
                     <Table className="min-w-[720px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead className="w-16">Kode</TableHead>
                           <TableHead className="min-w-48">Pekerjaan</TableHead>
                           <TableHead className="text-right">Volume</TableHead>
@@ -246,7 +246,7 @@ export default function CostTerminPage() {
                           const remaining = Number(leaf.remaining);
                           return (
                             <TableRow key={leaf.id}>
-                              <TableCell className="text-[#475467] tabular-nums">{leaf.code}</TableCell>
+                              <TableCell className="text-ink-secondary tabular-nums">{leaf.code}</TableCell>
                               <TableCell className="break-words">{leaf.description}</TableCell>
                               <TableCell className="text-right whitespace-nowrap tabular-nums">
                                 {formatVolume(leaf.volume)} {leaf.unit}
@@ -255,11 +255,11 @@ export default function CostTerminPage() {
                                 const allocation = termin.allocations.find((item) => item.wbsItemId === leaf.id);
                                 return (
                                   <TableCell key={termin.id} className="text-right tabular-nums">
-                                    {allocation ? formatVolume(allocation.volume) : <span className="text-[#98A2B3]">-</span>}
+                                    {allocation ? formatVolume(allocation.volume) : <span className="text-ink-subtle">-</span>}
                                   </TableCell>
                                 );
                               })}
-                              <TableCell className={cn("text-right font-medium tabular-nums", remaining > 0 ? "text-[#B54708]" : "text-[#12833B]")}>
+                              <TableCell className={cn("text-right font-medium tabular-nums", remaining > 0 ? "text-warning" : "text-success")}>
                                 {remaining > 0 ? formatVolume(leaf.remaining) : "Habis"}
                               </TableCell>
                             </TableRow>
@@ -270,8 +270,8 @@ export default function CostTerminPage() {
                   </div>
                 )}
                 {termins.length === 0 && leaves.length > 0 && (
-                  <p className="flex items-center gap-2 text-sm text-[#6b6b6b]">
-                    <AlertTriangle className="size-4 text-[#B54708]" />
+                  <p className="flex items-center gap-2 text-sm text-ink-muted">
+                    <AlertTriangle className="size-4 text-warning" />
                     Tambahkan termin terlebih dahulu untuk mengalokasikan volume.
                   </p>
                 )}

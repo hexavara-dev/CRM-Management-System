@@ -31,24 +31,24 @@ export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvert
 
   return (
     <header className="shrink-0 border-b bg-white px-4 py-3">
-      <div className="mb-3 flex items-center gap-2 text-xs text-[#475467]">
+      <div className="mb-3 flex items-center gap-2 text-xs text-ink-secondary">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
-        <button type="button" onClick={() => router.push("/leads")} className="font-medium hover:text-[#0B63F6]">Leads</button>
-        <span>›</span><span className="font-semibold text-[#101828]">Detail Lead</span>
+        <button type="button" onClick={() => router.push("/leads")} className="font-medium hover:text-primary">Leads</button>
+        <span>›</span><span className="font-semibold text-ink">Detail Lead</span>
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar className="size-11 border border-[#D0D5DD]"><AvatarFallback className="bg-[#EFF6FF] font-semibold text-[#0B63F6]">{initials}</AvatarFallback></Avatar>
+          <Avatar className="size-11 border border-neutral-border"><AvatarFallback className="bg-primary-surface font-semibold text-primary">{initials}</AvatarFallback></Avatar>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-lg font-bold text-[#101828]">{fullName}</h1>{lead.labels?.map((label) => <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />)}</div>
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-[#475467]"><CalendarDays className="size-3.5" /> Dibuat: {createdAt}</p>
+            <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-lg font-bold text-ink">{fullName}</h1>{lead.labels?.map((label) => <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />)}</div>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-secondary"><CalendarDays className="size-3.5" /> Dibuat: {createdAt}</p>
           </div>
         </div>
         <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
-          {canUpdateLead && <Button type="button" variant="outline" className="border-[#1769FF] text-[#1769FF] hover:bg-[#EFF6FF] hover:text-[#1769FF]" onClick={onScheduleSurveyClick} title="Jadwalkan survey"><CalendarDays className="size-4" /> Jadwalkan Survey</Button>}
-          {canConvertLead && <Button type="button" className="bg-[#119447] hover:bg-[#0d7c3b]" onClick={onConvertClick} disabled={lead.converted} title={lead.converted ? "Lead ini sudah menjadi Deal" : "Convert Lead menjadi Deal"}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>}
-          {canDeleteLead && <Button type="button" variant="outline" className="border-[#F04438] text-[#D92D20] hover:bg-[#FFF1F0] hover:text-[#D92D20]" onClick={onArchiveClick} title="Arsipkan Lead ini"><Archive className="size-4" /> Arsipkan Leads</Button>}
+          {canUpdateLead && <Button type="button" variant="outline" className="border-primary text-primary hover:bg-primary-surface hover:text-primary" onClick={onScheduleSurveyClick} title="Jadwalkan survey"><CalendarDays className="size-4" /> Jadwalkan Survey</Button>}
+          {canConvertLead && <Button type="button" className="bg-success hover:bg-success-hover" onClick={onConvertClick} disabled={lead.converted} title={lead.converted ? "Lead ini sudah menjadi Deal" : "Convert Lead menjadi Deal"}><TrendingUp className="size-4" />{lead.converted ? "Sudah menjadi Deal" : "Convert to Deals"}</Button>}
+          {canDeleteLead && <Button type="button" variant="outline" className="border-danger text-danger hover:bg-danger-bg hover:text-danger" onClick={onArchiveClick} title="Arsipkan Lead ini"><Archive className="size-4" /> Arsipkan Leads</Button>}
           {canUpdateLead && <Button type="button" variant="outline" size="icon" aria-label="Edit Lead" title="Edit Lead" onClick={onEditClick}><Edit className="size-4" /></Button>}
         </div>
       </div>

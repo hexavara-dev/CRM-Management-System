@@ -25,28 +25,28 @@ const rupiah = (value: string) => formatRupiah(Number(value));
 
 function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: LucideIcon; label: string; value: string; note?: string; tone?: "blue" | "green" | "red" | "orange" | "gray" }) {
   const toneClass = {
-    blue: "bg-[#E8F3FB] text-[#1980C0]",
-    green: "bg-[#E7F6EC] text-[#12833B]",
-    red: "bg-[#FDECEC] text-[#D64545]",
+    blue: "bg-primary-surface text-primary",
+    green: "bg-success-bg text-success",
+    red: "bg-danger-bg text-danger",
     orange: "bg-[#FEF0E6] text-[#DC6803]",
-    gray: "bg-[#F2F4F7] text-[#475467]",
+    gray: "bg-neutral-focus text-ink-secondary",
   }[tone];
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", toneClass)}>
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        <p className={cn("truncate text-base font-semibold tabular-nums", tone === "red" ? "text-[#D64545]" : "text-[#1f1f1f]")}>{value}</p>
-        {note && <p className="truncate text-xs text-[#6b6b6b]">{note}</p>}
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className={cn("truncate text-base font-semibold tabular-nums", tone === "red" ? "text-danger" : "text-ink")}>{value}</p>
+        {note && <p className="truncate text-xs text-ink-muted">{note}</p>}
       </div>
     </div>
   );
 }
 
 const Empty = ({ children }: { children: React.ReactNode }) => (
-  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">{children}</div>
+  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">{children}</div>
 );
 
 /** Cost report proyek: RAB vs biaya aktual per kategori CBS dan per pekerjaan WBS. */
@@ -87,10 +87,10 @@ export default function CostReportPage() {
               <Skeleton className="h-64 rounded-xl" />
             </div>
           ) : isError || !data || !summary ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {notFound ? "Proyek tidak ditemukan atau Anda tidak ditugaskan ke proyek ini." : errorMessage(error, "Gagal memuat cost report.")}
               {!notFound && (
-                <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => refetch()}>
+                <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => refetch()}>
                   Coba lagi
                 </button>
               )}
@@ -120,32 +120,32 @@ export default function CostReportPage() {
                 <SummaryCard icon={Layers} label="Progres fisik" value={formatPercent(summary.progress)} tone="gray" />
               </div>
 
-              <section className="space-y-3 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-3 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div>
-                  <h2 className="text-base font-semibold text-[#1f1f1f]">Pemakaian RAB</h2>
-                  <p className="text-sm text-[#6b6b6b]">Biaya aktual dibanding RAB. Garis hitam menandai progres fisik; pemakaian jauh di atasnya berarti biaya mendahului pekerjaan.</p>
+                  <h2 className="text-base font-semibold text-ink">Pemakaian RAB</h2>
+                  <p className="text-sm text-ink-muted">Biaya aktual dibanding RAB. Garis hitam menandai progres fisik; pemakaian jauh di atasnya berarti biaya mendahului pekerjaan.</p>
                 </div>
                 <UsageBar usage={summary.usage} overBudget={summary.overBudget} marker={progress} />
-                <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#6b6b6b]">
+                <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-muted">
                   <span>
-                    Aktual <b className="text-[#1f1f1f] tabular-nums">{rupiah(summary.actual)}</b>
+                    Aktual <b className="text-ink tabular-nums">{rupiah(summary.actual)}</b>
                   </span>
                   <span>
-                    RAB <b className="text-[#1f1f1f] tabular-nums">{rupiah(summary.rab)}</b>
+                    RAB <b className="text-ink tabular-nums">{rupiah(summary.rab)}</b>
                   </span>
                   <span>
-                    Progres fisik <b className="text-[#1f1f1f] tabular-nums">{formatPercent(summary.progress)}</b>
+                    Progres fisik <b className="text-ink tabular-nums">{formatPercent(summary.progress)}</b>
                   </span>
                 </div>
               </section>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 {data.items.length === 0 ? (
                   <Empty>
                     Belum ada pekerjaan dan RAB.{" "}
                     {hasPermission(user, "cost.planning.view") && (
                       <>
-                        <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-[#1980C0] hover:underline">
+                        <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-primary hover:underline">
                           Susun WBS & RAB
                         </Link>{" "}
                         terlebih dahulu.
@@ -169,10 +169,10 @@ export default function CostReportPage() {
                       {data.categories.length === 0 ? (
                         <Empty>Belum ada kategori CBS di proyek ini.</Empty>
                       ) : (
-                        <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                        <div className="overflow-x-auto rounded-xl border border-neutral-border">
                           <Table className="min-w-[760px]">
                             <TableHeader>
-                              <TableRow className="bg-[#F8FAFC]">
+                              <TableRow className="bg-neutral-surface">
                                 <TableHead>Kategori</TableHead>
                                 <TableHead className="text-right">RAB</TableHead>
                                 <TableHead className="text-right">Aktual</TableHead>
@@ -187,8 +187,8 @@ export default function CostReportPage() {
                                   <TableCell className="font-medium">{row.name}</TableCell>
                                   <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(row.rab)}</TableCell>
                                   <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(row.actual)}</TableCell>
-                                  <TableCell className="text-right whitespace-nowrap text-[#6b6b6b] tabular-nums">{rupiah(row.pending)}</TableCell>
-                                  <TableCell className={cn("text-right whitespace-nowrap tabular-nums", row.overBudget && "text-[#D64545]")}>{rupiah(row.remaining)}</TableCell>
+                                  <TableCell className="text-right whitespace-nowrap text-ink-muted tabular-nums">{rupiah(row.pending)}</TableCell>
+                                  <TableCell className={cn("text-right whitespace-nowrap tabular-nums", row.overBudget && "text-danger")}>{rupiah(row.remaining)}</TableCell>
                                   <TableCell>
                                     <UsageBar usage={row.usage} overBudget={row.overBudget} />
                                   </TableCell>
@@ -201,11 +201,11 @@ export default function CostReportPage() {
                     </TabsContent>
 
                     <TabsContent value="wbs" className="space-y-2">
-                      <p className="text-xs text-[#6b6b6b]">Klik pekerjaan paling bawah untuk melihat rincian kategori dan pengeluarannya.</p>
-                      <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                      <p className="text-xs text-ink-muted">Klik pekerjaan paling bawah untuk melihat rincian kategori dan pengeluarannya.</p>
+                      <div className="overflow-x-auto rounded-xl border border-neutral-border">
                         <Table className="min-w-[900px]">
                           <TableHeader>
-                            <TableRow className="bg-[#F8FAFC]">
+                            <TableRow className="bg-neutral-surface">
                               <TableHead className="w-16">Kode</TableHead>
                               <TableHead className="min-w-48">Pekerjaan</TableHead>
                               <TableHead className="text-right">RAB</TableHead>
@@ -225,13 +225,13 @@ export default function CostReportPage() {
                                 tabIndex={item.isLeaf ? 0 : undefined}
                                 aria-label={item.isLeaf ? `Detail biaya ${item.code} ${item.description}` : undefined}
                               >
-                                <TableCell className="text-[#475467] tabular-nums">{item.code}</TableCell>
+                                <TableCell className="text-ink-secondary tabular-nums">{item.code}</TableCell>
                                 <TableCell className="break-words" style={{ paddingLeft: `${(item.level - 1) * 16 + 8}px` }}>
                                   {item.description}
                                 </TableCell>
                                 <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(item.rab)}</TableCell>
                                 <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(item.actual)}</TableCell>
-                                <TableCell className={cn("text-right whitespace-nowrap tabular-nums", item.overBudget && "text-[#D64545]")}>{rupiah(item.remaining)}</TableCell>
+                                <TableCell className={cn("text-right whitespace-nowrap tabular-nums", item.overBudget && "text-danger")}>{rupiah(item.remaining)}</TableCell>
                                 <TableCell>
                                   <UsageBar usage={item.usage} overBudget={item.overBudget} />
                                 </TableCell>

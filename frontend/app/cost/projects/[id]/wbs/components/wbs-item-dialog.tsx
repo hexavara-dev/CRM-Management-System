@@ -120,12 +120,12 @@ export function WbsItemDialog({
                   <FormInput name="unit" label="Satuan" placeholder="m3, m2, unit, ls" />
                 </div>
                 {categories.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-[#E4E4E7] p-4 text-center text-sm text-[#6b6b6b]">
+                  <p className="rounded-lg border border-dashed border-neutral-border p-4 text-center text-sm text-ink-muted">
                     Proyek belum memiliki kategori CBS. Pilih kategori di halaman detail proyek untuk mengisi harga.
                   </p>
                 ) : (
-                  <div className="space-y-3 rounded-lg border border-[#E4E4E7] p-3">
-                    <p className="text-sm font-medium text-[#1f1f1f]">Harga per Kategori CBS</p>
+                  <div className="space-y-3 rounded-lg border border-neutral-border p-3">
+                    <p className="text-sm font-medium text-ink">Harga per Kategori CBS</p>
                     {lines.map(({ category, total }) => (
                       <div key={category.id} className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
                         <FormInput
@@ -134,15 +134,15 @@ export function WbsItemDialog({
                           currency
                           placeholder="0"
                         />
-                        <span className="pb-2 text-right text-xs text-[#6b6b6b] tabular-nums sm:w-36">
+                        <span className="pb-2 text-right text-xs text-ink-muted tabular-nums sm:w-36">
                           {category.costType === "PER_ITEM" ? `× ${volume.toLocaleString("id-ID")} = ` : `${COST_CATEGORY_TYPE_LABEL.BORONGAN}: `}
                           {formatRupiah(total)}
                         </span>
                       </div>
                     ))}
-                    <div className="flex items-center justify-between border-t border-[#E4E4E7] pt-2 text-sm">
-                      <span className="text-[#6b6b6b]">Total pekerjaan</span>
-                      <span className="font-semibold text-[#1f1f1f] tabular-nums">{formatRupiah(previewTotal)}</span>
+                    <div className="flex items-center justify-between border-t border-neutral-border pt-2 text-sm">
+                      <span className="text-ink-muted">Total pekerjaan</span>
+                      <span className="font-semibold text-ink tabular-nums">{formatRupiah(previewTotal)}</span>
                     </div>
                   </div>
                 )}
@@ -152,7 +152,7 @@ export function WbsItemDialog({
               <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
                 Batal
               </Button>
-              <Button type="submit" disabled={save.isPending} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+              <Button type="submit" disabled={save.isPending} className="bg-primary text-white hover:bg-primary-hover">
                 {save.isPending ? "Menyimpan..." : "Simpan"}
               </Button>
             </DialogFooter>

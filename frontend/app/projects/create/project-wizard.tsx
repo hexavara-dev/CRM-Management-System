@@ -36,7 +36,7 @@ import { Stepper } from "./stepper";
 import { FacilityPicker } from "./facility-picker";
 import { MiniRichTextEditor } from "./mini-rich-text-editor";
 
-const SECTION_TITLE = "flex items-center gap-2 text-base font-semibold text-[#1980C0]";
+const SECTION_TITLE = "flex items-center gap-2 text-base font-semibold text-primary";
 
 export type WizardInitial = {
   info: ProjectInfo;
@@ -252,7 +252,7 @@ export function ProjectWizard({
 
           <div
             className={cn(
-              "rounded-xl border border-[#E4E4E7] bg-white p-4",
+              "rounded-xl border border-neutral-border bg-white p-4",
               step !== 1 && "hidden",
             )}
           >
@@ -278,7 +278,7 @@ export function ProjectWizard({
 
           <div
             className={cn(
-              "rounded-xl border border-[#E4E4E7] bg-white p-4",
+              "rounded-xl border border-neutral-border bg-white p-4",
               step !== 2 && "hidden",
             )}
           >
@@ -293,7 +293,7 @@ export function ProjectWizard({
           </div>
 
           {step === 3 && (
-            <div className="rounded-xl border border-[#E4E4E7] bg-white p-4">
+            <div className="rounded-xl border border-neutral-border bg-white p-4">
               <PreviewStep
                 info={info}
                 coverUrls={coverUrls}
@@ -309,7 +309,7 @@ export function ProjectWizard({
             ref={formRef}
             onSubmit={(e) => e.preventDefault()}
             className={cn(
-              "space-y-8 rounded-xl border border-[#E4E4E7] bg-white p-5",
+              "space-y-8 rounded-xl border border-neutral-border bg-white p-5",
               step !== 0 && "hidden",
             )}
           >
@@ -373,7 +373,7 @@ export function ProjectWizard({
                   </Field>
                 <Field label="Siteplan (Opsional)">
                   <div className="space-y-2">
-                    <label className="group relative flex aspect-square w-full max-w-[280px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-dashed border-[#9CA3AF] bg-white text-xs text-[#6B6B6B] transition hover:border-[#1980C0] hover:text-[#1980C0] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
+                    <label className="group relative flex aspect-square w-full max-w-[280px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-dashed border-ink-subtle bg-white text-xs text-ink-muted transition hover:border-primary hover:text-primary focus-within:ring-2 focus-within:ring-primary/30">
                       {siteplanPreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element -- object URL lokal atau URL storage.
                         <img src={siteplanPreviewUrl} alt="Preview siteplan" className="size-full object-contain" />
@@ -414,7 +414,7 @@ export function ProjectWizard({
                         }}
                       />
                     </label>
-                    <p className="truncate text-[10px] text-[#6b6b6b]" title={siteplanFile?.name}>
+                    <p className="truncate text-[10px] text-ink-muted" title={siteplanFile?.name}>
                       {siteplanFile?.name ?? (siteplanPreviewUrl ? "Siteplan tersimpan" : "Belum ada file dipilih")} · JPEG, PNG, atau WebP; maksimal 10 MB.
                     </p>
                   </div>
@@ -491,7 +491,7 @@ export function ProjectWizard({
                 type="button"
                 variant="outline"
                 onClick={() => setStep(step - 1)}
-                className="h-9 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-10 text-xs text-[#1980C0] hover:bg-[#d6eaf6]"
+                className="h-9 rounded-lg border-primary bg-primary-surface px-10 text-xs text-primary hover:bg-[#d6eaf6]"
               >
                 Back
               </Button>
@@ -501,14 +501,14 @@ export function ProjectWizard({
                 <Button type="button" variant="outline" onClick={() => saveStep(step)} disabled={updateProject.isPending} className="h-9 rounded-lg px-5 text-xs">
                   {updateProject.isPending ? "Menyimpan..." : "Simpan"}
                 </Button>
-                <Button type="button" onClick={next} disabled={step === 1 && unitTypes.length === 0} className="h-9 rounded-lg bg-[#1980C0] px-12 text-xs text-white hover:bg-[#166ea6]">Next</Button>
+                <Button type="button" onClick={next} disabled={step === 1 && unitTypes.length === 0} className="h-9 rounded-lg bg-primary px-12 text-xs text-white hover:bg-primary-hover">Next</Button>
               </div>
             ) : step === 3 ? (
               <Button
                 type="button"
                 onClick={save}
                 disabled={createProject.isPending || updateProject.isPending}
-                className="h-9 rounded-lg bg-[#1980C0] px-12 text-xs text-white hover:bg-[#166ea6]"
+                className="h-9 rounded-lg bg-primary px-12 text-xs text-white hover:bg-primary-hover"
               >
                 {createProject.isPending || updateProject.isPending
                   ? "Menyimpan..."
@@ -519,7 +519,7 @@ export function ProjectWizard({
                 type="button"
                 onClick={next}
                 disabled={step === 1 && unitTypes.length === 0}
-                className="h-9 rounded-lg bg-[#1980C0] px-12 text-xs text-white hover:bg-[#166ea6]"
+                className="h-9 rounded-lg bg-primary px-12 text-xs text-white hover:bg-primary-hover"
               >
                 Next
               </Button>

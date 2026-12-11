@@ -128,11 +128,11 @@ export function CostInDialog({ projectId, data, onClose }: { projectId: string; 
               }
             />
             {parts.length > 0 && (
-              <div className="rounded-lg border border-[#E4E4E7] bg-[#F8FAFC] p-3 text-sm">
-                <p className="mb-1.5 font-medium text-[#1f1f1f]">Pembagian ke termin</p>
+              <div className="rounded-lg border border-neutral-border bg-neutral-surface p-3 text-sm">
+                <p className="mb-1.5 font-medium text-ink">Pembagian ke termin</p>
                 <ul className="space-y-1">
                   {parts.map((part) => (
-                    <li key={part.label} className="flex justify-between gap-3 text-[#475467]">
+                    <li key={part.label} className="flex justify-between gap-3 text-ink-secondary">
                       <span>{part.label}</span>
                       <span className="tabular-nums">{formatRupiah(part.amount)}</span>
                     </li>
@@ -142,7 +142,7 @@ export function CostInDialog({ projectId, data, onClose }: { projectId: string; 
             )}
             <div className="space-y-1.5">
               <Label htmlFor="costInProof">
-                Bukti Pembayaran<span className="text-[#D64545]">*</span>
+                Bukti Pembayaran<span className="text-danger">*</span>
               </Label>
               <Input
                 id="costInProof"
@@ -154,13 +154,13 @@ export function CostInDialog({ projectId, data, onClose }: { projectId: string; 
                   setProofError(file ? checkProof(file) : null);
                 }}
               />
-              {proofError ? <ErrorText>{proofError}</ErrorText> : <p className="text-xs text-[#667085]">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
+              {proofError ? <ErrorText>{proofError}</ErrorText> : <p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP, maksimal 10 MB.</p>}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>
                 Batal
               </Button>
-              <Button type="submit" disabled={create.isPending || termins.length === 0} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+              <Button type="submit" disabled={create.isPending || termins.length === 0} className="bg-primary text-white hover:bg-primary-hover">
                 {create.isPending ? "Menyimpan..." : "Simpan"}
               </Button>
             </DialogFooter>

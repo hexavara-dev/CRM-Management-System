@@ -30,7 +30,7 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
             <Skeleton className="h-32 rounded-xl" />
           </div>
         ) : isError || !data ? (
-          <p className="py-8 text-center text-sm text-[#6b6b6b]">{errorMessage(error, "Gagal memuat detail pekerjaan.")}</p>
+          <p className="py-8 text-center text-sm text-ink-muted">{errorMessage(error, "Gagal memuat detail pekerjaan.")}</p>
         ) : (
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -40,9 +40,9 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
                 ["Menunggu", rupiah(data.item.pending)],
                 ["Sisa", rupiah(data.item.remaining)],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-lg border border-[#E4E4E7] p-3">
-                  <p className="text-xs text-[#6b6b6b]">{label}</p>
-                  <p className={cn("text-sm font-semibold tabular-nums", label === "Sisa" && data.item.overBudget && "text-[#D64545]")}>{value}</p>
+                <div key={label} className="rounded-lg border border-neutral-border p-3">
+                  <p className="text-xs text-ink-muted">{label}</p>
+                  <p className={cn("text-sm font-semibold tabular-nums", label === "Sisa" && data.item.overBudget && "text-danger")}>{value}</p>
                 </div>
               ))}
             </div>
@@ -50,12 +50,12 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">Per Kategori</h3>
               {data.categories.length === 0 ? (
-                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-[#6b6b6b]">Belum ada RAB maupun pengeluaran.</p>
+                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-ink-muted">Belum ada RAB maupun pengeluaran.</p>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
+                <div className="overflow-x-auto rounded-lg border border-neutral-border">
                   <Table className="min-w-[560px]">
                     <TableHeader>
-                      <TableRow className="bg-[#F8FAFC]">
+                      <TableRow className="bg-neutral-surface">
                         <TableHead>Kategori</TableHead>
                         <TableHead className="text-right">RAB</TableHead>
                         <TableHead className="text-right">Aktual</TableHead>
@@ -69,7 +69,7 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
                           <TableCell>{row.name}</TableCell>
                           <TableCell className="text-right tabular-nums">{rupiah(row.rab)}</TableCell>
                           <TableCell className="text-right tabular-nums">{rupiah(row.actual)}</TableCell>
-                          <TableCell className="text-right text-[#6b6b6b] tabular-nums">{rupiah(row.pending)}</TableCell>
+                          <TableCell className="text-right text-ink-muted tabular-nums">{rupiah(row.pending)}</TableCell>
                           <TableCell>
                             <UsageBar usage={row.usage} overBudget={row.overBudget} />
                           </TableCell>
@@ -84,12 +84,12 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">Pengeluaran Disetujui</h3>
               {data.costOuts.length === 0 ? (
-                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-[#6b6b6b]">Belum ada pengeluaran yang disetujui.</p>
+                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-ink-muted">Belum ada pengeluaran yang disetujui.</p>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
+                <div className="overflow-x-auto rounded-lg border border-neutral-border">
                   <Table className="min-w-[560px]">
                     <TableHeader>
-                      <TableRow className="bg-[#F8FAFC]">
+                      <TableRow className="bg-neutral-surface">
                         <TableHead>Tanggal</TableHead>
                         <TableHead>Kegiatan</TableHead>
                         <TableHead>Vendor</TableHead>
@@ -105,7 +105,7 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
                           <TableCell>{out.vendorName}</TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(out.totalAmount)}</TableCell>
                           <TableCell>
-                            <a href={out.notaFileUrl} target="_blank" rel="noreferrer" className="text-sm text-[#1980C0] hover:underline">
+                            <a href={out.notaFileUrl} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline">
                               Lihat
                             </a>
                           </TableCell>

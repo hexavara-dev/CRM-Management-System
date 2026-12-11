@@ -155,7 +155,7 @@ export default function DealDetailPage() {
   if (isLoading || stagesQuery.isLoading) {
     return (
       <PageShell>
-        <div className="flex h-full items-center justify-center gap-2 text-sm text-[#667085]">
+        <div className="flex h-full items-center justify-center gap-2 text-sm text-ink-tertiary">
           <Loader2 className="size-4 animate-spin" /> Memuat Detail Deal...
         </div>
       </PageShell>
@@ -164,7 +164,7 @@ export default function DealDetailPage() {
   if (isError || !deal) {
     return (
       <PageShell>
-        <div className="flex h-full items-center justify-center text-sm text-[#667085]">
+        <div className="flex h-full items-center justify-center text-sm text-ink-tertiary">
           Detail Deal tidak ditemukan.
         </div>
       </PageShell>
@@ -347,14 +347,14 @@ export default function DealDetailPage() {
           </DialogHeader>
           {pendingLost ? (
             <div className="space-y-4 py-2">
-              <div className="rounded-lg bg-[#FFFAEB] p-3 text-sm">
-                <p className="font-semibold text-[#B54708]">
+              <div className="rounded-lg bg-warning-bg p-3 text-sm">
+                <p className="font-semibold text-warning">
                   {pendingLost.reason}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap text-[#475467]">
+                <p className="mt-1 whitespace-pre-wrap text-ink-secondary">
                   {pendingLost.chronology}
                 </p>
-                <p className="mt-2 text-xs text-[#667085]">
+                <p className="mt-2 text-xs text-ink-tertiary">
                   Diajukan oleh{" "}
                   {pendingLost.requestedBy.name ||
                     pendingLost.requestedBy.email}
@@ -370,7 +370,7 @@ export default function DealDetailPage() {
                 />
               </div>
               {pendingLost.requestedBy.id === user?.id && (
-                <p className="text-xs text-[#B42318]">
+                <p className="text-xs text-danger-pressed">
                   Pengaju tidak dapat memverifikasi pengajuannya sendiri.
                 </p>
               )}

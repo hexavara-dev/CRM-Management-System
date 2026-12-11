@@ -248,7 +248,7 @@ export default function LeadDetailPage() {
             onConvertClick={handleOpenConvert}
             onArchiveClick={() => setIsArchiveDialogOpen(true)}
           />
-          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#FAFBFC] p-4">
+          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-surface p-4">
             <div className="mx-auto min-w-0 max-w-[1500px] space-y-3">
               <LeadSummary lead={lead} />
               <LeadTabs

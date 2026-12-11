@@ -118,7 +118,7 @@ export function PriceChange({ value }: { value: number }) {
     <span
       className={cn(
         "font-medium",
-        value > 0 ? "text-[#1E9E55]" : value < 0 ? "text-[#D64545]" : "text-[#6b6b6b]",
+        value > 0 ? "text-success" : value < 0 ? "text-danger" : "text-ink-muted",
       )}
     >
       {value === 0 ? "tidak berubah" : formatSigned(value)}
@@ -134,8 +134,8 @@ type DialogProps = {
 /** Kotak bagian di dalam modal, dengan ruang yang lebih lega dari SectionCard. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#E4E4E7] p-4 sm:p-5">
-      <h4 className="mb-4 text-sm font-semibold text-[#1f1f1f]">{title}</h4>
+    <section className="rounded-xl border border-neutral-border p-4 sm:p-5">
+      <h4 className="mb-4 text-sm font-semibold text-ink">{title}</h4>
       {children}
     </section>
   );
@@ -152,8 +152,8 @@ function Row({
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1.5 text-sm">
-      <span className="text-[#6b6b6b]">{label}</span>
-      <span className={cn("text-[#1f1f1f]", strong && "text-sm font-semibold")}>
+      <span className="text-ink-muted">{label}</span>
+      <span className={cn("text-ink", strong && "text-sm font-semibold")}>
         {value}
       </span>
     </div>
@@ -163,8 +163,8 @@ function Row({
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-[#6b6b6b]">{label}</dt>
-      <dd className="min-w-0 text-[#1f1f1f]">{children}</dd>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0 text-ink">{children}</dd>
     </>
   );
 }
@@ -173,13 +173,13 @@ function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number 
   const content = (
     <div className="min-w-0 flex-1 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-[#1f1f1f]">
+        <span className="font-semibold text-ink">
           {formatPrice(item.priceBefore)} → {formatPrice(item.priceAfter)}
         </span>
         {PRICE_APPROVAL_ENABLED ? (
           <AdjustmentStatusBadge status={item.status} />
         ) : (
-          <span className="inline-flex rounded-full border border-[#1980C0] bg-[#E5F1FA] px-2 py-0.5 text-[10px] font-medium text-[#1980C0]">
+          <span className="inline-flex rounded-full border border-primary bg-primary-surface px-2 py-0.5 text-[10px] font-medium text-primary">
             Diterapkan otomatis
           </span>
         )}
@@ -187,7 +187,7 @@ function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number 
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-y-1.5 [&>dd]:mb-2 sm:[&>dd]:mb-0">
         <Detail label="Penyesuaian manual unit">
           {formatSigned(item.amount)}
-          <span className="ml-1 text-xs text-[#6b6b6b]">terhadap harga dasar dan kenaikan tipe</span>
+          <span className="ml-1 text-xs text-ink-muted">terhadap harga dasar dan kenaikan tipe</span>
         </Detail>
         <Detail label="Tanggal efektif">{formatDay(item.effectiveDate)}</Detail>
         <Detail label="Alasan penyesuaian">{item.reason}</Detail>
@@ -201,7 +201,7 @@ function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number 
         )}
         {item.reviewNote && (
           <Detail label="Catatan approver">
-            <span className="text-[#D64545]">{item.reviewNote}</span>
+            <span className="text-danger">{item.reviewNote}</span>
           </Detail>
         )}
       </dl>
@@ -209,9 +209,9 @@ function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number 
   );
 
   return (
-    <div className="flex gap-3 rounded-lg border border-[#E4E4E7] p-3 text-sm sm:gap-4 sm:p-4">
+    <div className="flex gap-3 rounded-lg border border-neutral-border p-3 text-sm sm:gap-4 sm:p-4">
       {number !== undefined && (
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#E5F1FA] text-xs font-semibold text-[#1980C0]">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-surface text-xs font-semibold text-primary">
           {number}
         </span>
       )}
@@ -256,7 +256,7 @@ function UnitDialog({
           {detail.isLoading ? (
             <Skeleton className="h-40 rounded-lg" />
           ) : detail.isError || !d ? (
-            <p className="text-xs text-[#D64545]">
+            <p className="text-xs text-danger">
               {errorMessage(detail.error, "Gagal memuat data unit.")}
             </p>
           ) : (
@@ -346,10 +346,10 @@ function AdjustmentForm({
           className={cn(
             "rounded-lg px-4 py-3 text-sm",
             belowBase
-              ? "bg-[#FDECEC] text-[#D64545]"
+              ? "bg-danger-bg text-danger"
               : belowMin
-              ? "bg-[#FFF1E0] text-[#D9822B]"
-              : "bg-[#E5F1FA] text-[#1980C0]",
+              ? "bg-warning-bg text-warning"
+              : "bg-primary-surface text-primary",
           )}
         >
           {filled ? (
@@ -391,7 +391,7 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
               <Button
                 type="submit"
                 form={ADJUSTMENT_FORM_ID}
-                className="bg-[#1980C0] text-white hover:bg-[#166ea6]"
+                className="bg-primary text-white hover:bg-primary-hover"
               >
                 Simpan penyesuaian
               </Button>
@@ -416,10 +416,10 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 </div>
                 <Row label="Harga dasar" value={formatPrice(d.basePrice)} />
                 <Row label="Komponen biaya tambahan" value={formatSigned(d.priceAdditionTotal)} />
-                <p className="mt-2 text-xs text-[#667085]">
+                <p className="mt-2 text-xs text-ink-tertiary">
                   Harga jual resmi dihitung otomatis dari harga dasar + komponen biaya tambahan.
                 </p>
-                <hr className="my-2 border-[#EDEDED]" />
+                <hr className="my-2 border-neutral-border" />
                 <Row
                   label="Harga jual"
                   value={formatPrice(d.sellingPrice)}
@@ -441,7 +441,7 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
 
             <Section title="Sesuaikan harga">
               {blocked ? (
-                <p className="text-xs text-[#6b6b6b]">{blocked}</p>
+                <p className="text-xs text-ink-muted">{blocked}</p>
               ) : (
                 <AdjustmentForm
                   key={d.unitId}
@@ -491,31 +491,31 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
     >
       {(d) => (
         <>
-          <div className="grid grid-cols-1 gap-3 rounded-xl bg-[#E5F1FA] p-4 sm:grid-cols-3 sm:gap-4 sm:p-5">
+          <div className="grid grid-cols-1 gap-3 rounded-xl bg-primary-surface p-4 sm:grid-cols-3 sm:gap-4 sm:p-5">
             <div>
-              <p className="text-xs text-[#6b6b6b]">Harga dasar</p>
-              <p className="mt-1 text-sm font-medium text-[#1f1f1f]">{formatPrice(d.basePrice)}</p>
+              <p className="text-xs text-ink-muted">Harga dasar</p>
+              <p className="mt-1 text-sm font-medium text-ink">{formatPrice(d.basePrice)}</p>
             </div>
             <div>
-              <p className="text-xs text-[#6b6b6b]">Harga jual saat ini</p>
-              <p className="mt-1 text-base font-semibold text-[#1980C0]">{formatPrice(d.sellingPrice)}</p>
+              <p className="text-xs text-ink-muted">Harga jual saat ini</p>
+              <p className="mt-1 text-base font-semibold text-primary">{formatPrice(d.sellingPrice)}</p>
             </div>
             <div>
-              <p className="text-xs text-[#6b6b6b]">Penyesuaian manual</p>
-              <p className="mt-1 text-sm font-medium text-[#1f1f1f]">{history.data?.meta.total ?? 0} perubahan</p>
+              <p className="text-xs text-ink-muted">Penyesuaian manual</p>
+              <p className="mt-1 text-sm font-medium text-ink">{history.data?.meta.total ?? 0} perubahan</p>
             </div>
           </div>
 
           {history.isLoading ? (
             <Skeleton className="h-32 rounded-lg" />
           ) : history.isError ? (
-            <p className="text-sm text-[#D64545]">{errorMessage(history.error, "Gagal memuat riwayat.")}</p>
+            <p className="text-sm text-danger">{errorMessage(history.error, "Gagal memuat riwayat.")}</p>
           ) : !history.data?.data.length ? (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-[#E4E4E7] py-10 text-center">
-              <span className="flex size-10 items-center justify-center rounded-full bg-[#F3F3F3] text-[#6b6b6b]">
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-neutral-border py-10 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-neutral-focus text-ink-muted">
                 <History className="size-5" />
               </span>
-              <p className="max-w-md text-sm text-[#6b6b6b]">
+              <p className="max-w-md text-sm text-ink-muted">
                 Belum ada penyesuaian manual untuk unit ini. Harga saat ini mengikuti harga dasar dan biaya tambahan varian, jika ada.
               </p>
             </div>
@@ -533,14 +533,14 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
                 ))}
               </ol>
               {totalPages > 1 && (
-                <div className="flex flex-col gap-3 border-t border-[#EDEDED] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-[#6b6b6b]">
+                <div className="flex flex-col gap-3 border-t border-neutral-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-ink-muted">
                     Menampilkan{" "}
-                    <span className="font-medium text-[#1f1f1f]">
+                    <span className="font-medium text-ink">
                       {(page - 1) * history.data.meta.limit + 1}–
                       {Math.min(page * history.data.meta.limit, history.data.meta.total)}
                     </span>{" "}
-                    dari <span className="font-medium text-[#1f1f1f]">{history.data.meta.total}</span> perubahan
+                    dari <span className="font-medium text-ink">{history.data.meta.total}</span> perubahan
                   </p>
                   <div className="flex flex-wrap items-center gap-1">
                     <Button
@@ -556,7 +556,7 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
                     </Button>
                     {pageItems(page, totalPages).map((item, index) =>
                       item === "gap" ? (
-                        <span key={`gap-${index}`} className="px-1 text-xs text-[#6b6b6b]">
+                        <span key={`gap-${index}`} className="px-1 text-xs text-ink-muted">
                           …
                         </span>
                       ) : (
@@ -571,7 +571,7 @@ export function PriceHistoryDialog({ unitId, onOpenChange }: DialogProps) {
                           className={cn(
                             "size-8",
                             item === page &&
-                              "border-[#1980C0] bg-[#1980C0] text-white hover:bg-[#166ea6] hover:text-white",
+                              "border-primary bg-primary text-white hover:bg-primary-hover hover:text-white",
                           )}
                         >
                           {item}

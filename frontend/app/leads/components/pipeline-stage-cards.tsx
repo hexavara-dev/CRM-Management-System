@@ -68,10 +68,10 @@ export function PipelineStageCards({
             />
             <span className="flex items-start justify-between gap-2">
               <span className="min-w-0">
-                <span className="block truncate text-sm font-bold text-[#101828]">
+                <span className="block truncate text-sm font-bold text-ink">
                   {stage.name}
                 </span>
-                <span className="mt-1 line-clamp-2 block text-xs text-[#667085]">
+                <span className="mt-1 line-clamp-2 block text-xs text-ink-tertiary">
                   {stage.description || "Tanpa deskripsi tahapan."}
                 </span>
               </span>
@@ -84,8 +84,8 @@ export function PipelineStageCards({
                 </span>
               )}
             </span>
-            <span className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-[#475467]">
-              <span className="rounded-full bg-[#F2F4F7] px-2 py-1">
+            <span className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-ink-secondary">
+              <span className="rounded-full bg-neutral-focus px-2 py-1">
                 Probabilitas {stage.probability}%
               </span>
               {stage.isDefaultStage && (
@@ -105,7 +105,7 @@ export function PipelineStageCards({
                 </span>
               )}
               {showCounts && (
-                <span className="rounded-full bg-[#F2F4F7] px-2 py-1">
+                <span className="rounded-full bg-neutral-focus px-2 py-1">
                   {stage.itemCount} Lead
                 </span>
               )}

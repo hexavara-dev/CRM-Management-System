@@ -115,7 +115,7 @@ export function MasterDialog({ kind, row, onClose }: { kind: CostMasterKind; row
               <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
                 Batal
               </Button>
-              <Button type="submit" disabled={save.isPending} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+              <Button type="submit" disabled={save.isPending} className="bg-primary text-white hover:bg-primary-hover">
                 {save.isPending ? "Menyimpan..." : "Simpan"}
               </Button>
             </DialogFooter>

@@ -77,15 +77,15 @@ function Section({ icon: Icon, title, description, aside, children }: {
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4 rounded-xl border border-[#E4E4E7] p-4">
+    <section className="space-y-4 rounded-xl border border-neutral-border p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#E5F1FA] text-[#1980C0]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
             <Icon className="size-5" />
           </span>
           <div>
-            <h3 className="text-lg font-bold text-[#1f1f1f]">{title}</h3>
-            {description && <p className="text-sm text-[#475467]">{description}</p>}
+            <h3 className="text-lg font-bold text-ink">{title}</h3>
+            {description && <p className="text-sm text-ink-secondary">{description}</p>}
           </div>
         </div>
         {aside}
@@ -106,34 +106,34 @@ function Field({ label, required = true, info, error, hint, children }: {
 }) {
   return (
     <div className="min-w-0">
-      <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold text-[#1f1f1f]">
-        {label} {required && <span className="text-[#D64545]">*</span>}
+      <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold text-ink">
+        {label} {required && <span className="text-danger">*</span>}
         {info && (
-          <span title={info} aria-label={info} className="inline-flex text-[#1980C0]">
+          <span title={info} aria-label={info} className="inline-flex text-primary">
             <Info className="size-4" />
           </span>
         )}
       </p>
       {children}
-      {error ? <ErrorText className="mt-1">{error}</ErrorText> : hint && <p className="mt-1 text-xs text-[#6b6b6b]">{hint}</p>}
+      {error ? <ErrorText className="mt-1">{error}</ErrorText> : hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
     </div>
   );
 }
 
 function LeadCard({ lead }: { lead: DealLeadOption }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-[#F6FAFD] p-3 sm:flex-row sm:items-center">
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#E5F1FA] text-[#1980C0]">
+    <div className="flex flex-col gap-3 rounded-xl border border-neutral-border bg-neutral-surface p-3 sm:flex-row sm:items-center">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-surface text-primary">
         <UserRound className="size-6" />
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-lg font-bold text-[#1f1f1f]">{lead.name}</span>
+          <span className="text-lg font-bold text-ink">{lead.name}</span>
           {lead.labels.map((label) => (
             <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />
           ))}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#475467]">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary">
           <span className="inline-flex items-center gap-1.5">
             <Phone className="size-4" /> {lead.phone || "-"}
           </span>
@@ -142,11 +142,11 @@ function LeadCard({ lead }: { lead: DealLeadOption }) {
           </span>
         </div>
       </div>
-      <div className="flex items-center gap-2 border-[#E4E4E7] sm:border-l sm:pl-4">
-        <Building2 className="size-5 shrink-0 text-[#1980C0]" />
+      <div className="flex items-center gap-2 border-neutral-border sm:border-l sm:pl-4">
+        <Building2 className="size-5 shrink-0 text-primary" />
         <div>
-          <p className="text-xs text-[#6b6b6b]">Project Diminati</p>
-          <p className="text-sm font-semibold text-[#1f1f1f]">{lead.project?.name ?? "-"}</p>
+          <p className="text-xs text-ink-muted">Project Diminati</p>
+          <p className="text-sm font-semibold text-ink">{lead.project?.name ?? "-"}</p>
         </div>
       </div>
     </div>
@@ -269,8 +269,8 @@ export function AddDealDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && !create.isPending && !createWithLead.isPending && onClose()}>
       <DialogContent ref={contentRef} className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
-        <DialogHeader className="flex-row items-center gap-4 border-b border-[#EDEDED] p-4 text-left sm:px-6">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#E5F1FA] text-[#1980C0]">
+        <DialogHeader className="flex-row items-center gap-4 border-b border-neutral-border p-4 text-left sm:px-6">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary-surface text-primary">
             <Handshake className="size-7" />
           </span>
           <div>
@@ -286,11 +286,11 @@ export function AddDealDialog({
         </DialogHeader>
 
         {loading || blocked ? (
-          <div className="p-10 text-center text-sm text-[#475467]">
+          <div className="p-10 text-center text-sm text-ink-secondary">
             {blocked ?? "Memuat data..."}
             {!failed && !loading && !leads.data?.length && (
               <p className="mt-2">
-                <Link href="/leads" className="font-medium text-[#1980C0] hover:underline">
+                <Link href="/leads" className="font-medium text-primary hover:underline">
                   Buka Daftar Leads
                 </Link>
               </p>
@@ -383,8 +383,8 @@ export function AddDealDialog({
                           onValueChange={field.onChange}
                           leading={
                             <>
-                              <Coins className="size-4 text-[#6b6b6b]" />
-                              <span className="text-[#1f1f1f]">Rp</span>
+                              <Coins className="size-4 text-ink-muted" />
+                              <span className="text-ink">Rp</span>
                             </>
                           }
                           className={cn("h-10", errors.amount && "border-destructive")}
@@ -403,12 +403,12 @@ export function AddDealDialog({
                           {PAYMENTS.map((payment) => (
                             <label
                               key={payment.value}
-                              className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-input px-3 text-sm has-[:checked]:border-[#1980C0] has-[:checked]:bg-[#F6FAFD] has-[:checked]:font-medium has-[:checked]:text-[#1980C0]"
+                              className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-input px-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-neutral-surface has-[:checked]:font-medium has-[:checked]:text-primary"
                             >
                               <input
                                 type="radio"
                                 name="paymentMethod"
-                                className="accent-[#1980C0]"
+                                className="accent-primary"
                                 checked={field.value === payment.value}
                                 onChange={() => {
                                   field.onChange(payment.value);
@@ -436,7 +436,7 @@ export function AddDealDialog({
                             !closingDate && "text-muted-foreground",
                           )}
                         >
-                          <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-[#6b6b6b]" />
+                          <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
                           <span className="flex-1 text-left">{closingDate ? dateLabel(closingDate) : "Pilih tanggal"}</span>
                           <ChevronDown className="size-4 shrink-0 opacity-50" />
                         </button>
@@ -463,7 +463,7 @@ export function AddDealDialog({
                     info="Fase awal deal diambil otomatis dari tahapan pertama Deals Pipeline."
                     hint="Fase awal deal sesuai pengaturan pipeline deal."
                   >
-                    <div className="flex min-h-10 items-center gap-2 rounded-md bg-[#E5F1FA] px-3 py-1.5 text-sm font-medium text-[#1980C0]">
+                    <div className="flex min-h-10 items-center gap-2 rounded-md bg-primary-surface px-3 py-1.5 text-sm font-medium text-primary">
                       <Flag className="size-4 shrink-0" />
                       {stage?.name} (Otomatis)
                     </div>
@@ -508,8 +508,8 @@ export function AddDealDialog({
                       Dokumen {uploaded}/{documents.length} lengkap
                     </p>
                     <div className="flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E5F1FA]">
-                        <div className="h-full bg-[#1980C0]" style={{ width: `${progress}%` }} />
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-primary-surface">
+                        <div className="h-full bg-primary" style={{ width: `${progress}%` }} />
                       </div>
                       <span className="text-sm font-semibold">{progress}%</span>
                     </div>
@@ -533,11 +533,11 @@ export function AddDealDialog({
                 />
               </Section>
             </div>
-            <div className="flex flex-col-reverse gap-2 border-t border-[#EDEDED] p-4 sm:flex-row sm:justify-between sm:px-6">
+            <div className="flex flex-col-reverse gap-2 border-t border-neutral-border p-4 sm:flex-row sm:justify-between sm:px-6">
                <Button type="button" variant="outline" size="lg" className="px-6" onClick={onClose} disabled={create.isPending || createWithLead.isPending}>
                 Batal
               </Button>
-               <Button type="submit" size="lg" disabled={create.isPending || createWithLead.isPending} className="bg-[#1980C0] px-6 text-white hover:bg-[#166ea6]">
+               <Button type="submit" size="lg" disabled={create.isPending || createWithLead.isPending} className="bg-primary px-6 text-white hover:bg-primary-hover">
                 <Save className="size-4" />
                  {create.isPending || createWithLead.isPending ? "Menyimpan..." : "Simpan Deal"}
               </Button>

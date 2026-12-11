@@ -24,7 +24,7 @@ export function DealTabs({
       onValueChange={setTab}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="sticky top-0 z-10 border-b border-[#EAECF0] bg-white/95 px-4 backdrop-blur sm:px-6">
+      <div className="sticky top-0 z-10 border-b border-neutral-border bg-white/95 px-4 backdrop-blur sm:px-6">
         <TabsList
           variant="line"
           className="h-14 justify-start gap-6 bg-transparent"
@@ -48,7 +48,7 @@ export function DealTabs({
           </TabsTrigger>
         </TabsList>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[#F9FAFB]">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-neutral-surface">
         <TabsContent value="overview" className="m-0">
           {overview(setTab)}
         </TabsContent>

@@ -97,7 +97,7 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
           <DialogDescription>Isi volume yang diselesaikan sejak laporan terakhir, bukan total.</DialogDescription>
         </DialogHeader>
         {open.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E4E4E7] py-10 text-center text-sm text-[#6b6b6b]">
+          <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
             Tidak ada pekerjaan yang bisa dilaporkan. Semua pekerjaan sudah selesai atau volumenya masih 0.
           </div>
         ) : (
@@ -127,11 +127,11 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
               <FormTextarea name="description" label="Keterangan" placeholder="Galian sisi utara selesai" maxLength={500} required />
               <div className="space-y-2">
                 <Label htmlFor="progressPhotos">
-                  Foto Lapangan<span className="text-[#D64545]">*</span>
+                  Foto Lapangan<span className="text-danger">*</span>
                 </Label>
                 <div className="flex flex-wrap gap-2">
                   {previews.map((url, index) => (
-                    <div key={url} className="relative size-20 overflow-hidden rounded-lg border border-[#E4E4E7]">
+                    <div key={url} className="relative size-20 overflow-hidden rounded-lg border border-neutral-border">
                       {/* eslint-disable-next-line @next/next/no-img-element -- pratinjau file lokal (blob URL) */}
                       <img src={url} alt={photos[index]?.name ?? `Foto ${index + 1}`} className="size-full object-cover" />
                       <button
@@ -151,7 +151,7 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
                   {photos.length < MAX_PHOTOS && (
                     <label
                       htmlFor="progressPhotos"
-                      className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#D0D5DD] text-xs text-[#667085] hover:bg-[#F8FAFC]"
+                      className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#D0D5DD] text-xs text-ink-tertiary hover:bg-neutral-surface"
                     >
                       <ImagePlus className="size-5" />
                       Tambah
@@ -169,13 +169,13 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
                     event.target.value = "";
                   }}
                 />
-                {photoError ? <ErrorText>{photoError}</ErrorText> : <p className="text-xs text-[#667085]">1–5 foto JPG, PNG, atau WEBP, maksimal 10 MB per foto.</p>}
+                {photoError ? <ErrorText>{photoError}</ErrorText> : <p className="text-xs text-ink-tertiary">1–5 foto JPG, PNG, atau WEBP, maksimal 10 MB per foto.</p>}
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>
                   Batal
                 </Button>
-                <Button type="submit" disabled={create.isPending} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                <Button type="submit" disabled={create.isPending} className="bg-primary text-white hover:bg-primary-hover">
                   {create.isPending ? "Menyimpan..." : "Simpan"}
                 </Button>
               </DialogFooter>

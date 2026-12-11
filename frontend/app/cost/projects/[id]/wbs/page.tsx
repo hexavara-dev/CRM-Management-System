@@ -23,18 +23,18 @@ import { WbsItemDialog, type WbsDialogState } from "./components/wbs-item-dialog
 
 function SummaryCard({ icon: Icon, label, value, tone = "default" }: { icon: LucideIcon; label: string; value: string; tone?: "default" | "danger" | "success" }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
       <span
         className={cn(
           "flex size-10 shrink-0 items-center justify-center rounded-lg",
-          tone === "danger" ? "bg-[#FDECEC] text-[#B42318]" : tone === "success" ? "bg-[#E7F6EC] text-[#12833B]" : "bg-[#E8F3FB] text-[#1980C0]",
+          tone === "danger" ? "bg-danger-bg text-danger-pressed" : tone === "success" ? "bg-success-bg text-success" : "bg-primary-surface text-primary",
         )}
       >
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        <p className={cn("truncate text-lg font-semibold tabular-nums", tone === "danger" ? "text-[#B42318]" : "text-[#1f1f1f]")}>{value}</p>
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className={cn("truncate text-lg font-semibold tabular-nums", tone === "danger" ? "text-danger-pressed" : "text-ink")}>{value}</p>
       </div>
     </div>
   );
@@ -115,10 +115,10 @@ export default function CostWbsPage() {
               <Skeleton className="h-72 rounded-xl" />
             </div>
           ) : wbs.isError || !data ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {notFound ? "Proyek tidak ditemukan atau Anda tidak ditugaskan ke proyek ini." : errorMessage(wbs.error, "Gagal memuat WBS & RAB.")}
               {!notFound && (
-                <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => wbs.refetch()}>
+                <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => wbs.refetch()}>
                   Coba lagi
                 </button>
               )}
@@ -136,18 +136,18 @@ export default function CostWbsPage() {
                 />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h1 className="text-base font-semibold text-[#1f1f1f]">{data.project.name}</h1>
-                    <p className="text-sm text-[#6b6b6b]">
+                    <h1 className="text-base font-semibold text-ink">{data.project.name}</h1>
+                    <p className="text-sm text-ink-muted">
                       {categories.length
                         ? `Kategori CBS: ${categories.map((category) => `${category.name} (${COST_CATEGORY_TYPE_LABEL[category.costType]})`).join(", ")}`
                         : "Proyek belum memiliki kategori CBS."}
                     </p>
                   </div>
                   {canManage && (
-                    <Button type="button" onClick={() => setDialog({ mode: "create", parent: null })} className="shrink-0 bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                    <Button type="button" onClick={() => setDialog({ mode: "create", parent: null })} className="shrink-0 bg-primary text-white hover:bg-primary-hover">
                       <Plus className="size-4" />
                       Tambah Pekerjaan Utama
                     </Button>
@@ -155,7 +155,7 @@ export default function CostWbsPage() {
                 </div>
 
                 {rows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada pekerjaan.{" "}
                     {canManage &&
                       (categories.length
@@ -163,10 +163,10 @@ export default function CostWbsPage() {
                         : "Pilih kategori CBS di detail proyek terlebih dahulu, lalu susun WBS di sini.")}
                   </div>
                 ) : (
-                  <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", (move.isPending || remove.isPending) && "opacity-70")}>
+                  <div className={cn("overflow-x-auto rounded-xl border border-neutral-border", (move.isPending || remove.isPending) && "opacity-70")}>
                     <Table className="min-w-[820px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead className="w-20">Kode</TableHead>
                           <TableHead className="min-w-48">Uraian Pekerjaan</TableHead>
                           <TableHead className="text-right">Volume</TableHead>
@@ -174,7 +174,7 @@ export default function CostWbsPage() {
                           {categories.map((category) => (
                             <TableHead key={category.id} className="text-right whitespace-nowrap">
                               {category.name}
-                              <span className="block text-[11px] font-normal text-[#6b6b6b]">{COST_CATEGORY_TYPE_LABEL[category.costType]}</span>
+                              <span className="block text-[11px] font-normal text-ink-muted">{COST_CATEGORY_TYPE_LABEL[category.costType]}</span>
                             </TableHead>
                           ))}
                           <TableHead className="text-right">Total</TableHead>
@@ -187,7 +187,7 @@ export default function CostWbsPage() {
                           const position = siblings.indexOf(row.id);
                           return (
                             <TableRow key={row.id} className={cn(!row.isLeaf && "bg-[#FAFBFC] font-semibold")}>
-                              <TableCell className="text-[#475467] tabular-nums">{row.code}</TableCell>
+                              <TableCell className="text-ink-secondary tabular-nums">{row.code}</TableCell>
                               <TableCell>
                                 <div className="flex items-start gap-1" style={{ paddingLeft: (row.level - 1) * 20 }}>
                                   {row.isLeaf ? (
@@ -197,12 +197,12 @@ export default function CostWbsPage() {
                                       type="button"
                                       onClick={() => toggle(row.id)}
                                       aria-label={collapsed.has(row.id) ? `Buka ${row.description}` : `Ciutkan ${row.description}`}
-                                      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[#475467] hover:bg-[#E4E4E7]"
+                                      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-neutral-border"
                                     >
                                       {collapsed.has(row.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
                                     </button>
                                   )}
-                                  <span className="break-words text-[#1f1f1f]">{row.description}</span>
+                                  <span className="break-words text-ink">{row.description}</span>
                                 </div>
                               </TableCell>
                               <TableCell className="text-right tabular-nums">{row.isLeaf ? formatVolume(row.volume) : ""}</TableCell>
@@ -215,11 +215,11 @@ export default function CostWbsPage() {
                                       <>
                                         {formatRupiah(Number(cost.total))}
                                         {category.costType === "PER_ITEM" && (
-                                          <span className="block text-[11px] text-[#6b6b6b]">@ {formatRupiah(Number(cost.unitCost))}</span>
+                                          <span className="block text-[11px] text-ink-muted">@ {formatRupiah(Number(cost.unitCost))}</span>
                                         )}
                                       </>
                                     ) : row.isLeaf ? (
-                                      <span className="text-[#98A2B3]">-</span>
+                                      <span className="text-ink-subtle">-</span>
                                     ) : null}
                                   </TableCell>
                                 );
@@ -270,7 +270,7 @@ export default function CostWbsPage() {
                                       size="icon-sm"
                                       aria-label={`Hapus ${row.code}`}
                                       title="Hapus"
-                                      className="text-[#D64545] hover:text-[#D64545]"
+                                      className="text-danger hover:text-danger"
                                       onClick={() => setDeleting(row)}
                                     >
                                       <Trash2 className="size-4" />
@@ -283,7 +283,7 @@ export default function CostWbsPage() {
                         })}
                       </TableBody>
                       <TableFooter>
-                        <TableRow className="bg-[#F2F4F7] font-semibold">
+                        <TableRow className="bg-neutral-focus font-semibold">
                           <TableCell colSpan={4}>Total per kategori</TableCell>
                           {categories.map((category) => (
                             <TableCell key={category.id} className="text-right whitespace-nowrap tabular-nums">

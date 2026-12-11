@@ -24,16 +24,16 @@ import { CostInDialog } from "./components/cost-in-dialog";
 import { PaymentStatusBadge } from "./components/payment-status";
 
 function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: LucideIcon; label: string; value: string; note?: string; tone?: "blue" | "green" | "amber" }) {
-  const toneClass = { blue: "bg-[#E8F3FB] text-[#1980C0]", green: "bg-[#E7F6EC] text-[#12833B]", amber: "bg-[#FEF4E6] text-[#B54708]" }[tone];
+  const toneClass = { blue: "bg-primary-surface text-primary", green: "bg-success-bg text-success", amber: "bg-warning-bg text-warning" }[tone];
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", toneClass)}>
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-[#6b6b6b]">{label}</p>
-        <p className="truncate text-lg font-semibold text-[#1f1f1f] tabular-nums">{value}</p>
-        {note && <p className="text-xs text-[#6b6b6b]">{note}</p>}
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className="truncate text-lg font-semibold text-ink tabular-nums">{value}</p>
+        {note && <p className="text-xs text-ink-muted">{note}</p>}
       </div>
     </div>
   );
@@ -83,10 +83,10 @@ export default function CostInPage() {
               <Skeleton className="h-48 rounded-xl" />
             </div>
           ) : overview.isError || !data ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] bg-white py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
               {notFound ? "Proyek tidak ditemukan atau Anda tidak ditugaskan ke proyek ini." : errorMessage(overview.error, "Gagal memuat pemasukan.")}
               {!notFound && (
-                <button type="button" className="ml-1 cursor-pointer font-medium text-[#D64545] underline" onClick={() => overview.refetch()}>
+                <button type="button" className="ml-1 cursor-pointer font-medium text-danger underline" onClick={() => overview.refetch()}>
                   Coba lagi
                 </button>
               )}
@@ -100,20 +100,20 @@ export default function CostInPage() {
                 <SummaryCard icon={CheckCircle2} label="Termin lunas" value={`${data.summary.paidTermins} dari ${data.summary.terminCount}`} />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div>
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                    <ReceiptText className="size-4 text-[#1980C0]" />
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                    <ReceiptText className="size-4 text-primary" />
                     Status Termin
                   </h2>
-                  <p className="text-sm text-[#6b6b6b]">Jumlah yang sudah diterima untuk setiap termin dan adendum.</p>
+                  <p className="text-sm text-ink-muted">Jumlah yang sudah diterima untuk setiap termin dan adendum.</p>
                 </div>
                 {termins.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada termin.{" "}
                     {hasPermission(user, "cost.planning.view") ? (
                       <>
-                        <Link href={`/cost/projects/${id}/termin`} className="font-medium text-[#1980C0] hover:underline">
+                        <Link href={`/cost/projects/${id}/termin`} className="font-medium text-primary hover:underline">
                           Susun termin
                         </Link>{" "}
                         terlebih dahulu sebelum mencatat pemasukan.
@@ -123,10 +123,10 @@ export default function CostInPage() {
                     )}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
                     <Table className="min-w-[640px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead>Termin</TableHead>
                           <TableHead className="text-right">Nominal</TableHead>
                           <TableHead className="text-right">Diterima</TableHead>
@@ -152,14 +152,14 @@ export default function CostInPage() {
                 )}
               </section>
 
-              <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h1 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
-                      <HandCoins className="size-4 text-[#1980C0]" />
+                    <h1 className="flex items-center gap-2 text-base font-semibold text-ink">
+                      <HandCoins className="size-4 text-primary" />
                       Pemasukan
                     </h1>
-                    <p className="text-sm text-[#6b6b6b]">{data.project.name} · pembayaran yang diterima dari pemberi kerja</p>
+                    <p className="text-sm text-ink-muted">{data.project.name} · pembayaran yang diterima dari pemberi kerja</p>
                   </div>
                   {canCreate && (
                     <Button
@@ -167,7 +167,7 @@ export default function CostInPage() {
                       onClick={() => setRecording(true)}
                       disabled={termins.length === 0 || outstanding <= 0}
                       title={termins.length === 0 ? "Susun termin terlebih dahulu" : outstanding <= 0 ? "Semua termin sudah lunas" : undefined}
-                      className="shrink-0 bg-[#1980C0] text-white hover:bg-[#166ea6]"
+                      className="shrink-0 bg-primary text-white hover:bg-primary-hover"
                     >
                       <Plus className="size-4" />
                       Catat Pemasukan
@@ -176,14 +176,14 @@ export default function CostInPage() {
                 </div>
 
                 {costIns.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada pemasukan. {canCreate && termins.length > 0 ? "Klik Catat Pemasukan saat pembayaran diterima." : ""}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#E4E4E7]">
+                  <div className="overflow-x-auto rounded-xl border border-neutral-border">
                     <Table className="min-w-[860px]">
                       <TableHeader>
-                        <TableRow className="bg-[#F8FAFC]">
+                        <TableRow className="bg-neutral-surface">
                           <TableHead>Tanggal</TableHead>
                           <TableHead>Kategori</TableHead>
                           <TableHead className="min-w-48">Keterangan</TableHead>
@@ -200,11 +200,11 @@ export default function CostInPage() {
                             <TableCell className={cn(costIn.category === "ADENDUM" && "text-[#6941C6]")}>{COST_TERMIN_CATEGORY_LABEL[costIn.category]}</TableCell>
                             <TableCell className="max-w-xs break-words">
                               {costIn.description}
-                              {costIn.createdBy?.name && <p className="text-xs text-[#98A2B3]">oleh {costIn.createdBy.name}</p>}
+                              {costIn.createdBy?.name && <p className="text-xs text-ink-subtle">oleh {costIn.createdBy.name}</p>}
                             </TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatRupiah(Number(costIn.amount))}</TableCell>
                             <TableCell>
-                              <ul className="space-y-0.5 text-xs text-[#475467]">
+                              <ul className="space-y-0.5 text-xs text-ink-secondary">
                                 {costIn.allocations.map((allocation) => (
                                   <li key={allocation.terminId} className="whitespace-nowrap">
                                     {allocation.label}: <span className="tabular-nums">{formatRupiah(Number(allocation.amount))}</span>
@@ -231,7 +231,7 @@ export default function CostInPage() {
                                   variant="ghost"
                                   size="icon-sm"
                                   aria-label={`Hapus pemasukan ${costIn.description}`}
-                                  className="text-[#D64545] hover:text-[#D64545]"
+                                  className="text-danger hover:text-danger"
                                   onClick={() => setDeleting(costIn)}
                                 >
                                   <Trash2 className="size-4" />

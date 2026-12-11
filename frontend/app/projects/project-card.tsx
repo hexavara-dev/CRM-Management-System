@@ -23,7 +23,7 @@ function Metric({
       <p className="text-base font-bold leading-tight">
         {value.toLocaleString("id-ID")}
       </p>
-      <p className="mt-0.5 text-xs leading-tight text-[#6b6b6b]">{label}</p>
+      <p className="mt-0.5 text-xs leading-tight text-ink-muted">{label}</p>
     </div>
   );
 }
@@ -43,7 +43,7 @@ export function ProjectCard({ project }: { project: ProjectListItem }) {
         catalogCardSurface,
       )}
     >
-      <div className="relative flex h-44 items-center justify-center overflow-hidden bg-[#F4F4F5]">
+      <div className="relative flex h-44 items-center justify-center overflow-hidden bg-neutral-focus">
         {project.coverUrl ? (
           <Image
             src={project.coverUrl}
@@ -67,17 +67,17 @@ export function ProjectCard({ project }: { project: ProjectListItem }) {
       </div>
       <div className="px-4 pt-4">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-5 text-[#1f1f1f]">
+          <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-5 text-ink">
             {project.name}
           </h3>
-          <span className="max-w-[45%] shrink-0 break-all pt-0.5 text-right text-[11px] leading-4 text-[#667085]">
+          <span className="max-w-[45%] shrink-0 break-all pt-0.5 text-right text-[11px] leading-4 text-ink-tertiary">
             {project.code}
           </span>
         </div>
       </div>
       <div className="px-4 pt-2">
         {shortLocation(project) && (
-          <p className="flex items-start gap-1.5 text-sm text-[#475467]">
+          <p className="flex items-start gap-1.5 text-sm text-ink-secondary">
             <MapPin className="mt-0.5 size-4 shrink-0" />
             <span>{shortLocation(project)}</span>
           </p>
@@ -85,12 +85,12 @@ export function ProjectCard({ project }: { project: ProjectListItem }) {
       </div>
       <div className="space-y-3 p-4">
         <div>
-          <p className="mb-1 text-right text-sm text-[#1f1f1f]">
+          <p className="mb-1 text-right text-sm text-ink">
             Sold {soldPct}%
           </p>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E4E4E7]">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-border">
             <div
-              className="h-full rounded-full bg-[#1980C0]"
+              className="h-full rounded-full bg-primary"
               style={{ width: `${soldPct}%` }}
             />
           </div>

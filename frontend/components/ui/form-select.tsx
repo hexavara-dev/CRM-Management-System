@@ -208,7 +208,7 @@ export default function FormSelect({
                       <SelectItem
                         key={option.value}
                         value={option.value}
-                        className={renderOption ? "data-[state=checked]:bg-[#EAF5FF] data-[state=checked]:text-[#1980C0]" : undefined}
+                        className={renderOption ? "data-[state=checked]:bg-primary-surface data-[state=checked]:text-primary" : undefined}
                       >
                         {renderOption
                           ? renderOption(option, option.value === field.value)

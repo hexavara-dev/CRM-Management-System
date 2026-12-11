@@ -168,19 +168,19 @@ export default function PricingPage() {
         <div className="space-y-4 p-4">
           <div className={cn("grid grid-cols-2 gap-3", PRICE_APPROVAL_ENABLED ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
             {selectedProject ? (
-              <StatCard label="Project" value={selectedProject.name} color="text-[#1980C0]" hint="Filter project aktif" />
+              <StatCard label="Project" value={selectedProject.name} color="text-primary" hint="Filter project aktif" />
             ) : (
               <StatCard
                 label="Total Project"
                 value={summary?.totalProjects ?? 0}
-                color="text-[#1980C0]"
+                color="text-primary"
                 hint="Project yang memiliki unit"
               />
             )}
             <StatCard
               label="Unit Terdaftar"
               value={summary?.totalUnits ?? 0}
-              color="text-[#1f1f1f]"
+              color="text-ink"
               hint={
                 summary
                   ? `Sold ${summary.byStatus.SOLD} · Reserved ${summary.byStatus.RESERVED} · Booked ${summary.byStatus.BOOKED}`
@@ -190,7 +190,7 @@ export default function PricingPage() {
             <StatCard
               label="Unit Available"
               value={summary?.byStatus.AVAILABLE ?? 0}
-              color="text-[#D9822B]"
+              color="text-warning"
               hint={
                 summary && summary.totalUnits > 0
                   ? `${Math.round((summary.byStatus.AVAILABLE / summary.totalUnits) * 100)}% dari total unit`
@@ -200,14 +200,14 @@ export default function PricingPage() {
             <StatCard
               label="Nilai Harga Jual"
               value={<span title={summary ? formatPrice(summary.unsoldValue) : undefined}>{formatPrice(summary?.unsoldValue ?? 0)}</span>}
-              color="text-[#1E9E55]"
+              color="text-success"
               hint="Total unit yang belum terjual"
             />
             {PRICE_APPROVAL_ENABLED && (
               <StatCard
                 label="Menunggu Approval"
                 value={summary?.pendingAdjustments ?? 0}
-                color="text-[#D9822B]"
+                color="text-warning"
               />
             )}
           </div>
@@ -281,7 +281,7 @@ export default function PricingPage() {
                   />
                 </div>
                 <div className="relative w-full lg:w-48 lg:shrink-0">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
                   <Input
                     type="search"
                     value={query}
@@ -293,12 +293,12 @@ export default function PricingPage() {
               </div>
 
               {selected.size > 0 && (
-                <div className="flex flex-col gap-2 rounded-xl border border-[#1980C0]/30 bg-[#E5F1FA] px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-[#1f1f1f]">
+                <div className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary-surface px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-ink">
                     <span className="font-semibold">{selected.size} unit</span> dipilih
-                    {firstSelected && <span className="text-[#6b6b6b]"> · {firstSelected.product.name}</span>}
+                    {firstSelected && <span className="text-ink-muted"> · {firstSelected.product.name}</span>}
                     {tooMany && (
-                      <span className="ml-1 text-[#D64545]">· maksimal {BULK_ADJUSTMENT_MAX_UNITS} unit</span>
+                      <span className="ml-1 text-danger">· maksimal {BULK_ADJUSTMENT_MAX_UNITS} unit</span>
                     )}
                   </p>
                   <div className="flex gap-2">
@@ -311,7 +311,7 @@ export default function PricingPage() {
                       size="sm"
                       disabled={tooMany}
                       onClick={() => setBulkOpen(true)}
-                      className="h-8 bg-[#1980C0] text-white hover:bg-[#166ea6]"
+                      className="h-8 bg-primary text-white hover:bg-primary-hover"
                     >
                       <Layers className="size-3.5" />
                       Ubah harga massal
@@ -323,15 +323,15 @@ export default function PricingPage() {
               {prices.isLoading ? (
                 <Skeleton className="h-72 rounded-xl" />
               ) : prices.isError ? (
-                <div className="rounded-xl border border-dashed border-[#D64545]/40 py-16 text-center text-sm text-[#D64545]">
+                <div className="rounded-xl border border-dashed border-danger/40 py-16 text-center text-sm text-danger">
                   {errorMessage(prices.error, "Gagal memuat daftar harga.")}
                 </div>
               ) : rows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
+                <div className="rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
                   Tidak ada unit yang cocok dengan filter.
                 </div>
               ) : (
-                <div className={cn("rounded-xl border border-[#E4E4E7]", prices.isFetching && "opacity-70")}>
+                <div className={cn("rounded-xl border border-neutral-border", prices.isFetching && "opacity-70")}>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -382,14 +382,14 @@ export default function PricingPage() {
                           )}
                           <TableCell>
                             <div className="flex items-center gap-2 whitespace-nowrap">
-                              <span className="font-semibold text-[#1f1f1f]">{row.code}</span>
+                              <span className="font-semibold text-ink">{row.code}</span>
                               {PRICE_APPROVAL_ENABLED && row.hasPendingAdjustment && (
-                                <span className="rounded-full bg-[#FFF1E0] px-1.5 py-0.5 text-[10px] text-[#D9822B]">
+                                <span className="rounded-full bg-warning-bg px-1.5 py-0.5 text-[10px] text-warning">
                                   Menunggu approval
                                 </span>
                               )}
                             </div>
-                            <p className="mt-0.5 whitespace-nowrap text-xs text-[#6b6b6b]">
+                            <p className="mt-0.5 whitespace-nowrap text-xs text-ink-muted">
                               {row.product.name} · {row.variant.name} · {row.location.path || row.location.name}
                             </p>
                           </TableCell>
@@ -399,9 +399,9 @@ export default function PricingPage() {
                           <TableCell className="text-right whitespace-nowrap">{formatPrice(row.basePrice)}</TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             {row.priceAdditionTotal === 0 ? (
-                              <span className="text-[#6b6b6b]">-</span>
+                              <span className="text-ink-muted">-</span>
                             ) : (
-                              <span className="font-medium text-[#1E9E55]">
+                              <span className="font-medium text-success">
                                 {formatSigned(row.priceAdditionTotal)}
                               </span>
                             )}
@@ -447,7 +447,7 @@ export default function PricingPage() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#6b6b6b]">
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted">
                 <p>
                   Showing {total === 0 ? 0 : start + 1} - {start + rows.length} of {total} units. Harga per{" "}
                   {prices.data ? formatDay(prices.data.summary.date) : "-"}.
@@ -468,7 +468,7 @@ export default function PricingPage() {
                       variant="outline"
                       size="icon-sm"
                       onClick={() => setPage(n)}
-                      className={cn(n === page && "border-[#1980C0] bg-[#1980C0] text-white hover:bg-[#166ea6] hover:text-white")}
+                      className={cn(n === page && "border-primary bg-primary text-white hover:bg-primary-hover hover:text-white")}
                     >
                       {n}
                     </Button>

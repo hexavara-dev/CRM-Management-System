@@ -15,11 +15,11 @@ export function LeadSummary({ lead }: { lead: Lead }) {
     { label: "Last Activity", value: lastActivity ? `${new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(lastActivity.createdAt))} (${activityAge(lastActivity.createdAt)})` : "Belum ada aktivitas", icon: CalendarClock },
   ];
   return (
-    <section className="grid overflow-hidden rounded-xl bg-[#F5F7FC] sm:grid-cols-2 lg:grid-cols-4">
+    <section className="grid overflow-hidden rounded-xl bg-neutral-surface sm:grid-cols-2 lg:grid-cols-4">
       {items.map(({ label, value, icon: Icon }, index) => (
         <div key={label} className={`flex items-center gap-3 px-4 py-3 ${index > 0 ? "lg:border-l" : ""}`}>
-          <Icon className="size-5 shrink-0 text-[#344054]" />
-          <div className="min-w-0"><p className="text-[11px] text-[#667085]">{label}</p><p className="truncate text-sm font-semibold text-[#101828]">{value}</p></div>
+          <Icon className="size-5 shrink-0 text-ink-secondary" />
+          <div className="min-w-0"><p className="text-[11px] text-ink-tertiary">{label}</p><p className="truncate text-sm font-semibold text-ink">{value}</p></div>
         </div>
       ))}
     </section>

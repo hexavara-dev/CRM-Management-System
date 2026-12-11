@@ -177,7 +177,7 @@ export function ScheduleSurveyDialog({
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-3xl flex-col overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle className="flex items-center gap-2">
-            <CalendarDays className="size-5 text-[#1769FF]" />
+            <CalendarDays className="size-5 text-primary" />
             Jadwalkan Survey
           </DialogTitle>
           <DialogDescription>

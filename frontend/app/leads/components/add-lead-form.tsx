@@ -62,8 +62,8 @@ export type PendingLeadDeal = {
 };
 
 /** Gaya kartu, input, dan judul sama dengan dialog Add Lead sebelumnya. */
-const CARD = "rounded-xl border border-[#D9E6FA] bg-white p-4 shadow-[0_2px_8px_rgba(44,95,180,0.04)]";
-const CONTROL = "border-[#C9D9F3]";
+const CARD = "rounded-xl border border-primary/30 bg-white p-4 shadow-[0_2px_8px_rgba(44,95,180,0.04)]";
+const CONTROL = "border-primary/30";
 const ICON = "pointer-events-none absolute bottom-2.5 left-3 z-10 size-4 text-[#5C78A9]";
 
 const ARRAY_TYPES = new Set(["MULTISELECT", "LEAD_LABEL"]);
@@ -159,7 +159,7 @@ function FieldError({ name }: { name: string }) {
 }
 
 function HelpText({ field }: { field: FormField }) {
-  return field.helpText ? <p className="mt-1 text-xs text-[#667085]">{field.helpText}</p> : null;
+  return field.helpText ? <p className="mt-1 text-xs text-ink-tertiary">{field.helpText}</p> : null;
 }
 
 /** Radio, Ya/Tidak, atau checkbox untuk custom field pilihan. */
@@ -181,11 +181,11 @@ function ChoiceGroup({ field, options, multiple }: { field: FormField & { key: s
             <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1">
               {options.length === 0 && <span className="text-sm text-muted-foreground">Belum ada pilihan.</span>}
               {options.map((option) => (
-                <label key={option.value} className="flex cursor-pointer items-center gap-2 text-sm text-[#344054]">
+                <label key={option.value} className="flex cursor-pointer items-center gap-2 text-sm text-ink-secondary">
                   <input
                     type={multiple ? "checkbox" : "radio"}
                     name={field.key}
-                    className="size-4 accent-[#0B63F6]"
+                    className="size-4 accent-primary"
                     checked={selected.includes(option.value)}
                     onChange={() => toggle(option.value)}
                   />
@@ -449,7 +449,7 @@ function FormFrame({ children, footer }: { children: ReactNode; footer: ReactNod
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">{children}</div>
-      <DialogFooter className="mt-auto shrink-0 -mx-0 -mb-0 rounded-none border-[#DCE7F8] bg-white px-5 py-3 sm:px-6">
+      <DialogFooter className="mt-auto shrink-0 -mx-0 -mb-0 rounded-none border-primary/30 bg-white px-5 py-3 sm:px-6">
         {footer}
       </DialogFooter>
     </div>
@@ -458,7 +458,7 @@ function FormFrame({ children, footer }: { children: ReactNode; footer: ReactNod
 
 function CancelButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button type="button" variant="outline" className="border-[#C9D9F3]" onClick={onClick}>
+    <Button type="button" variant="outline" className="border-primary/30" onClick={onClick}>
       Cancel
     </Button>
   );
@@ -469,12 +469,12 @@ function LoadingState() {
     <div className="grid gap-3 lg:grid-cols-2" aria-busy="true" aria-label="Memuat form">
       {[0, 1, 2, 3].map((index) => (
         <div key={index} className={cn(CARD, index === 2 && "lg:col-span-2")}>
-          <div className="mb-4 h-4 w-40 animate-pulse rounded bg-[#EAF2FF]" />
+          <div className="mb-4 h-4 w-40 animate-pulse rounded bg-primary-surface" />
           <div className="grid gap-3 sm:grid-cols-2">
             {[0, 1].map((item) => (
               <div key={item} className="space-y-2">
-                <div className="h-3 w-24 animate-pulse rounded bg-[#EEF2F6]" />
-                <div className="h-9 animate-pulse rounded-md bg-[#F2F6FC]" />
+                <div className="h-3 w-24 animate-pulse rounded bg-neutral-focus" />
+                <div className="h-9 animate-pulse rounded-md bg-neutral-surface" />
               </div>
             ))}
           </div>
@@ -607,15 +607,15 @@ function DynamicLeadForm({
                     aria-label="Buat Deal Sekaligus"
                   />
                   <span>
-                    <span className="block text-sm font-semibold text-[#142047]">Buat Deal Sekaligus</span>
-                    <span className="block text-xs text-[#667085]">Langsung buat peluang penjualan (Deal) dari Lead ini.</span>
+                    <span className="block text-sm font-semibold text-ink">Buat Deal Sekaligus</span>
+                    <span className="block text-xs text-ink-tertiary">Langsung buat peluang penjualan (Deal) dari Lead ini.</span>
                   </span>
                 </label>
               ) : (
-                <p className="mr-auto text-xs text-[#667085]">Deal dapat dibuat setelah Lead tersimpan melalui halaman Detail Lead.</p>
+                <p className="mr-auto text-xs text-ink-tertiary">Deal dapat dibuat setelah Lead tersimpan melalui halaman Detail Lead.</p>
               )}
               <CancelButton onClick={onDone} />
-              <Button type="submit" className="bg-[#0B63F6] px-5 hover:bg-[#0755D6]" disabled={saving}>
+              <Button type="submit" className="bg-primary px-5 hover:bg-primary-hover" disabled={saving}>
                 {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Save Lead
               </Button>
@@ -630,11 +630,11 @@ function DynamicLeadForm({
                 <section key={group.section?.key ?? `group-${index}`} className={cn(CARD, sectionSpan(wide))}>
                   {group.section && (
                     <div className="mb-3">
-                      <h3 className="flex items-center gap-2 text-sm font-bold text-[#142047]">
-                        <Icon className="size-4 text-[#0B63F6]" />
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                        <Icon className="size-4 text-primary" />
                         {group.section.label}
                       </h3>
-                      {group.section.helpText && <p className="mt-0.5 text-xs text-[#667085]">{group.section.helpText}</p>}
+                      {group.section.helpText && <p className="mt-0.5 text-xs text-ink-tertiary">{group.section.helpText}</p>}
                     </div>
                   )}
                   <div className={cn("grid gap-3", fieldGrid(wide))}>
@@ -652,23 +652,23 @@ function DynamicLeadForm({
               <section className={cn(CARD, sectionSpan(true))}>
                 <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-[#142047]">
-                      <FolderOpen className="size-4 text-[#0B63F6]" />
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                      <FolderOpen className="size-4 text-primary" />
                       Dokumen Persyaratan
                     </h3>
-                    <p className="mt-0.5 text-xs text-[#667085]">
+                    <p className="mt-0.5 text-xs text-ink-tertiary">
                       Lengkapi dokumen sesuai dengan fase Lead ({targetStage?.name}).
                     </p>
                   </div>
                   <div className="w-full shrink-0 sm:w-72">
-                    <p className="mb-1 text-xs text-[#667085]">
+                    <p className="mb-1 text-xs text-ink-tertiary">
                       Dokumen {uploaded}/{documents.length} lengkap
                     </p>
                     <div className="flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#EAF2FF]">
-                        <div className="h-full bg-[#0B63F6]" style={{ width: `${progress}%` }} />
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-primary-surface">
+                        <div className="h-full bg-primary" style={{ width: `${progress}%` }} />
                       </div>
-                      <span className="text-xs font-semibold text-[#142047]">{progress}%</span>
+                      <span className="text-xs font-semibold text-ink">{progress}%</span>
                     </div>
                   </div>
                 </div>
@@ -708,27 +708,27 @@ export function AddLeadForm({ onDone, onDealRequested }: { onDone: () => void; o
     const noTemplate = /default form template not found/i.test(message);
     return (
       <FormFrame footer={<CancelButton onClick={onDone} />}>
-        <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[#C9D9F3] bg-white p-8 text-center">
-          <AlertCircle className="size-8 text-[#0B63F6]" />
+        <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-primary/30 bg-white p-8 text-center">
+          <AlertCircle className="size-8 text-primary" />
           <div>
-            <p className="font-semibold text-[#142047]">
+            <p className="font-semibold text-ink">
               {noTemplate ? "Belum ada template form default" : "Form Add Lead tidak dapat dimuat"}
             </p>
-            <p className="mt-1 max-w-md text-sm text-[#667085]">
+            <p className="mt-1 max-w-md text-sm text-ink-tertiary">
               {noTemplate
                 ? "Aktifkan atau tetapkan satu template sebagai default di CRM Configuration → Form Template agar Lead dapat ditambahkan."
                 : message}
             </p>
           </div>
           {noTemplate ? (
-            <Button asChild variant="outline" className="border-[#C9D9F3]">
+            <Button asChild variant="outline" className="border-primary/30">
               <Link href="/crm-configuration/form-template">
                 <Settings2 className="size-4" />
                 Buka Form Template
               </Link>
             </Button>
           ) : (
-            <Button type="button" variant="outline" className="border-[#C9D9F3]" onClick={() => void formQuery.refetch()}>
+            <Button type="button" variant="outline" className="border-primary/30" onClick={() => void formQuery.refetch()}>
               <RefreshCw className="size-4" />
               Coba lagi
             </Button>

@@ -99,11 +99,11 @@ export function ProjectDialog({
               control={form.control}
               name="isTerminByProgress"
               render={({ field }) => (
-                <label className="flex cursor-pointer items-start gap-2 text-sm text-[#1f1f1f]">
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-ink">
                   <Checkbox checked={field.value} onCheckedChange={(checked) => field.onChange(checked === true)} className="mt-0.5" />
                   <span>
                     Termin berdasarkan progress
-                    <span className="block text-xs text-[#6b6b6b]">Penagihan termin mengikuti persentase progress pekerjaan.</span>
+                    <span className="block text-xs text-ink-muted">Penagihan termin mengikuti persentase progress pekerjaan.</span>
                   </span>
                 </label>
               )}
@@ -112,7 +112,7 @@ export function ProjectDialog({
               <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
                 Batal
               </Button>
-              <Button type="submit" disabled={save.isPending} className="bg-[#1980C0] text-white hover:bg-[#166ea6]">
+              <Button type="submit" disabled={save.isPending} className="bg-primary text-white hover:bg-primary-hover">
                 {save.isPending ? "Menyimpan..." : "Simpan"}
               </Button>
             </DialogFooter>

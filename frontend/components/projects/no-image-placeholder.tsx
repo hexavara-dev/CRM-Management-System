@@ -13,7 +13,7 @@ export function NoImagePlaceholder({
       role="img"
       aria-label="No image"
       className={cn(
-        "flex h-full w-full flex-col items-center justify-center gap-2 bg-[#F4F4F5] text-[#71717A]",
+        "flex h-full w-full flex-col items-center justify-center gap-2 bg-neutral-focus text-[#71717A]",
         className,
       )}
     >

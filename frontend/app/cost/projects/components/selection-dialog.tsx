@@ -58,11 +58,11 @@ export function SelectionDialog({
         </DialogHeader>
         {options.length > 6 && (
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-muted" />
             <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari" aria-label="Cari" className="h-9 pl-8" />
           </div>
         )}
-        <div className="max-h-80 overflow-y-auto rounded-lg border border-[#E4E4E7]">
+        <div className="max-h-80 overflow-y-auto rounded-lg border border-neutral-border">
           {loading ? (
             <div className="space-y-2 p-3">
               <Skeleton className="h-8" />
@@ -70,23 +70,23 @@ export function SelectionDialog({
               <Skeleton className="h-8" />
             </div>
           ) : error ? (
-            <p className="p-6 text-center text-sm text-[#D64545]">{error}</p>
+            <p className="p-6 text-center text-sm text-danger">{error}</p>
           ) : visible.length === 0 ? (
-            <p className="p-6 text-center text-sm text-[#6b6b6b]">{options.length === 0 ? emptyText : "Tidak ada yang cocok."}</p>
+            <p className="p-6 text-center text-sm text-ink-muted">{options.length === 0 ? emptyText : "Tidak ada yang cocok."}</p>
           ) : (
             visible.map((option) => (
-              <label key={option.id} className="flex cursor-pointer items-center gap-3 border-b border-[#F2F4F7] px-3 py-2.5 text-sm last:border-b-0 hover:bg-[#F8FAFC]">
+              <label key={option.id} className="flex cursor-pointer items-center gap-3 border-b border-neutral-focus px-3 py-2.5 text-sm last:border-b-0 hover:bg-neutral-surface">
                 <Checkbox checked={selected.has(option.id)} onCheckedChange={(checked) => toggle(option.id, checked === true)} />
                 <span className="min-w-0">
-                  <span className="block font-medium break-words text-[#1f1f1f]">{option.label}</span>
-                  {option.hint && <span className="block text-xs text-[#6b6b6b]">{option.hint}</span>}
+                  <span className="block font-medium break-words text-ink">{option.label}</span>
+                  {option.hint && <span className="block text-xs text-ink-muted">{option.hint}</span>}
                 </span>
               </label>
             ))
           )}
         </div>
         <DialogFooter className="items-center sm:justify-between">
-          <span className="text-xs text-[#6b6b6b]">{selected.size} dipilih</span>
+          <span className="text-xs text-ink-muted">{selected.size} dipilih</span>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Batal
@@ -102,7 +102,7 @@ export function SelectionDialog({
                   // Pesan error ditampilkan oleh mutation.
                 }
               }}
-              className="bg-[#1980C0] text-white hover:bg-[#166ea6]"
+              className="bg-primary text-white hover:bg-primary-hover"
             >
               {saving ? "Menyimpan..." : "Simpan"}
             </Button>
