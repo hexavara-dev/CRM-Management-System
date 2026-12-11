@@ -2,7 +2,14 @@ import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { CostProjectActor, CostProjectUseCase } from '../../usecases/cost/CostProjectUseCase.js';
 import { hasPermission } from '../middlewares/AuthMiddleware.js';
-import { validateCostProjectInput, validateCostProjectQuery, validateIdList } from '../validation/costProject.js';
+import {
+  readProjectBody,
+  validateCostProjectImage,
+  validateCostProjectInput,
+  validateCostProjectQuery,
+  validateCostProjectSetup,
+  validateIdList,
+} from '../validation/costProject.js';
 
 type AuthedRequest = Request & { user?: { tenantId?: string; userId?: string; role?: string } };
 
@@ -11,6 +18,12 @@ async function actorOf(req: AuthedRequest): Promise<CostProjectActor> {
   const { tenantId, userId, role } = req.user ?? {};
   if (!tenantId || !userId || !role) throw new Error('Tenant context missing');
   return { tenantId, userId, canManage: await hasPermission({ role, userId, tenantId }, 'cost.projects.manage') };
+}
+
+async function canManagePlanning(req: AuthedRequest) {
+  const { tenantId, userId, role } = req.user ?? {};
+  if (!tenantId || !userId || !role) return false;
+  return hasPermission({ role, userId, tenantId }, 'cost.planning.manage');
 }
 
 function handle(fn: (req: AuthedRequest, res: Response, actor: CostProjectActor) => Promise<void>) {
@@ -39,12 +52,23 @@ export class CostProjectController {
     res.json(await this.projects.detail(actor, String(req.params.id)));
   });
 
+  /** Multipart: field `data` (JSON proyek + termins + categoryIds) dan file opsional `image`. */
   create = handle(async (req, res, actor) => {
-    res.status(201).json(await this.projects.create(actor, validateCostProjectInput(req.body)));
+    const { project, termins, categoryIds } = validateCostProjectSetup(readProjectBody(req.body));
+    const image = validateCostProjectImage(req.file);
+    const canPlan = termins.length > 0 && (await canManagePlanning(req));
+    res.status(201).json(await this.projects.create(actor, project, { termins, categoryIds, canPlan }, image));
   });
 
+  /** Multipart: field `data` (JSON proyek, `removeImage` opsional) dan file opsional `image`. */
   update = handle(async (req, res, actor) => {
-    res.json(await this.projects.update(actor, String(req.params.id), validateCostProjectInput(req.body, true)));
+    const { removeImage, ...body } = (readProjectBody(req.body) ?? {}) as Record<string, unknown>;
+    if (removeImage !== undefined && typeof removeImage !== 'boolean') throw new Error('removeImage must be a boolean');
+    const image = validateCostProjectImage(req.file);
+    // Hanya mengganti/menghapus foto boleh tanpa field proyek lain.
+    const onlyImage = Object.keys(body).length === 0 && (image !== undefined || removeImage === true);
+    const input = onlyImage ? {} : validateCostProjectInput(body, true);
+    res.json(await this.projects.update(actor, String(req.params.id), input, image, removeImage === true));
   });
 
   remove = handle(async (req, res, actor) => {

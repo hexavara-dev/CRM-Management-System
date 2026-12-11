@@ -27,16 +27,22 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     },
     costProjectMember: { deleteMany: fn({}), createMany: fn({}) },
     costProjectCategory: { deleteMany: fn({}), createMany: fn({}), findMany: fn([]) },
-    costCategory: { findMany: fn([]) },
+    costCategory: { findMany: fn([]), count: fn(0) },
+    costTermin: { createMany: fn({}) },
     costWbsItem: { count: fn(0) },
     costIn: { count: fn(0) },
-    costOut: { count: fn(0) },
+    costOut: { count: fn(0), groupBy: fn([]) },
     costOutItem: { findMany: fn([]) },
     costWbsCost: { findMany: fn([]) },
     user: { findMany: fn([]) },
-    $transaction: fn([]),
+    $transaction: jest.fn(async (arg: any): Promise<any> => (typeof arg === 'function' ? arg(prisma) : [])),
   };
-  return { prisma, useCase: new CostProjectUseCase(prisma as never) };
+  const storage = {
+    upload: fn(undefined),
+    remove: fn(undefined),
+    getPublicUrl: jest.fn((path: string) => ({ publicUrl: `http://files/uploads/${path}` })),
+  };
+  return { prisma, storage, useCase: new CostProjectUseCase(prisma as never, storage as never) };
 }
 
 describe('CostProjectUseCase', () => {
@@ -46,6 +52,12 @@ describe('CostProjectUseCase', () => {
     prisma.costProject.groupBy.mockResolvedValue([
       { status: 'ONGOING', _count: { _all: 3 }, _sum: { budget: '1500000.50' } },
       { status: 'FINISH', _count: { _all: 1 }, _sum: { budget: null } },
+    ]);
+    prisma.costOut.groupBy.mockResolvedValue([
+      { status: 'APPROVED', _sum: { totalAmount: '700000.00' } },
+      { status: 'PENDING', _sum: { totalAmount: '200000.00' } },
+      { status: 'IN_REVIEW', _sum: { totalAmount: '50000.00' } },
+      { status: 'REJECTED', _sum: { totalAmount: '999000.00' } },
     ]);
     const result = await useCase.list(MANAGER, { page: 2, limit: 10, search: ' gudang ', status: 'ONGOING' });
     const args = prisma.costProject.findMany.mock.calls[0]![0];
@@ -57,7 +69,14 @@ describe('CostProjectUseCase', () => {
     expect([args.skip, args.take]).toEqual([10, 10]);
     expect(prisma.costProject.groupBy.mock.calls[0]![0].where).toEqual({ tenantId: 't-1' });
     expect(result.meta).toEqual({ total: 21, page: 2, limit: 10, totalPages: 3 });
-    expect(result.summary).toEqual({ totalProjects: 4, totalBudget: 1500000.5, byStatus: { ONGOING: 3, FINISH: 1 } });
+    expect(result.summary).toEqual({
+      totalProjects: 4,
+      totalBudget: 1500000.5,
+      totalRealization: 700000,
+      totalRequest: 250000,
+      byStatus: { ONGOING: 3, FINISH: 1 },
+    });
+    expect(prisma.costOut.groupBy.mock.calls[0]![0].where).toEqual({ project: { tenantId: 't-1' } });
   });
 
   it('limits mandor to projects they are a member of', async () => {
@@ -66,6 +85,7 @@ describe('CostProjectUseCase', () => {
     const memberScope = { tenantId: 't-1', members: { some: { userId: 'u-md' } } };
     expect(prisma.costProject.findMany.mock.calls[0]![0].where).toEqual(memberScope);
     expect(prisma.costProject.groupBy.mock.calls[0]![0].where).toEqual(memberScope);
+    expect(prisma.costOut.groupBy.mock.calls[0]![0].where).toEqual({ project: memberScope });
     await useCase.detail(MANDOR, 'p-1');
     expect(prisma.costProject.findFirst.mock.calls[0]![0].where).toEqual({ id: 'p-1', ...memberScope });
   });
@@ -95,7 +115,7 @@ describe('CostProjectUseCase', () => {
     const { prisma, useCase } = setup();
     await useCase.create(MANAGER, { name: 'Gudang A', budget: 1000, startDate: START, endDate: END });
     expect(prisma.costProject.create.mock.calls[0]![0].data).toEqual({
-      name: 'Gudang A', budget: 1000, startDate: START, endDate: END, tenantId: 't-1', createdById: 'u-pm',
+      name: 'Gudang A', budget: 1000, startDate: START, endDate: END, imageUrl: null, tenantId: 't-1', createdById: 'u-pm',
     });
     await expect(useCase.create(MANAGER, { name: 'B', startDate: END, endDate: START })).rejects.toThrow(/Invalid date range/);
     // Saat ubah, tanggal yang tidak dikirim diambil dari data lama.
@@ -232,5 +252,115 @@ describe('cost project validation', () => {
     expect(validateIdList({ categoryIds: [] }, 'categoryIds')).toEqual([]);
     expect(() => validateIdList({ userIds: [1] }, 'userIds')).toThrow(/Invalid userIds/);
     expect(() => validateIdList({}, 'categoryIds')).toThrow(/categoryIds is required/);
+  });
+});
+
+describe('CostProjectUseCase wizard', () => {
+  const BASE = { name: 'Gudang A', budget: 1000, startDate: START, endDate: END };
+  const IMAGE = { originalname: 'foto proyek.png', mimetype: 'image/png', buffer: Buffer.from('x') };
+
+  it('creates the project, termins, categories and image together', async () => {
+    const { prisma, storage, useCase } = setup();
+    prisma.costProject.create.mockResolvedValue({ id: 'p-new' });
+    prisma.costCategory.count.mockResolvedValue(2);
+    await useCase.create(
+      MANAGER,
+      { ...BASE, isTerminByProgress: true },
+      {
+        termins: [
+          { description: 'DP', nominal: 400, progressPercent: 0 },
+          { description: null, nominal: 600, progressPercent: 100 },
+        ],
+        categoryIds: ['c-1', 'c-2', 'c-1'],
+        canPlan: true,
+      },
+      IMAGE
+    );
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    const path = storage.upload.mock.calls[0]![0] as string;
+    expect(path).toMatch(/^t-1\/cost\/projects\/\d+_foto_proyek\.png$/);
+    expect(prisma.costProject.create.mock.calls[0]![0].data.imageUrl).toBe(`http://files/uploads/${path}`);
+    expect(prisma.costCategory.count.mock.calls[0]![0].where).toEqual({ id: { in: ['c-1', 'c-2'] }, tenantId: 't-1', isActive: true });
+    expect(prisma.costTermin.createMany.mock.calls[0]![0].data).toEqual([
+      { projectId: 'p-new', category: 'TERMIN', sequence: 1, description: 'DP', nominal: 400, progressPercent: 0, createdById: 'u-pm' },
+      { projectId: 'p-new', category: 'TERMIN', sequence: 2, description: null, nominal: 600, progressPercent: 100, createdById: 'u-pm' },
+    ]);
+    expect(prisma.costProjectCategory.createMany.mock.calls[0]![0].data).toEqual([
+      { projectId: 'p-new', categoryId: 'c-1', selectedById: 'u-pm' },
+      { projectId: 'p-new', categoryId: 'c-2', selectedById: 'u-pm' },
+    ]);
+  });
+
+  it('removes the uploaded image when saving fails', async () => {
+    const { prisma, storage, useCase } = setup();
+    prisma.costProject.create.mockRejectedValue(new Error('db down'));
+    await expect(useCase.create(MANAGER, BASE, undefined, IMAGE)).rejects.toThrow(/db down/);
+    expect(storage.remove).toHaveBeenCalledWith([storage.upload.mock.calls[0]![0]]);
+  });
+
+  it('checks termin rules, planning access and categories before saving', async () => {
+    const { prisma, storage, useCase } = setup();
+    const termin = { description: null, nominal: 100, progressPercent: null };
+    await expect(useCase.create(MANAGER, BASE, { termins: [termin], categoryIds: [], canPlan: false })).rejects.toThrow(/Unauthorized/);
+    await expect(useCase.create(MANAGER, BASE, { termins: [{ ...termin, nominal: 0 }], categoryIds: [], canPlan: true })).rejects.toThrow(/nominal Termin 1/);
+    await expect(
+      useCase.create(MANAGER, BASE, { termins: [{ ...termin, progressPercent: 50 }], categoryIds: [], canPlan: true })
+    ).rejects.toThrow(/berbasis progress/);
+    const byProgress = { ...BASE, isTerminByProgress: true };
+    await expect(useCase.create(MANAGER, byProgress, { termins: [termin], categoryIds: [], canPlan: true })).rejects.toThrow(/wajib diisi/);
+    await expect(
+      useCase.create(MANAGER, byProgress, {
+        termins: [{ ...termin, progressPercent: 50 }, { ...termin, progressPercent: 50 }],
+        categoryIds: [],
+        canPlan: true,
+      })
+    ).rejects.toThrow(/Termin 2 harus lebih besar/);
+    prisma.costCategory.count.mockResolvedValue(1);
+    await expect(useCase.create(MANAGER, BASE, { termins: [], categoryIds: ['c-1', 'c-x'], canPlan: false })).rejects.toThrow(/Invalid categories/);
+    expect(prisma.costProject.create).not.toHaveBeenCalled();
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('replaces or removes the image when updating and deletes the old file', async () => {
+    const { prisma, storage, useCase } = setup({ owned: { id: 'p-1', startDate: START, endDate: END, imageUrl: 'http://files/uploads/t-1/cost/projects/old.png' } });
+    await useCase.update(MANAGER, 'p-1', { name: 'Baru' }, IMAGE);
+    expect(prisma.costProject.update.mock.calls[0]![0].data.imageUrl).toMatch(/^http:\/\/files\/uploads\/t-1\/cost\/projects\/\d+_foto_proyek\.png$/);
+    expect(storage.remove).toHaveBeenCalledWith(['t-1/cost/projects/old.png']);
+    await useCase.update(MANAGER, 'p-1', {}, undefined, true);
+    expect(prisma.costProject.update.mock.calls[1]![0].data).toEqual({ imageUrl: null });
+  });
+});
+
+describe('cost project wizard validation', () => {
+  it('reads multipart data, termins and category ids', async () => {
+    const { readProjectBody, validateCostProjectSetup } = await import('../src/presentation/validation/costProject.js');
+    const body = readProjectBody({
+      data: JSON.stringify({
+        name: 'Gudang A',
+        startDate: '2026-01-01',
+        endDate: '2026-06-30',
+        termins: [{ description: ' DP ', nominal: 1000.5 }],
+        categoryIds: ['c-1'],
+      }),
+    });
+    expect(validateCostProjectSetup(body)).toEqual({
+      project: { name: 'Gudang A', startDate: new Date('2026-01-01T00:00:00.000Z'), endDate: new Date('2026-06-30T00:00:00.000Z') },
+      termins: [{ description: 'DP', nominal: 1000.5, progressPercent: null }],
+      categoryIds: ['c-1'],
+    });
+    expect(() => readProjectBody({ data: '{bad' })).toThrow(/JSON/);
+    const base = { name: 'A', startDate: '2026-01-01', endDate: '2026-02-01' };
+    expect(() => validateCostProjectSetup({ ...base, termins: 'x' })).toThrow(/termins must be an array/);
+    expect(() => validateCostProjectSetup({ ...base, termins: [{ nominal: 1.001 }] })).toThrow(/2 angka desimal/);
+    expect(() => validateCostProjectSetup({ ...base, termins: [{ nominal: 1, tenantId: 't' }] })).toThrow(/Unsupported field/);
+  });
+
+  it('accepts only small JPG, PNG or WEBP images', async () => {
+    const { validateCostProjectImage } = await import('../src/presentation/validation/costProject.js');
+    const file = (mimetype: string, size = 10) => ({ originalname: 'a', mimetype, size, buffer: Buffer.from('x') }) as Express.Multer.File;
+    expect(validateCostProjectImage(undefined)).toBeUndefined();
+    expect(validateCostProjectImage(file('image/webp'))).toMatchObject({ mimetype: 'image/webp' });
+    expect(() => validateCostProjectImage(file('application/pdf'))).toThrow(/JPG, PNG, atau WEBP/);
+    expect(() => validateCostProjectImage(file('image/png', 6 * 1024 * 1024))).toThrow(/5 MB/);
   });
 });

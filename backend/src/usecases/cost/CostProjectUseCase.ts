@@ -1,4 +1,5 @@
 import type { CostProjectStatus, Prisma, PrismaClient } from '@prisma/client';
+import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { COST_ONLY_ROLES } from '../auth/defaultRolePermissions.js';
 
 export type CostProjectInput = {
@@ -11,6 +12,14 @@ export type CostProjectInput = {
   status?: CostProjectStatus;
   isTerminByProgress?: boolean;
 };
+
+export type CostProjectImage = { originalname: string; mimetype: string; buffer: Buffer };
+
+/** Termin awal yang diisi di wizard tambah proyek; nomor termin mengikuti urutan. */
+export type CostProjectTerminDraft = { description: string | null; nominal: number; progressPercent: number | null };
+
+/** Data tambahan wizard tambah proyek; termin butuh izin cost.planning.manage. */
+export type CostProjectSetup = { termins: CostProjectTerminDraft[]; categoryIds: string[]; canPlan: boolean };
 
 export type CostProjectFilters = {
   page: number;
@@ -44,7 +53,7 @@ const DETAIL_INCLUDE = {
  * Proyek company lain dan proyek yang tidak boleh dilihat dianggap tidak ada (404).
  */
 export class CostProjectUseCase {
-  constructor(private prisma: PrismaClient) {}
+  constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
 
   async list(actor: CostProjectActor, filters: CostProjectFilters) {
     const access = this.accessWhere(actor);
@@ -54,7 +63,7 @@ export class CostProjectUseCase {
       ...(filters.status ? { status: filters.status } : {}),
       ...(search ? { OR: [{ name: { contains: search } }, { location: { contains: search } }] } : {}),
     };
-    const [data, total, groups] = await Promise.all([
+    const [data, total, groups, costOutGroups] = await Promise.all([
       this.prisma.costProject.findMany({
         where,
         orderBy: [{ startDate: 'desc' }, { name: 'asc' }, { id: 'asc' }],
@@ -64,7 +73,16 @@ export class CostProjectUseCase {
       }),
       this.prisma.costProject.count({ where }),
       this.prisma.costProject.groupBy({ by: ['status'], where: access, _count: { _all: true }, _sum: { budget: true } }),
+      // Realisasi = pengeluaran disetujui; request = pengeluaran yang masih menunggu/diproses.
+      this.prisma.costOut.groupBy({ by: ['status'], where: { project: access }, _sum: { totalAmount: true } }),
     ]);
+    let totalRealization = 0;
+    let totalRequest = 0;
+    for (const group of costOutGroups) {
+      const amount = Number(group._sum.totalAmount ?? 0);
+      if (group.status === 'APPROVED') totalRealization += amount;
+      else if (group.status === 'PENDING' || group.status === 'IN_REVIEW') totalRequest += amount;
+    }
     const byStatus: Partial<Record<CostProjectStatus, number>> = {};
     let totalBudget = 0;
     let totalProjects = 0;
@@ -76,7 +94,7 @@ export class CostProjectUseCase {
     return {
       data,
       meta: { total, page: filters.page, limit: filters.limit, totalPages: Math.max(1, Math.ceil(total / filters.limit)) },
-      summary: { totalProjects, totalBudget, byStatus },
+      summary: { totalProjects, totalBudget, totalRealization, totalRequest, byStatus },
     };
   }
 
@@ -86,24 +104,90 @@ export class CostProjectUseCase {
     return project;
   }
 
-  async create(actor: CostProjectActor, input: CostProjectInput) {
+  /**
+   * Proyek baru beserta termin awal, kategori CBS, dan foto (wizard tambah proyek).
+   * Semua data disimpan dalam satu transaksi; foto yang sudah diunggah dihapus lagi bila gagal.
+   */
+  async create(
+    actor: CostProjectActor,
+    input: CostProjectInput,
+    setup: CostProjectSetup = { termins: [], categoryIds: [], canPlan: false },
+    image?: CostProjectImage
+  ) {
     this.assertManager(actor);
     const { name, startDate, endDate } = input;
     if (!name || !startDate || !endDate) throw new Error('Invalid project: nama, tanggal mulai, dan tanggal selesai wajib diisi');
     this.assertDateRange(startDate, endDate);
     await this.assertUniqueName(actor.tenantId, name);
-    const created = await this.prisma.costProject.create({
-      data: { ...input, name, startDate, endDate, tenantId: actor.tenantId, createdById: actor.userId },
-    });
-    return this.detail(actor, created.id);
+    if (setup.termins.length > 0 && !setup.canPlan) throw new Error('Unauthorized: tidak boleh mengelola termin');
+    this.assertTermins(Boolean(input.isTerminByProgress), setup.termins);
+    const categoryIds = [...new Set(setup.categoryIds)];
+    if (categoryIds.length > 0) {
+      const valid = await this.prisma.costCategory.count({ where: { id: { in: categoryIds }, tenantId: actor.tenantId, isActive: true } });
+      if (valid !== categoryIds.length) throw new Error('Invalid categories: pilih kategori CBS aktif di company ini');
+    }
+
+    const imagePath = image ? await this.storeImage(actor.tenantId, image) : null;
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const project = await tx.costProject.create({
+          data: {
+            ...input,
+            name,
+            startDate,
+            endDate,
+            imageUrl: imagePath ? this.storage.getPublicUrl(imagePath).publicUrl : null,
+            tenantId: actor.tenantId,
+            createdById: actor.userId,
+          },
+        });
+        if (setup.termins.length > 0) {
+          await tx.costTermin.createMany({
+            data: setup.termins.map((termin, index) => ({
+              projectId: project.id,
+              category: 'TERMIN' as const,
+              sequence: index + 1,
+              description: termin.description,
+              nominal: termin.nominal,
+              progressPercent: input.isTerminByProgress ? termin.progressPercent : null,
+              createdById: actor.userId,
+            })),
+          });
+        }
+        if (categoryIds.length > 0) {
+          await tx.costProjectCategory.createMany({
+            data: categoryIds.map((categoryId) => ({ projectId: project.id, categoryId, selectedById: actor.userId })),
+          });
+        }
+        return project;
+      });
+      return this.detail(actor, created.id);
+    } catch (error) {
+      if (imagePath) await this.storage.remove([imagePath]);
+      throw error;
+    }
   }
 
-  async update(actor: CostProjectActor, id: string, input: CostProjectInput) {
+  /** `image` mengganti foto; `removeImage` menghapus foto (kembali ke gambar default). */
+  async update(actor: CostProjectActor, id: string, input: CostProjectInput, image?: CostProjectImage, removeImage = false) {
     this.assertManager(actor);
     const existing = await this.findOwned(actor.tenantId, id);
     this.assertDateRange(input.startDate ?? existing.startDate, input.endDate ?? existing.endDate);
     if (input.name !== undefined) await this.assertUniqueName(actor.tenantId, input.name, id);
-    await this.prisma.costProject.update({ where: { id }, data: input });
+    const imagePath = image ? await this.storeImage(actor.tenantId, image) : null;
+    const data: Prisma.CostProjectUpdateInput = { ...input };
+    if (imagePath) data.imageUrl = this.storage.getPublicUrl(imagePath).publicUrl;
+    else if (removeImage) data.imageUrl = null;
+    try {
+      await this.prisma.costProject.update({ where: { id }, data });
+    } catch (error) {
+      if (imagePath) await this.storage.remove([imagePath]);
+      throw error;
+    }
+    if ((imagePath || removeImage) && existing.imageUrl) {
+      const oldPath = this.storagePath(existing.imageUrl);
+      if (oldPath) await this.storage.remove([oldPath]);
+    }
     return this.detail(actor, id);
   }
 
@@ -207,9 +291,43 @@ export class CostProjectUseCase {
   }
 
   private async findOwned(tenantId: string, id: string) {
-    const project = await this.prisma.costProject.findFirst({ where: { id, tenantId }, select: { id: true, startDate: true, endDate: true } });
+    const project = await this.prisma.costProject.findFirst({
+      where: { id, tenantId },
+      select: { id: true, startDate: true, endDate: true, imageUrl: true },
+    });
     if (!project) throw new Error('Proyek not found');
     return project;
+  }
+
+  /** Nominal termin awal wajib > 0; persentase progress wajib dan naik bila proyek berbasis progress. */
+  private assertTermins(byProgress: boolean, termins: CostProjectTerminDraft[]) {
+    let previous = -1;
+    for (const [index, termin] of termins.entries()) {
+      const label = `Termin ${index + 1}`;
+      if (!(termin.nominal > 0)) throw new Error(`Invalid termins: nominal ${label} harus lebih dari 0`);
+      if (!byProgress) {
+        if (termin.progressPercent !== null) throw new Error('Invalid termins: persentase hanya untuk proyek berbasis progress');
+        continue;
+      }
+      const percent = termin.progressPercent;
+      if (percent === null) throw new Error(`Invalid termins: persentase progress ${label} wajib diisi`);
+      if (percent <= previous) throw new Error(`Invalid termins: persentase ${label} harus lebih besar dari termin sebelumnya`);
+      previous = percent;
+    }
+  }
+
+  private async storeImage(tenantId: string, image: CostProjectImage) {
+    const safeName = image.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `${tenantId}/cost/projects/${Date.now()}_${safeName}`;
+    await this.storage.upload(filePath, image.buffer);
+    return filePath;
+  }
+
+  /** Path file di storage dari URL publik `/uploads/...`. */
+  private storagePath(url: string) {
+    const marker = '/uploads/';
+    const index = url.indexOf(marker);
+    return index === -1 ? null : url.slice(index + marker.length);
   }
 
   private assertDateRange(startDate: Date, endDate: Date) {

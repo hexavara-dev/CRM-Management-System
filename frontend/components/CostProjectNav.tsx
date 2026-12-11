@@ -43,67 +43,25 @@ type NavGroup = { label: string; items: NavItem[] };
 
 const GROUPS: NavGroup[] = [
   {
-    label: "Project",
+    label: "Project Management",
     items: [
-      {
-        title: "Project Overview",
-        subtitle: "Informasi proyek",
-        path: "",
-        icon: Info,
-        permission: "cost.projects.view",
-      },
-      {
-        title: "Project Cost In",
-        subtitle: "Pemasukan proyek",
-        path: "/cost-in",
-        icon: BanknoteArrowUp,
-        permission: "cost.in.view",
-      },
+      { title: "Project Overview", subtitle: "Project Information", path: "", icon: Info, permission: "cost.projects.view" },
+      { title: "WBS", subtitle: "Work Breakdown Structure", path: "/wbs", icon: GitFork, permission: "cost.planning.view" },
+      { title: "Termin Planning", subtitle: "Progress per Termin", path: "/termin", icon: ClipboardList, permission: "cost.planning.view" },
     ],
   },
   {
-    label: "Planning",
+    label: "Cost",
     items: [
-      {
-        title: "WBS",
-        subtitle: "Work Breakdown Structure",
-        path: "/wbs",
-        icon: GitFork,
-        permission: "cost.planning.view",
-      },
-      {
-        title: "Termin Planning",
-        subtitle: "Progres per termin",
-        path: "/termin",
-        icon: ClipboardList,
-        permission: "cost.planning.view",
-      },
+      { title: "Project Cost In", subtitle: "Cost In Manage", path: "/cost-in", icon: BanknoteArrowUp, permission: "cost.in.view" },
+      { title: "Project Cost Out", subtitle: "History, Record Cost", path: "/cost-out", icon: CircleDollarSign, permission: "cost.out.view" },
+      { title: "Cost Report", subtitle: "Budget vs Actual", path: "/report", icon: ChartColumn, permission: "cost.report.view" },
     ],
   },
   {
     label: "Monitoring",
     items: [
-      {
-        title: "Cost Control",
-        subtitle: "Riwayat & catat biaya",
-        path: "/cost-out",
-        icon: CircleDollarSign,
-        permission: "cost.out.view",
-      },
-      {
-        title: "Cost Report",
-        subtitle: "RAB vs aktual",
-        path: "/report",
-        icon: ChartColumn,
-        permission: "cost.report.view",
-      },
-      {
-        title: "Progress Monitoring",
-        subtitle: "Pantau & catat progres",
-        path: "/progress",
-        icon: ChartLine,
-        permission: "cost.progress.view",
-      },
+      { title: "Progress Monitoring", subtitle: "Track Progress", path: "/progress", icon: ChartLine, permission: "cost.progress.view" },
     ],
   },
 ];

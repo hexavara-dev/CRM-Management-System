@@ -1547,6 +1547,7 @@ model CostProject {
   endDate            DateTime              @map("end_date") @db.Date
   status             CostProjectStatus     @default(ONGOING)
   isTerminByProgress Boolean               @default(false) @map("is_termin_by_progress")
+  imageUrl           String?               @map("image_url") @db.VarChar(1024)
   progress           Decimal               @default(0) @db.Decimal(5, 2)
   createdById        String?               @map("created_by_id") @db.VarChar(36)
   createdAt          DateTime              @default(now()) @map("created_at") @db.DateTime(6)

@@ -29,6 +29,8 @@ export interface CostProject {
   endDate: string;
   status: CostProjectStatus;
   isTerminByProgress: boolean;
+  /** Foto proyek; null berarti memakai gambar default. */
+  imageUrl: string | null;
   progress: string;
   createdAt: string;
   updatedAt: string;
@@ -65,7 +67,15 @@ export interface CostProjectFilters {
 export interface CostProjectList {
   data: CostProjectListItem[];
   meta: { total: number; page: number; limit: number; totalPages: number };
-  summary: { totalProjects: number; totalBudget: number; byStatus: Partial<Record<CostProjectStatus, number>> };
+  summary: {
+    totalProjects: number;
+    totalBudget: number;
+    /** Pengeluaran disetujui. */
+    totalRealization: number;
+    /** Pengeluaran yang masih menunggu atau diproses. */
+    totalRequest: number;
+    byStatus: Partial<Record<CostProjectStatus, number>>;
+  };
 }
 
 export interface CostProjectInput {
@@ -158,4 +168,77 @@ export function useCostProjectMutations() {
   });
 
   return { save, remove, setMembers, setCategories };
+}
+
+/** Termin di wizard proyek; `id` terisi untuk termin yang sudah tersimpan (mode ubah). */
+export interface CostProjectTerminDraft {
+  id?: string;
+  description: string | null;
+  nominal: number;
+  progressPercent: number | null;
+}
+
+export interface CostProjectWizardInput {
+  project: CostProjectInput;
+  termins: CostProjectTerminDraft[];
+  categoryIds: string[];
+  image?: File | null;
+  removeImage?: boolean;
+}
+
+function projectForm(data: Record<string, unknown>, image?: File | null) {
+  const form = new FormData();
+  form.append("data", JSON.stringify(data));
+  if (image) form.append("image", image);
+  return form;
+}
+
+/**
+ * Simpan wizard proyek. Tambah: satu request (proyek, termin, kategori, dan foto dalam satu transaksi).
+ * Ubah: perbarui proyek & foto, kategori CBS, lalu termin yang dihapus/diubah/ditambah.
+ */
+export function useCostProjectWizard() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, input, existingTermins }: { id?: string; input: CostProjectWizardInput; existingTermins?: CostProjectTerminDraft[] }) => {
+      const { project, termins, categoryIds, image, removeImage } = input;
+      if (!id) {
+        const body = { ...project, termins: termins.map(({ id: _id, ...termin }) => termin), categoryIds };
+        return (await api.post<CostProjectDetail>("/api/cost/projects", projectForm(body, image))).data;
+      }
+      await api.put(`/api/cost/projects/${id}`, projectForm({ ...project, ...(removeImage ? { removeImage: true } : {}) }, image));
+      await api.put(`/api/cost/projects/${id}/categories`, { categoryIds });
+      const base = `/api/cost/projects/${id}/termins`;
+      const keep = new Set(termins.map((termin) => termin.id).filter(Boolean));
+      // Hapus dari belakang dulu agar urutan persentase progress termin lain tetap valid.
+      for (const termin of [...(existingTermins ?? [])].reverse()) {
+        if (termin.id && !keep.has(termin.id)) await api.delete(`${base}/${termin.id}`);
+      }
+      for (const termin of termins) {
+        const body = { description: termin.description, nominal: termin.nominal, progressPercent: termin.progressPercent };
+        if (!termin.id) {
+          await api.post(base, { category: "TERMIN", ...body });
+          continue;
+        }
+        const before = existingTermins?.find((row) => row.id === termin.id);
+        const changed =
+          !before || before.description !== termin.description || before.nominal !== termin.nominal || before.progressPercent !== termin.progressPercent;
+        if (changed) await api.put(`${base}/${termin.id}`, body);
+      }
+      return (await api.get<CostProjectDetail>(`/api/cost/projects/${id}`)).data;
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: rootKey(user?.tenantId) });
+      queryClient.invalidateQueries({ queryKey: ["cost-termins", user?.tenantId] });
+      queryClient.invalidateQueries({ queryKey: ["cost-master", user?.tenantId, "categories"] });
+      toast.success(`Proyek berhasil ${variables.id ? "diperbarui" : "ditambahkan"}`);
+    },
+    onError: (error, variables) => {
+      // Mode ubah tidak satu transaksi; muat ulang agar tampilan sesuai data yang sudah tersimpan.
+      if (variables.id) queryClient.invalidateQueries({ queryKey: rootKey(user?.tenantId) });
+      toast.error(errorMessage(error, "Gagal menyimpan proyek. Periksa kembali data proyek dan termin."));
+    },
+  });
 }

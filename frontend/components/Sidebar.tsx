@@ -308,7 +308,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
       visible: hasCostAccess,
       items: [
         { title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess },
-        { title: "Proyek Konstruksi", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
+        { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
         { title: "Persetujuan Biaya", url: "/cost/approvals", icon: ClipboardCheck, visible: can("cost.out.approve") },
         { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
       ],

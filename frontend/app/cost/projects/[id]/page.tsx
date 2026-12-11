@@ -1,6 +1,22 @@
 "use client";
 
-import { Pencil, Tags, Trash2, Users } from "lucide-react";
+import {
+  CalendarDays,
+  ChartColumn,
+  ChartSpline,
+  Clock,
+  Ellipsis,
+  FilePlus2,
+  Files,
+  LayoutGrid,
+  MapPin,
+  Pencil,
+  ReceiptText,
+  Trash2,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
@@ -13,37 +29,85 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { COST_CATEGORY_TYPE_LABEL, useCostMasterList } from "@/hooks/use-cost-master";
-import { useCostProject, useCostProjectMemberOptions, useCostProjectMutations } from "@/hooks/use-cost-projects";
+import { COST_PROJECT_STATUS_LABEL, useCostProject, useCostProjectMutations } from "@/hooks/use-cost-projects";
+import { useCostReport } from "@/hooks/use-cost-report";
+import { type CostTerminRow, useCostTermins } from "@/hooks/use-cost-termins";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
-import { ROLE_LABEL } from "@/lib/roles";
-import { ProjectDialog } from "../components/project-dialog";
-import { ProgressBar, ProjectStatusBadge, formatProjectDate } from "../components/project-status";
+import { projectDuration } from "../components/project-card";
+import { DEFAULT_PROJECT_IMAGE } from "../components/project-card";
+import { ProjectWizard } from "../components/project-wizard";
+import { formatProjectDate } from "../components/project-status";
 import { SelectionDialog } from "../components/selection-dialog";
 
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-sm break-words text-ink">{children}</dd>
-    </div>
-  );
-}
+/** Gambar header default bila user belum mengunggah foto project. */
 
-function Section({ icon: Icon, title, count, action, children }: { icon: typeof Users; title: string; count: number; action?: React.ReactNode; children: React.ReactNode }) {
+function Section({
+  icon: Icon,
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="space-y-3 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Icon className="size-4 text-primary" />
-          {title}
-          <span className="rounded-full bg-neutral-focus px-2 py-0.5 text-xs font-medium text-ink-secondary">{count}</span>
-        </h2>
+    <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
+            <Icon className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-primary-pressed">{title}</h2>
+            <p className="text-sm text-primary">{subtitle}</p>
+          </div>
+        </div>
         {action}
       </div>
       {children}
     </section>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, loading }: { icon: LucideIcon; label: string; value: string; loading?: boolean }) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-neutral-border bg-white p-4">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm text-primary">{label}</p>
+        {loading ? (
+          <Skeleton className="mt-1 h-6 w-28" />
+        ) : (
+          <p className="truncate text-base font-bold text-ink" title={value}>
+            {value}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InfoTile({ title, description, value }: { title: string; description: string; value?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-lg border border-neutral-border bg-neutral-surface px-4 py-3">
+      <div className="min-w-0">
+        <p className="truncate font-semibold text-ink" title={title}>
+          {title}
+        </p>
+        <p className="truncate text-sm text-ink-muted" title={description}>
+          {description}
+        </p>
+      </div>
+      {value && <p className="shrink-0 font-semibold text-primary tabular-nums">{value}</p>}
+    </div>
   );
 }
 
@@ -58,12 +122,15 @@ export default function CostProjectDetailPage() {
   const router = useRouter();
   const canView = hasPermission(user, "cost.projects.view");
   const canManage = hasPermission(user, "cost.projects.manage");
+  const canPlan = hasPermission(user, "cost.planning.view");
+  const canReport = hasPermission(user, "cost.report.view");
   const project = useCostProject(id);
-  const { remove, setMembers, setCategories } = useCostProjectMutations();
+  const termins = useCostTermins(id);
+  const report = useCostReport(id);
+  const { remove, setCategories } = useCostProjectMutations();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [picking, setPicking] = useState<"members" | "categories" | null>(null);
-  const memberOptions = useCostProjectMemberOptions(picking === "members");
+  const [picking, setPicking] = useState<"categories" | null>(null);
   const categoryOptions = useCostMasterList("categories", { page: 1, limit: 100, isActive: true });
 
   useEffect(() => {
@@ -73,6 +140,21 @@ export default function CostProjectDetailPage() {
   if (!canView) return null;
   const data = project.data;
   const notFound = isAxiosError(project.error) && project.error.response?.status === 404;
+  const progress = Math.min(100, Math.max(0, Number(data?.progress ?? 0)));
+  // Angka dari Cost Report hanya untuk user yang boleh melihat laporan.
+  const money = (value: string | undefined) => (canReport && value !== undefined ? formatRupiah(Number(value)) : "-");
+  const terminRows = (termins.data?.termins ?? []).filter((row) => row.category === "TERMIN");
+  const adendumRows = (termins.data?.termins ?? []).filter((row) => row.category === "ADENDUM");
+  const contractValue = Number(termins.data?.summary.contractValue ?? 0);
+  const terminPercent = (termin: CostTerminRow) => {
+    const percent =
+      termin.progressPercent !== null
+        ? Number(termin.progressPercent)
+        : contractValue > 0
+          ? (Number(termin.nominal) / contractValue) * 100
+          : 0;
+    return `${percent.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+  };
 
   // Kategori nonaktif yang sudah dipilih tetap ditampilkan agar bisa dipertahankan atau dilepas.
   const categoryChoices = [
@@ -105,131 +187,150 @@ export default function CostProjectDetailPage() {
             </div>
           ) : (
             <>
-              <section className="space-y-5 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <section
+                className="relative overflow-hidden rounded-xl bg-primary bg-cover bg-center p-5 text-white sm:p-6"
+                // Foto project belum ada; pakai gambar default. Bila file tidak ada, tampil gradasi biru saja.
+                style={{ backgroundImage: `linear-gradient(90deg, var(--primary) 0%, var(--primary) 25%, color-mix(in srgb, var(--primary) 15%, transparent) 60%, transparent 100%), url(${data.imageUrl ?? DEFAULT_PROJECT_IMAGE})` }}
+              >
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 space-y-1.5">
-                    <h1 className="text-xl font-semibold break-words text-ink">{data.name}</h1>
-                    <ProjectStatusBadge status={data.status} />
+                    <p className="text-sm text-white/85">Project Overview</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-h4 leading-tight font-bold break-words">{data.name}</h1>
+                      <span className="rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-medium">{COST_PROJECT_STATUS_LABEL[data.status]}</span>
+                    </div>
+                    {data.description && <p className="text-sm text-white/90">{data.description}</p>}
+                    <div className="flex flex-wrap gap-x-6 gap-y-1.5 pt-2 text-sm">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="size-4" />
+                        {formatProjectDate(data.startDate)} – {formatProjectDate(data.endDate)} ({projectDuration(data.startDate, data.endDate)})
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Wallet className="size-4" />
+                        {formatRupiah(Number(data.budget))}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <MapPin className="size-4" />
+                        {data.location || "-"}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    {canManage && (
-                      <>
-                        <Button type="button" variant="outline" onClick={() => setEditing(true)}>
-                          <Pencil className="size-4" />
-                          Ubah
-                        </Button>
-                        <Button type="button" variant="outline" className="text-danger hover:text-danger" onClick={() => setDeleting(true)}>
-                          <Trash2 className="size-4" />
-                          Hapus
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <Info label="Lokasi">{data.location || "-"}</Info>
-                  <Info label="Periode">
-                    {formatProjectDate(data.startDate)} – {formatProjectDate(data.endDate)}
-                  </Info>
-                  <Info label="Anggaran">{formatRupiah(Number(data.budget))}</Info>
-                  <Info label="Progress">
-                    <ProgressBar value={Number(data.progress)} />
-                  </Info>
-                  <Info label="Termin">{data.isTerminByProgress ? "Berdasarkan progress" : "Tidak berdasarkan progress"}</Info>
-                  <Info label="Dibuat oleh">{data.createdBy?.name || data.createdBy?.email || "-"}</Info>
-                  <div className="sm:col-span-2">
-                    <Info label="Deskripsi">{data.description || "-"}</Info>
-                  </div>
-                </dl>
-              </section>
-
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Section
-                  icon={Users}
-                  title="Anggota Proyek"
-                  count={data.members.length}
-                  action={
-                    canManage && (
-                      <Button type="button" variant="outline" size="sm" onClick={() => setPicking("members")}>
-                        Atur Anggota
+                  {canManage && (
+                    <div className="flex shrink-0 gap-2">
+                      <Button type="button" variant="outline" className="border-white bg-white text-primary hover:bg-white/90 hover:text-primary" onClick={() => setEditing(true)}>
+                        <Pencil className="size-4" />
+                        Edit Project
                       </Button>
-                    )
-                  }
-                >
-                  {data.members.length === 0 ? (
-                    <Empty>Belum ada anggota. {canManage ? "Tambahkan Project Manager atau Mandor yang bertugas." : ""}</Empty>
-                  ) : (
-                    <ul className="divide-y divide-neutral-focus">
-                      {data.members.map(({ id: memberId, user: member }) => (
-                        <li key={memberId} className="flex items-center justify-between gap-3 py-2.5">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-ink">{member.name || member.email}</p>
-                            <p className="truncate text-xs text-ink-muted">{member.email}</p>
-                          </div>
-                          <span className="shrink-0 text-xs text-ink-secondary">
-                            {ROLE_LABEL[member.role] ?? member.role}
-                            {!member.isActive && " · Nonaktif"}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Section>
-
-                <Section
-                  icon={Tags}
-                  title="Kategori CBS"
-                  count={data.categories.length}
-                  action={
-                    canManage && (
-                      <Button type="button" variant="outline" size="sm" onClick={() => setPicking("categories")}>
-                        Atur Kategori
+                      <Button type="button" variant="outline" className="border-danger bg-white text-danger hover:bg-white/90 hover:text-danger" onClick={() => setDeleting(true)}>
+                        <Trash2 className="size-4" />
+                        Delete
                       </Button>
-                    )
-                  }
-                >
-                  {data.categories.length === 0 ? (
-                    <Empty>Belum ada kategori CBS. {canManage ? "Pilih kategori yang akan dipakai untuk RAB proyek ini." : ""}</Empty>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {data.categories.map(({ id: rowId, category }) => (
-                        <span key={rowId} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-border px-3 py-1.5 text-sm text-ink">
-                          {category.name}
-                          <span className="text-xs text-ink-muted">
-                            {COST_CATEGORY_TYPE_LABEL[category.costType]}
-                            {!category.isActive && " · Nonaktif"}
-                          </span>
-                        </span>
-                      ))}
                     </div>
                   )}
-                </Section>
+                </div>
+              </section>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <StatCard icon={Wallet} label="Total Budget" value={formatRupiah(Number(data.budget))} />
+                <StatCard icon={ReceiptText} label="Total Realisasi Cost" value={money(report.data?.summary.actual)} loading={report.isLoading} />
+                <StatCard icon={ChartSpline} label="Total RAP" value={money(report.data?.summary.rab)} loading={report.isLoading} />
+                <StatCard icon={ChartColumn} label="Total Expense" value={money(report.data?.summary.pending)} loading={report.isLoading} />
+                <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
+                    <Ellipsis className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-primary">Progress</p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-focus" aria-hidden="true">
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+                      </div>
+                      <span className="text-sm font-semibold text-primary-pressed tabular-nums">{progress.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</span>
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              <Section icon={CalendarDays} title="Termin Information" subtitle="Project Milestone Schedule Information">
+                {!canPlan ? (
+                  <Empty>Anda tidak memiliki akses melihat termin.</Empty>
+                ) : termins.isLoading ? (
+                  <Skeleton className="h-24 rounded-xl" />
+                ) : terminRows.length === 0 ? (
+                  <Empty>Belum ada termin pada proyek ini.</Empty>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {terminRows.map((termin) => (
+                      <InfoTile
+                        key={termin.id}
+                        title={`${termin.label} (${terminPercent(termin)})`}
+                        description={termin.description || "-"}
+                        value={formatRupiah(Number(termin.nominal))}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Section>
+
+              <Section
+                icon={LayoutGrid}
+                title="Cost Breakdown Structure (CBS)"
+                subtitle="The CBS category used for this project's WBS"
+                action={
+                  canManage && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setPicking("categories")}>
+                      Atur Kategori
+                    </Button>
+                  )
+                }
+              >
+                {data.categories.length === 0 ? (
+                  <Empty>Belum ada kategori CBS. {canManage ? "Pilih kategori yang akan dipakai untuk RAB proyek ini." : ""}</Empty>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {data.categories.map(({ id: rowId, category }) => (
+                      <InfoTile
+                        key={rowId}
+                        title={category.name}
+                        description={`${COST_CATEGORY_TYPE_LABEL[category.costType]}${category.isActive ? "" : " · Nonaktif"}`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Section>
+
+              <Section icon={Files} title="Adendum Information" subtitle="Information Regarding Project Addendum Schedule">
+                {!canPlan ? (
+                  <Empty>Anda tidak memiliki akses melihat adendum.</Empty>
+                ) : termins.isLoading ? (
+                  <Skeleton className="h-24 rounded-xl" />
+                ) : adendumRows.length === 0 ? (
+                  <Link
+                    href={`/cost/projects/${data.id}/termin`}
+                    className="flex flex-col items-center rounded-lg border border-dashed border-neutral-border py-10 text-center transition-colors hover:bg-neutral-surface"
+                  >
+                    <FilePlus2 className="size-12 text-ink-subtle" strokeWidth={1.25} />
+                    <p className="mt-3 font-medium text-primary-pressed">Belum ada adendum pada proyek ini</p>
+                    <p className="mt-1 text-sm text-primary">Klik untuk menambah adendum</p>
+                  </Link>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {adendumRows.map((adendum) => (
+                      <InfoTile
+                        key={adendum.id}
+                        title={adendum.label}
+                        description={adendum.description || "-"}
+                        value={formatRupiah(Number(adendum.nominal))}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Section>
             </>
           )}
         </div>
 
-        {editing && data && <ProjectDialog project={data} onClose={() => setEditing(false)} />}
-        {picking === "members" && data && (
-          <SelectionDialog
-            title="Atur Anggota Proyek"
-            description="Pilih Project Manager atau Mandor aktif yang ditugaskan. Mandor hanya bisa melihat proyek tempat ia menjadi anggota."
-            options={(memberOptions.data ?? []).map((option) => ({
-              id: option.id,
-              label: option.name || option.email,
-              hint: `${ROLE_LABEL[option.role] ?? option.role} · ${option.email}`,
-            }))}
-            initial={data.members.map((member) => member.user.id)}
-            loading={memberOptions.isLoading}
-            error={memberOptions.isError ? errorMessage(memberOptions.error, "Gagal memuat daftar user.") : undefined}
-            emptyText="Belum ada user Project Manager atau Mandor aktif. Tambahkan lewat menu Tim."
-            saving={setMembers.isPending}
-            onSave={async (userIds) => {
-              await setMembers.mutateAsync({ id: data.id, userIds });
-            }}
-            onClose={() => setPicking(null)}
-          />
-        )}
+        {editing && data && <ProjectWizard project={data} onClose={() => setEditing(false)} />}
         {picking === "categories" && data && (
           <SelectionDialog
             title="Atur Kategori CBS"
@@ -258,9 +359,10 @@ export default function CostProjectDetailPage() {
               // Pesan error ditampilkan oleh mutation.
             }
           }}
-          title="Hapus Proyek"
-          description={`Hapus proyek "${data?.name ?? ""}"? Anggota dan pilihan kategori CBS proyek ini ikut terhapus. Tindakan ini tidak bisa dibatalkan.`}
-          confirmLabel="Hapus"
+          variant="split"
+          title="Delete Project?"
+          description="You are about to permanently delete the project data. This action cannot be undone, and all information associated with this project data will be lost."
+          confirmLabel="Delete"
           loading={remove.isPending}
         />
       </SidebarInset>

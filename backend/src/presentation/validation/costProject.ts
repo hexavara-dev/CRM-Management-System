@@ -1,6 +1,11 @@
 import type { CostProjectStatus } from '@prisma/client';
 import { parsePagination, parseSearch, validateBody, type FieldRule } from '../../infrastructure/utils/RequestValidation.js';
-import type { CostProjectFilters, CostProjectInput } from '../../usecases/cost/CostProjectUseCase.js';
+import type {
+  CostProjectFilters,
+  CostProjectImage,
+  CostProjectInput,
+  CostProjectTerminDraft,
+} from '../../usecases/cost/CostProjectUseCase.js';
 
 export const COST_PROJECT_STATUSES: readonly CostProjectStatus[] = ['ONGOING', 'FINISH', 'CLOSED', 'MAINTENANCE', 'CANCELED', 'HOLD'];
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,4 +72,56 @@ export function validateIdList(input: unknown, field: 'userIds' | 'categoryIds')
     throw new Error(`Invalid ${field}: setiap item harus berupa id`);
   }
   return ids as string[];
+}
+
+const MAX_TERMINS = 100;
+const MAX_MONEY = 999_999_999_999_999;
+export const COST_PROJECT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Request multipart mengirim data proyek sebagai JSON di field `data`; request JSON biasa dibaca apa adanya. */
+export function readProjectBody(body: unknown): unknown {
+  if (body && typeof body === 'object' && typeof (body as { data?: unknown }).data === 'string') {
+    try {
+      return JSON.parse((body as { data: string }).data);
+    } catch {
+      throw new Error('Invalid data: format JSON tidak valid');
+    }
+  }
+  return body;
+}
+
+/** Body wizard tambah proyek: data proyek + `termins` + `categoryIds` (keduanya opsional). */
+export function validateCostProjectSetup(input: unknown): {
+  project: CostProjectInput;
+  termins: CostProjectTerminDraft[];
+  categoryIds: string[];
+} {
+  const { termins = [], categoryIds = [], ...rest } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const project = validateCostProjectInput(rest);
+  if (!Array.isArray(termins)) throw new Error('termins must be an array');
+  if (termins.length > MAX_TERMINS) throw new Error(`termins must contain at most ${MAX_TERMINS} items`);
+  const drafts = termins.map((termin, index) => {
+    const body = validateBody(termin, {
+      description: { type: 'string', max: 255, nullable: true, allowEmpty: true },
+      nominal: { type: 'number', min: 0, max: MAX_MONEY, required: true },
+      progressPercent: { type: 'number', min: 0, max: 100, nullable: true },
+    });
+    const nominal = body.nominal as number;
+    if (Math.round(nominal * 100) !== nominal * 100) throw new Error(`Invalid termins: nominal termin ${index + 1} maksimal 2 angka desimal`);
+    return {
+      description: typeof body.description === 'string' ? body.description.trim() || null : null,
+      nominal,
+      progressPercent: typeof body.progressPercent === 'number' ? body.progressPercent : null,
+    };
+  });
+  return { project, termins: drafts, categoryIds: validateIdList({ categoryIds }, 'categoryIds') };
+}
+
+/** Foto proyek opsional: JPG, PNG, atau WEBP maksimal 5 MB. */
+export function validateCostProjectImage(file: Express.Multer.File | undefined): CostProjectImage | undefined {
+  if (!file) return undefined;
+  if (!COST_PROJECT_IMAGE_TYPES.includes(file.mimetype)) throw new Error('Invalid image: foto harus JPG, PNG, atau WEBP');
+  if (file.size > MAX_IMAGE_BYTES) throw new Error('Invalid image: ukuran foto maksimal 5 MB');
+  return { originalname: file.originalname, mimetype: file.mimetype, buffer: file.buffer };
 }

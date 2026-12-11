@@ -67,7 +67,7 @@ export default function CostOutPage() {
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title="Cost Control" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Cost Control"]} />
+        <PageHeader title="Project Cost Out" breadcrumbs={[...trail, data?.project.name ?? "Detail", "Project Cost Out"]} />
         <div className="space-y-4 p-4">
 
           {list.isLoading && !data ? (
