@@ -3,7 +3,7 @@ import {
   activeAdjustment,
   activeLogsForUnit,
   ancestorChain,
-  sellingPrice,
+  additionTotal,
   sumLogs,
   toDateValue,
   todayInPriceZone,
@@ -22,7 +22,9 @@ export type PricedUnit = {
 
 /**
  * Satu-satunya perhitungan harga jual unit:
- * harga dasar varian + seluruh komponen biaya tambahan varian.
+ * harga dasar disesuaikan (harga dasar varian + penyesuaian tipe/lokasi aktif + penyesuaian unit
+ * terbaru) + komponen biaya tambahan varian (persentase dari harga dasar varian).
+ * Harga yang ditetapkan di Pricing menggantikan harga dasar; biaya tambahan tetap ditambahkan.
  */
 export function computeUnitPrices<U extends PricedUnit, A extends AdjustmentRow>(
   units: U[],
@@ -43,6 +45,9 @@ export function computeUnitPrices<U extends PricedUnit, A extends AdjustmentRow>
     const adjustment = activeAdjustment(adjustmentsByUnit.get(unit.id) ?? [], day);
     const logTotal = sumLogs(activeLogs);
     const amount = adjustment?.amount ?? BigInt(0);
+    const additions = additionTotal(basePrice, unit.typeVariant.priceAdditions ?? []);
+    const officialBase = basePrice + logTotal;
+    const adjustedBasePrice = officialBase + amount;
     return {
       unit,
       activeLogs,
@@ -50,7 +55,12 @@ export function computeUnitPrices<U extends PricedUnit, A extends AdjustmentRow>
       basePrice,
       logTotal,
       amount,
-      price: sellingPrice(basePrice, unit.typeVariant.priceAdditions ?? []),
+      additionTotal: additions,
+      /** Harga dasar resmi tanpa penyesuaian unit; batas bawah harga dasar baru. */
+      officialBase,
+      /** Harga dasar setelah penyesuaian Pricing. */
+      adjustedBasePrice,
+      price: adjustedBasePrice + additions,
     };
   });
 }
@@ -77,9 +87,9 @@ export async function loadPriceLogs(db: Db, tenantId: string, units: PricedUnit[
   });
 }
 
-/** Harga jual hari ini (zona waktu harga) per ID unit, dengan beberapa query sekaligus. */
-export async function unitSellingPrices(db: Db, tenantId: string, units: PricedUnit[], day = todayInPriceZone()) {
-  if (units.length === 0) return new Map<string, bigint>();
+/** Rincian harga hari ini (zona waktu harga) per ID unit, dengan beberapa query sekaligus. */
+export async function unitPriceBreakdowns(db: Db, tenantId: string, units: PricedUnit[], day = todayInPriceZone()) {
+  if (units.length === 0) return new Map<string, { price: bigint; adjustedBasePrice: bigint; additionTotal: bigint }>();
   const [parents, logs, adjustments] = await Promise.all([
     loadCategoryParents(db, tenantId),
     loadPriceLogs(db, tenantId, units),
@@ -93,5 +103,16 @@ export async function unitSellingPrices(db: Db, tenantId: string, units: PricedU
       select: { unitId: true, amount: true, effectiveDate: true, approvedAt: true },
     }),
   ]);
-  return new Map(computeUnitPrices(units, parents, logs, adjustments, day).map(({ unit, price }) => [unit.id, price]));
+  return new Map(
+    computeUnitPrices(units, parents, logs, adjustments, day).map(({ unit, price, adjustedBasePrice, additionTotal }) => [
+      unit.id,
+      { price, adjustedBasePrice, additionTotal },
+    ])
+  );
+}
+
+/** Harga jual hari ini (zona waktu harga) per ID unit. */
+export async function unitSellingPrices(db: Db, tenantId: string, units: PricedUnit[], day = todayInPriceZone()) {
+  const breakdowns = await unitPriceBreakdowns(db, tenantId, units, day);
+  return new Map([...breakdowns].map(([id, row]) => [id, row.price]));
 }

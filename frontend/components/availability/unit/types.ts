@@ -21,6 +21,8 @@ export type UnitDetail = {
   landArea: string;
   price: number;
   basePrice: number;
+  /** Harga dasar setelah penyesuaian Pricing. */
+  adjustedBasePrice: number;
   priceAdditions: {
     id: string;
     name: string;

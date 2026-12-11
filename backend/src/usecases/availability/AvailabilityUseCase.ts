@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient, ProductCategoryType, ProductUnitStatus } from '@prisma/client';
-import { unitSellingPrices } from '../pricing/unitPrices.js';
+import { unitPriceBreakdowns, unitSellingPrices } from '../pricing/unitPrices.js';
 import { byLocationName } from '../product/catalogStructure.js';
 import { expireOverdueReservations } from '../reservation/reservationStatus.js';
 import {
@@ -59,6 +59,8 @@ const unitInclude = (tenantId: string) =>
 type AvailabilityUnit = Prisma.ProductUnitGetPayload<{ include: ReturnType<typeof unitInclude> }> & {
   /** Harga jual hari ini, sama dengan Pricing. */
   sellingPrice: number;
+  /** Harga dasar setelah penyesuaian Pricing (tanpa biaya tambahan). */
+  adjustedBasePrice: number;
 };
 type Summary = {
   total: number;
@@ -282,10 +284,12 @@ export class AvailabilityUseCase {
       }
     }
 
+    const sellingByProduct = await this.projectSellingPrices(tenantId, products.map((product) => product.id));
     const summary = emptySummary();
     const projectRows = products.map((product) => {
       const projectSummary = counts.get(product.id) ?? emptySummary();
-      const prices = product.variants
+      // Rentang harga = harga jual unit dari Pricing; proyek tanpa unit memakai harga varian.
+      const prices = sellingByProduct.get(product.id) ?? product.variants
         .flatMap((variant) => variant.typeVariants.map((typeVariant) => Number(typeVariant.currentPrice)))
         .filter(Number.isFinite);
       for (const key of Object.keys(summary) as (keyof Summary)[]) {
@@ -312,6 +316,37 @@ export class AvailabilityUseCase {
     });
 
     return { summary, projects: projectRows };
+  }
+
+  /**
+   * Harga jual unit (sama dengan Pricing) per proyek. Unit yang belum terjual didahulukan;
+   * bila semua sudah terjual, seluruh unit dipakai. Proyek tanpa unit tidak ada di map.
+   */
+  private async projectSellingPrices(tenantId: string, productIds: string[]) {
+    const result = new Map<string, number[]>();
+    if (!productIds.length) return result;
+    const units = await this.prisma.productUnit.findMany({
+      where: { tenantId, variant: { tenantId, productId: { in: productIds } } },
+      select: {
+        id: true,
+        status: true,
+        categoryId: true,
+        typeVariantId: true,
+        variant: { select: { productId: true } },
+        typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, select: { type: true, value: true } } } },
+      },
+    });
+    const prices = await unitSellingPrices(this.prisma, tenantId, units);
+    const grouped = new Map<string, { unsold: number[]; all: number[] }>();
+    for (const unit of units) {
+      const price = Number(prices.get(unit.id) ?? 0);
+      const row = grouped.get(unit.variant.productId) ?? { unsold: [], all: [] };
+      row.all.push(price);
+      if (unit.status !== 'SOLD') row.unsold.push(price);
+      grouped.set(unit.variant.productId, row);
+    }
+    for (const [productId, row] of grouped) result.set(productId, row.unsold.length ? row.unsold : row.all);
+    return result;
   }
 
   private async loadProject(tenantId: string, projectReference: string) {
@@ -371,10 +406,14 @@ export class AvailabilityUseCase {
       orderBy: { code: 'asc' },
       include: unitInclude(tenantId),
     });
-    const prices = await unitSellingPrices(this.prisma, tenantId, projectUnits);
+    const prices = await unitPriceBreakdowns(this.prisma, tenantId, projectUnits);
     const units = projectUnits
       .filter((unit) => hierarchy.categories.has(unit.categoryId))
-      .map((unit) => ({ ...unit, sellingPrice: Number(prices.get(unit.id) ?? 0) }));
+      .map((unit) => ({
+        ...unit,
+        sellingPrice: Number(prices.get(unit.id)?.price ?? 0),
+        adjustedBasePrice: Number(prices.get(unit.id)?.adjustedBasePrice ?? unit.typeVariant?.basePrice ?? 0),
+      }));
     const integrity = availabilityIntegrity(
       projectUnits.length - units.length,
       hierarchy.skippedCycleEdges
@@ -500,6 +539,7 @@ export class AvailabilityUseCase {
         variant: unit.typeVariant?.name ?? 'Default',
         price: unit.sellingPrice,
         basePrice: Number(unit.typeVariant?.basePrice ?? 0),
+        adjustedBasePrice: unit.adjustedBasePrice,
         location: location?.name ?? '—',
         locationLevel: location?.type ?? 'CATEGORY',
         locationPathIds: ancestorsOf(unit.categoryId, categories).map((category) => category.id),
@@ -668,6 +708,7 @@ export class AvailabilityUseCase {
       landArea: attributeLabel('surface_area') ?? '—',
       price,
       basePrice: Number(unit.typeVariant?.basePrice ?? 0),
+      adjustedBasePrice: unit.adjustedBasePrice,
       priceAdditions: (unit.typeVariant?.priceAdditions ?? []).map((addition) => ({
         ...addition,
         value: Number(addition.value),

@@ -59,21 +59,13 @@ function pricingVariant(unit: UnitWithVariant) {
   return unit.typeVariant ?? (unit.variant as unknown as UnitWithVariant['typeVariant']);
 }
 
-function priceAdditionTotal(basePrice: bigint, additions: { type: string; value: unknown }[] | undefined) {
-  return (additions ?? []).reduce(
-    (total, addition) =>
-      total + (addition.type === 'PERCENTAGE' ? (Number(basePrice) * Number(addition.value)) / 100 : Number(addition.value)),
-    0,
-  );
-}
-
-/** Harga dasar + biaya tambahan varian adalah batas bawah harga jual resmi. */
-function assertAtLeastOfficialPrice(priced: { unit: { code: string }; price: bigint }[], price: number) {
-  const below = priced.filter((row) => BigInt(price) < row.price);
+/** Harga dasar resmi (harga dasar varian + penyesuaian tipe/lokasi) adalah batas bawah harga dasar baru. */
+function assertAtLeastOfficialPrice(priced: { unit: { code: string }; officialBase: bigint }[], price: number) {
+  const below = priced.filter((row) => BigInt(price) < row.officialBase);
   if (!below.length) return;
-  const lowest = below.reduce((max, row) => (row.price > max ? row.price : max), BigInt(0));
+  const lowest = below.reduce((max, row) => (row.officialBase > max ? row.officialBase : max), BigInt(0));
   throw new Error(
-    `Harga jual tidak boleh lebih rendah dari harga jual resmi (${below.map((row) => row.unit.code).slice(0, 5).join(', ')}${below.length > 5 ? `, dan ${below.length - 5} lainnya` : ''}): minimal Rp ${new Intl.NumberFormat('id-ID').format(lowest)}.`
+    `Harga dasar tidak boleh lebih rendah dari harga dasar resmi (${below.map((row) => row.unit.code).slice(0, 5).join(', ')}${below.length > 5 ? `, dan ${below.length - 5} lainnya` : ''}): minimal Rp ${new Intl.NumberFormat('id-ID').format(lowest)}.`
   );
 }
 
@@ -168,7 +160,7 @@ export class UnitPriceUseCase {
     }
 
     const paths = await loadLocationPaths(this.prisma, tenantId, priced.map(({ unit }) => unit.categoryId));
-    const data = priced.map(({ unit, basePrice, logTotal, amount, price }) => ({
+    const data = priced.map(({ unit, basePrice, logTotal, amount, adjustedBasePrice, additionTotal, price }) => ({
       unitId: unit.id,
       code: unit.code,
       name: unit.name,
@@ -178,7 +170,8 @@ export class UnitPriceUseCase {
       typeVariant: { id: pricingVariant(unit).id, name: pricingVariant(unit).name },
       location: { ...unit.category, path: paths.get(unit.categoryId) ?? '' },
       basePrice,
-      priceAdditionTotal: priceAdditionTotal(basePrice, pricingVariant(unit).priceAdditions),
+      adjustedBasePrice,
+      priceAdditionTotal: additionTotal,
       priceLogTotal: logTotal,
       adjustment: amount,
       sellingPrice: price,
@@ -213,7 +206,7 @@ export class UnitPriceUseCase {
       where: { tenantId, unitId, status: 'PENDING' },
       include: { requestedBy: userSelect },
     });
-    const { activeLogs, adjustment, basePrice, logTotal, amount, price } = priced!;
+    const { activeLogs, adjustment, basePrice, logTotal, amount, adjustedBasePrice, additionTotal, price } = priced!;
     return {
       unitId: unit.id,
       code: unit.code,
@@ -224,7 +217,8 @@ export class UnitPriceUseCase {
       location: unit.category,
       date: day,
       basePrice,
-      priceAdditionTotal: priceAdditionTotal(basePrice, pricingVariant(unit).priceAdditions),
+      adjustedBasePrice,
+      priceAdditionTotal: additionTotal,
       priceLogs: activeLogs,
       priceLogTotal: logTotal,
       activeAdjustment: adjustment,
@@ -260,7 +254,7 @@ export class UnitPriceUseCase {
     const [priced] = await this.price(actor.tenantId, [unit], input.effectiveDate);
     assertAtLeastOfficialPrice([priced!], input.price);
     const data = this.adjustmentData(priced!, actor, input);
-    if (data.priceAfter === data.priceBefore) throw new Error('price must differ from the current selling price');
+    if (data.priceAfter === data.priceBefore) throw new Error('price must differ from the current base price');
 
     return this.prisma.$transaction(async (tx) => {
       const pending = await tx.unitPriceAdjustment.count({
@@ -278,25 +272,26 @@ export class UnitPriceUseCase {
 
   /**
    * Baris penyesuaian untuk satu unit yang sudah dihitung harganya.
-   * input.price adalah harga jual final yang diinginkan pada tanggal efektif. Yang
-   * disimpan adalah total penyesuaian unit (harga final - harga dasar - kenaikan
-   * tipe/blok aktif), sehingga rumus harga jual tetap berlaku.
+   * input.price adalah harga dasar baru yang menggantikan harga dasar pada tanggal efektif;
+   * biaya tambahan varian tetap ditambahkan di atasnya. Yang disimpan adalah total penyesuaian
+   * unit (harga dasar baru - harga dasar varian - kenaikan tipe/blok aktif).
    */
   private adjustmentData(
     priced: Awaited<ReturnType<UnitPriceUseCase['price']>>[number],
     actor: Actor,
     input: AdjustmentInput
   ) {
-    const { unit, price } = priced;
+    const { unit, adjustedBasePrice, officialBase } = priced;
     const priceAfter = BigInt(input.price);
-    const amount = priceAfter - price;
+    // Penyesuaian unit menggantikan yang lama, jadi dihitung dari harga dasar resmi.
+    const amount = priceAfter - officialBase;
     const minPrice = pricingVariant(unit).minPrice;
     const status: PriceAdjustmentStatus = needsApproval(priceAfter, minPrice) ? 'PENDING' : 'APPROVED';
     return {
       tenantId: actor.tenantId,
       unitId: unit.id,
       amount,
-      priceBefore: price,
+      priceBefore: adjustedBasePrice,
       priceAfter,
       minPrice,
       reason: input.reason,
@@ -339,7 +334,7 @@ export class UnitPriceUseCase {
     const rows = priced
       .map((p) => this.adjustmentData(p, actor, input))
       .filter((r) => r.priceAfter !== r.priceBefore);
-    if (rows.length === 0) throw new Error('price must differ from the current selling price of at least one unit');
+    if (rows.length === 0) throw new Error('price must differ from the current base price of at least one unit');
 
     const created = await this.prisma.$transaction(async (tx) => {
       const pending = await tx.unitPriceAdjustment.findMany({

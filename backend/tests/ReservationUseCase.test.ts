@@ -77,7 +77,7 @@ describe('ReservationUseCase tenant isolation', () => {
     ).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
 
-  it('uses the base price when there are no price additions', async () => {
+  it('uses the price lowered by Pricing as the minimum', async () => {
     const run = (price: number) => {
       const tx = {
         productUnit: {
@@ -93,7 +93,8 @@ describe('ReservationUseCase tenant isolation', () => {
       const prisma = { $transaction: jest.fn(async (action: (client: typeof tx) => unknown) => action(tx)) };
       return new ReservationUseCase(prisma as never).create({ unitId: 'unit-1', leadId: 'lead-1', price }, OWNER);
     };
-    await expect(run(480_000_000)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
+    // 500 jt dasar − 20 jt penyesuaian unit = 480 jt: lolos cek harga (lalu gagal karena unit tidak tersedia di mock).
+    await expect(run(480_000_000)).rejects.toThrow('Unit is not available');
     await expect(run(479_999_999)).rejects.toThrow('tidak boleh lebih rendah dari harga jual resmi');
   });
 

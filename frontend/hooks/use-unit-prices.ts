@@ -27,6 +27,8 @@ export interface UnitPriceRow {
   variant: Ref & { minPrice: number | null };
   location: Ref & { type: string; path?: string };
   basePrice: number;
+  /** Harga dasar setelah penyesuaian Pricing; biaya tambahan ditambahkan di atasnya. */
+  adjustedBasePrice: number;
   priceAdditionTotal: number;
   priceLogTotal: number;
   adjustment: number;
@@ -75,6 +77,7 @@ export interface UnitPriceDetail {
   location: Ref & { type: string; path?: string };
   date: string;
   basePrice: number;
+  adjustedBasePrice: number;
   priceAdditionTotal: number;
   priceLogs: { id: string; categoryId: string | null; adjustmentPrice: number; effectiveStart: string; endDate: string | null; reason: string }[];
   priceLogTotal: number;

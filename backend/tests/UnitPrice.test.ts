@@ -12,6 +12,7 @@ import {
   type PriceLogRow,
 } from '../src/usecases/pricing/priceRules.js';
 import { UnitPriceUseCase } from '../src/usecases/pricing/UnitPriceUseCase.js';
+import { computeUnitPrices } from '../src/usecases/pricing/unitPrices.js';
 import {
   parseUnitPriceFilters,
   validateAdjustment,
@@ -87,6 +88,11 @@ describe('price rules', () => {
     ])).toBe(big(459_500_000));
   });
 
+  it('adds active type/location logs and the latest unit adjustment to the selling price', () => {
+    const logTotal = sumLogs([{ adjustmentPrice: big(10_000_000) }, { adjustmentPrice: big(-2_000_000) }]);
+    expect(sellingPrice(big(450_000_000), [{ type: 'NOMINAL', value: big(5_000_000) }], logTotal, big(-3_000_000))).toBe(big(460_000_000));
+  });
+
   it('requires approval only below a configured minimum when approval is enabled', () => {
     expect(needsApproval(big(400), big(440), true)).toBe(true);
     expect(needsApproval(big(440), big(440), true)).toBe(false);
@@ -139,19 +145,35 @@ describe('UnitPriceUseCase.createAdjustment', () => {
     const active = { unitId: 'u-1', amount: big(40_000_000), effectiveDate: toDateValue('2026-01-01'), approvedAt: new Date(1) };
     const db = prisma({ adjustments: [active], logs: [log({ adjustmentPrice: big(10_000_000) })] });
     const row = (await new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(600_000_000))) as any;
-    expect(row.priceBefore).toBe(big(450_000_000));
+    // Harga jual saat ini = 450 jt dasar + 10 jt log + 40 jt penyesuaian unit aktif.
+    expect(row.priceBefore).toBe(big(500_000_000));
     expect(row.priceAfter).toBe(big(600_000_000));
-    // Penyesuaian manual adalah selisih dari harga resmi, bukan bagian dari harga resmi.
-    expect(row.amount).toBe(big(150_000_000));
+    // Penyesuaian baru menggantikan yang lama: selisih dari harga resmi (dasar + log), bukan dari harga jual.
+    expect(row.amount).toBe(big(140_000_000));
     expect(row.status).toBe('APPROVED');
     expect(row.approvedById).toBeUndefined();
     expect(row.tenantId).toBe('t-1');
   });
 
+  it('replaces the base price and keeps the price additions on top', async () => {
+    const ipl = { ...unit, typeVariant: { ...unit.typeVariant, basePrice: big(637_200_000), priceAdditions: [{ type: 'PERCENTAGE', value: 2 }] } };
+    const db = prisma({ unit: ipl });
+    const row = (await new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(700_000_000))) as any;
+    expect(row.priceBefore).toBe(big(637_200_000));
+    expect(row.priceAfter).toBe(big(700_000_000));
+    expect(row.amount).toBe(big(62_800_000));
+
+    const [priced] = computeUnitPrices([ipl], new Map(), [], [{ unitId: 'u-1', amount: row.amount, effectiveDate: toDateValue(today), approvedAt: null }], today);
+    expect(priced!.adjustedBasePrice).toBe(big(700_000_000));
+    // Biaya IPL 2% tetap dari harga dasar varian: 12.744.000.
+    expect(priced!.additionTotal).toBe(big(12_744_000));
+    expect(priced!.price).toBe(big(712_744_000));
+  });
+
   it('rejects a final price below the base price', async () => {
     const db = prisma();
     await expect(new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(449_999_999))).rejects.toThrow(
-      /tidak boleh lebih rendah dari harga jual resmi.*Rp 450\.000\.000/
+      /tidak boleh lebih rendah dari harga dasar resmi.*Rp 450\.000\.000/
     );
     expect(db.$transaction).not.toHaveBeenCalled();
   });
@@ -162,10 +184,14 @@ describe('UnitPriceUseCase.createAdjustment', () => {
     ).rejects.toThrow(/must differ/);
   });
 
-  it('stores a manual adjustment without changing the official price formula', async () => {
-    const row = (await new UnitPriceUseCase(prisma({ adjustments: [{ unitId: 'u-1', amount: big(10_000_000), effectiveDate: new Date('2020-01-01'), approvedAt: null }] }) as never).createAdjustment('u-1', actor, input(460_000_000))) as any;
+  it('counts the latest unit adjustment in the current price and allows lowering it back', async () => {
+    const adjusted = () => prisma({ adjustments: [{ unitId: 'u-1', amount: big(10_000_000), effectiveDate: new Date('2020-01-01'), approvedAt: null }] });
+    await expect(new UnitPriceUseCase(adjusted() as never).createAdjustment('u-1', actor, input(460_000_000))).rejects.toThrow(/must differ/);
+    const lowered = (await new UnitPriceUseCase(adjusted() as never).createAdjustment('u-1', actor, input(455_000_000))) as any;
+    expect(lowered).toMatchObject({ priceBefore: big(460_000_000), priceAfter: big(455_000_000), amount: big(5_000_000) });
+    const row = (await new UnitPriceUseCase(adjusted() as never).createAdjustment('u-1', actor, input(470_000_000))) as any;
     expect(row.status).toBe('APPROVED');
-    expect(row.priceAfter).toBe(big(460_000_000));
+    expect(row.priceAfter).toBe(big(470_000_000));
     expect(row.minPrice).toBe(big(440_000_000));
   });
 
@@ -240,7 +266,7 @@ describe('UnitPriceUseCase.createBulkAdjustment', () => {
     // Di bawah harga dasar salah satu unit: semua ditolak.
     await expect(
       new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000))
-    ).rejects.toThrow(/harga jual resmi \(U-3\): minimal Rp 450\.000\.000/);
+    ).rejects.toThrow(/harga dasar resmi \(U-3\): minimal Rp 450\.000\.000/);
     db.productUnit.findMany.mockResolvedValue([unit('u-1'), unit('u-2'), unit('u-3', { basePrice: 380_000_000 })]);
     const result = await new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000));
 
@@ -248,7 +274,7 @@ describe('UnitPriceUseCase.createBulkAdjustment', () => {
     expect(result.count).toBe(3);
     expect(result.data.map((r) => [r.code, r.priceBefore, r.priceAfter])).toEqual([
       ['U-1', big(350_000_000), big(400_000_000)],
-      ['U-2', big(350_000_000), big(400_000_000)],
+      ['U-2', big(360_000_000), big(400_000_000)],
       ['U-3', big(380_000_000), big(400_000_000)],
     ]);
     const created = db.tx.unitPriceAdjustment.create.mock.calls.map(([arg]) => (arg as { data: any }).data);

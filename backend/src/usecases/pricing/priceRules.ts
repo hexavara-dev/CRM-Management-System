@@ -102,13 +102,26 @@ export function sumLogs(logs: Pick<PriceLogRow, 'adjustmentPrice'>[]) {
   return logs.reduce((total, log) => total + log.adjustmentPrice, BigInt(0));
 }
 
-/** Harga resmi unit: harga dasar + seluruh komponen biaya tambahan varian. */
-export function sellingPrice(basePrice: bigint, additions: PriceAdditionRow[] = []) {
-  return basePrice + additions.reduce((total, addition) => {
+/** Total komponen biaya tambahan varian (persentase dihitung dari harga dasar). */
+export function additionTotal(basePrice: bigint, additions: PriceAdditionRow[] = []) {
+  return additions.reduce((total, addition) => {
     const value = Number(addition.value);
     const amount = addition.type === 'PERCENTAGE' ? Math.round(Number(basePrice) * value / 100) : Math.round(value);
     return total + BigInt(amount);
   }, BigInt(0));
+}
+
+/**
+ * Harga resmi unit (tanpa penyesuaian per unit): harga dasar + komponen biaya tambahan varian
+ * + penyesuaian harga tipe/lokasi yang aktif.
+ */
+export function officialPrice(basePrice: bigint, additions: PriceAdditionRow[] = [], logTotal = BigInt(0)) {
+  return basePrice + additionTotal(basePrice, additions) + logTotal;
+}
+
+/** Harga jual unit: harga resmi + penyesuaian unit terbaru yang berlaku. */
+export function sellingPrice(basePrice: bigint, additions: PriceAdditionRow[] = [], logTotal = BigInt(0), adjustment = BigInt(0)) {
+  return officialPrice(basePrice, additions, logTotal) + adjustment;
 }
 
 /**

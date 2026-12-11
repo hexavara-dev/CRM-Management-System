@@ -142,7 +142,6 @@ export default function PricingPage() {
         : undefined;
   const mixedPage = new Set(rows.map((row) => row.product.id)).size > 1;
   const selectableRows = lockedProject || !mixedPage ? rows.filter((row) => !lockReason(row)) : [];
-  const sellingPriceWithAdditions = (row: UnitPriceRow) => row.basePrice + row.priceAdditionTotal;
   const pageSelected = selectableRows.filter((row) => selected.has(row.unitId)).length;
   const toggleRows = (targets: UnitPriceRow[], checked: boolean) =>
     setSelected((current) => {
@@ -396,7 +395,12 @@ export default function PricingPage() {
                           <TableCell>
                             <UnitStatusBadge status={row.status} />
                           </TableCell>
-                          <TableCell className="text-right whitespace-nowrap">{formatPrice(row.basePrice)}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap">
+                            {formatPrice(row.adjustedBasePrice)}
+                            {row.adjustedBasePrice !== row.basePrice && (
+                              <p className="text-xs text-[#6b6b6b]">Awal {formatPrice(row.basePrice)}</p>
+                            )}
+                          </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             {row.priceAdditionTotal === 0 ? (
                               <span className="text-[#6b6b6b]">-</span>
@@ -407,7 +411,7 @@ export default function PricingPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right font-semibold whitespace-nowrap">
-                            {formatPrice(sellingPriceWithAdditions(row))}
+                            {formatPrice(row.sellingPrice)}
                           </TableCell>
                           <TableCell>
                             <DropdownMenu>
