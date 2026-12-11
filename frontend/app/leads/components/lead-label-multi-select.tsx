@@ -78,6 +78,8 @@ export function LeadLabelMultiSelect({
           <div className={cn("col-span-2 space-y-1.5", className)}>
             <LabelText>{label}</LabelText>
             <Popover
+              // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
+              modal
               open={open}
               onOpenChange={(next) => {
                 setOpen(next);
@@ -117,9 +119,6 @@ export function LeadLabelMultiSelect({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                portalContainer={triggerRef.current?.closest<HTMLElement>(
-                  "[data-slot='dialog-content']",
-                )}
                 className="z-[999] w-[var(--radix-popover-trigger-width)] p-2"
               >
                 <Input

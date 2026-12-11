@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ interface ConfirmModalProps {
   confirmLabel?: string;
   confirmDisabled?: boolean;
   children?: ReactNode;
+  /** "split": judul bergaris bawah dan dua tombol lebar sejajar (desain CBS). */
+  variant?: "default" | "split";
 }
 
 export function ConfirmModal({
@@ -36,24 +39,32 @@ export function ConfirmModal({
   confirmLabel = "Confirm",
   confirmDisabled = false,
   children,
+  variant = "default",
 }: ConfirmModalProps) {
+  const split = variant === "split";
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+      <AlertDialogContent className={cn(split && "gap-0 p-0 sm:max-w-xl")}>
+        <AlertDialogHeader className={cn(split && "gap-0")}>
+          <AlertDialogTitle className={cn(split && "w-full border-b border-neutral-border px-5 py-4 text-lg font-semibold text-ink")}>{title}</AlertDialogTitle>
+          <AlertDialogDescription className={cn(split && "px-5 pt-5 text-base text-ink")}>{description}</AlertDialogDescription>
           {children}
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
+        <AlertDialogFooter
+          className={cn(split && "mx-5 mt-5 mb-0 grid grid-cols-2 gap-3 rounded-none border-t border-neutral-border bg-transparent px-0 pt-5 pb-5 sm:grid")}
+        >
+          <AlertDialogCancel disabled={loading} className={cn(split && "h-11 border-primary text-primary hover:bg-primary-surface hover:text-primary")}>
+            {cancelLabel}
+          </AlertDialogCancel>
           <AlertDialogAction
             disabled={loading || confirmDisabled}
             onClick={(e) => {
               e.preventDefault();
               onConfirm();
             }}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className={cn(
+              split ? "h-11 bg-primary text-white hover:bg-primary-hover" : "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+            )}
           >
             {loading ? "Deleting..." : confirmLabel}
           </AlertDialogAction>

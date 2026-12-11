@@ -66,10 +66,10 @@ function Field({
           : "grid grid-cols-[88px_minmax(0,1fr)] items-start gap-2 text-xs"
       }
     >
-      <dt className={compact ? "text-[#667085]" : "text-[11px] text-[#667085]"}>
+      <dt className={compact ? "text-ink-tertiary" : "text-[11px] text-ink-tertiary"}>
         {label}
       </dt>
-      <dd className="min-w-0 break-words font-medium text-[#101828]">
+      <dd className="min-w-0 break-words font-medium text-ink">
         {value || "-"}
       </dd>
     </div>
@@ -84,7 +84,7 @@ function SurveyTypeImage({ src, alt }: { src?: string; alt: string }) {
       <div
         role="img"
         aria-label={`Foto ${alt} tidak tersedia`}
-        className="flex h-[110px] w-[160px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#D0D5DD] bg-[#F9FAFB] text-[#98A2B3]"
+        className="flex h-[110px] w-[160px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-neutral-border bg-neutral-surface text-ink-subtle"
       >
         <ImageOff className="size-6" />
         <span className="text-[10px]">Gambar tipe tidak tersedia</span>
@@ -116,12 +116,12 @@ function Card({
 }) {
   return (
     <section
-      className={`rounded-lg border border-[#E4E7EC] bg-white ${compact ? "p-3" : "p-4"} ${className}`}
+      className={`rounded-lg border border-neutral-border bg-white ${compact ? "p-3" : "p-4"} ${className}`}
     >
       <h2
-        className={`${compact ? "mb-3" : "mb-4"} flex items-center gap-2 text-sm font-bold text-[#101828]`}
+        className={`${compact ? "mb-3" : "mb-4"} flex items-center gap-2 text-sm font-bold text-ink`}
       >
-        <Icon className="size-4 text-[#0B63F6]" />
+        <Icon className="size-4 text-primary" />
         {title}
       </h2>
       {children}
@@ -190,7 +190,7 @@ function LeadStageProgress({
 
   if (ordered.length === 0) {
     return (
-      <p className="rounded-md border border-dashed border-[#D0D5DD] px-3 py-5 text-center text-xs text-[#667085]">
+      <p className="rounded-md border border-dashed border-neutral-border px-3 py-5 text-center text-xs text-ink-tertiary">
         Belum ada konfigurasi Pipeline Leads yang aktif.
       </p>
     );
@@ -209,31 +209,31 @@ function LeadStageProgress({
             <div key={stage.id} className="relative min-w-0 flex-1 text-center">
               {index > 0 && (
                 <span
-                  className={`absolute top-[7px] right-1/2 h-[2px] w-full ${reached ? "bg-[#22B573]" : "bg-[#D9E2F2]"}`}
+                  className={`absolute top-[7px] right-1/2 h-[2px] w-full ${reached ? "bg-[#22B573]" : "bg-primary/30"}`}
                 />
               )}
               <span
                 className={`relative z-10 mx-auto flex size-4 items-center justify-center rounded-full border-2 bg-white ${
                   completed
-                    ? "border-[#16A34A] bg-[#16A34A] text-white"
+                    ? "border-success bg-success text-white"
                     : current
-                      ? "border-[#1769FF] text-[#1769FF] ring-2 ring-[#D9E8FF]"
-                      : "border-[#C9D4E8]"
+                      ? "border-primary text-primary ring-2 ring-primary-surface"
+                      : "border-primary/30"
                 }`}
               >
                 {completed ? (
                   <Check className="size-2.5" strokeWidth={3.5} />
                 ) : current ? (
-                  <span className="size-1.5 rounded-full bg-[#1769FF]" />
+                  <span className="size-1.5 rounded-full bg-primary" />
                 ) : null}
               </span>
               <p
-                className={`mt-1.5 px-0.5 break-words text-[11px] font-semibold leading-4 ${current ? "text-[#1769FF]" : "text-[#101828]"}`}
+                className={`mt-1.5 px-0.5 break-words text-[11px] font-semibold leading-4 ${current ? "text-primary" : "text-ink"}`}
                 title={stage.name}
               >
                 {stage.name}
               </p>
-              <p className="h-4 truncate px-1 text-[10px] leading-4 text-[#475467]">
+              <p className="h-4 truncate px-1 text-[10px] leading-4 text-ink-secondary">
                 {changedAt ? date(changedAt) : ""}
               </p>
             </div>
@@ -241,8 +241,8 @@ function LeadStageProgress({
         })}
       </div>
 
-      <div className="mt-3 flex items-start gap-2 rounded-md bg-[#EAF4FF] px-3 py-2 text-[#102A56]">
-        <Info className="mt-0.5 size-4 shrink-0 text-[#1769FF]" />
+      <div className="mt-3 flex items-start gap-2 rounded-md bg-primary-surface px-3 py-2 text-ink">
+        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
         <div className="min-w-0 text-xs leading-4">
           <p className="font-semibold">{message.title}</p>
           <p>{message.detail}</p>
@@ -294,7 +294,7 @@ export function OverviewTab({
     <div className="grid items-start gap-3 xl:grid-cols-2">
       <div className="min-w-0 space-y-3">
         <Card title="Informasi Lead" icon={Info}>
-          <div className="grid min-w-0 gap-y-3 md:grid-cols-2 md:divide-x md:divide-[#EAECF0]">
+          <div className="grid min-w-0 gap-y-3 md:grid-cols-2 md:divide-x md:divide-neutral-border">
             <dl className="min-w-0 space-y-3 md:pr-6">
               <Field
                 label="Fase Leads"
@@ -379,10 +379,10 @@ export function OverviewTab({
           <LeadStageProgress lead={lead} stages={stages} />
         </Card>
         {surveyViewing && (
-          <section className="rounded-lg border border-[#E4E7EC] bg-white p-4">
+          <section className="rounded-lg border border-neutral-border bg-white p-4">
             <div className="mb-3 flex items-center gap-2">
-              <MapPin className="size-4 text-[#1769FF]" />
-              <h3 className="text-sm font-semibold text-[#102A56]">
+              <MapPin className="size-4 text-primary" />
+              <h3 className="text-sm font-semibold text-ink">
                 Informasi Survey
               </h3>
             </div>
@@ -392,7 +392,7 @@ export function OverviewTab({
                   {
                     label: "Status Survey",
                     value: (
-                      <span className="inline-flex rounded-md bg-[#DDF8E4] px-2 py-0.5 text-[11px] font-semibold text-[#16803A]">
+                      <span className="inline-flex rounded-md bg-success-bg px-2 py-0.5 text-[11px] font-semibold text-success">
                         {surveyViewing.status?.name || "Rencana Survey"}
                       </span>
                     ),
@@ -401,7 +401,7 @@ export function OverviewTab({
                     label: "Tanggal Rencana",
                     value: (
                       <span className="inline-flex items-center gap-2">
-                        <CalendarDays className="size-4 text-[#1769FF]" />
+                        <CalendarDays className="size-4 text-primary" />
                         {date(surveyViewing.scheduledAt)}
                       </span>
                     ),
@@ -417,10 +417,10 @@ export function OverviewTab({
                 ].map((row) => (
                   <div
                     key={row.label}
-                    className="grid grid-cols-[120px_1fr] items-center gap-2 border-b border-dashed border-[#E4E7EC] py-2 last:border-b-0"
+                    className="grid grid-cols-[120px_1fr] items-center gap-2 border-b border-dashed border-neutral-border py-2 last:border-b-0"
                   >
-                    <dt className="text-[#344054]">{row.label}</dt>
-                    <dd className="min-w-0 text-[#101828]">{row.value}</dd>
+                    <dt className="text-ink-secondary">{row.label}</dt>
+                    <dd className="min-w-0 text-ink">{row.value}</dd>
                   </div>
                 ))}
               </dl>
@@ -434,22 +434,22 @@ export function OverviewTab({
 
         <Card title="Catatan Terakhir" icon={FileText} compact>
           {latestNote ? (
-            <div className="flex items-start gap-2 rounded-md bg-[#FFF7DF] px-3 py-2 text-xs leading-4">
-              <FileText className="mt-0.5 size-4 shrink-0 text-[#F59E0B]" />
-              <p className="min-w-0 flex-1 text-[#344054]">
+            <div className="flex items-start gap-2 rounded-md bg-warning-bg px-3 py-2 text-xs leading-4">
+              <FileText className="mt-0.5 size-4 shrink-0 text-warning" />
+              <p className="min-w-0 flex-1 text-ink-secondary">
                 {latestNote.content}
               </p>
-              <p className="shrink-0 text-right text-[10px] font-semibold text-[#344054]">
+              <p className="shrink-0 text-right text-[10px] font-semibold text-ink-secondary">
                 {date(latestNoteActivity?.createdAt)}
                 {latestNoteActivity?.actorId && (
-                  <span className="block font-medium text-[#1769FF]">
+                  <span className="block font-medium text-primary">
                     Aktivitas Lead
                   </span>
                 )}
               </p>
             </div>
           ) : (
-            <div className="flex min-h-12 items-center justify-center rounded-md border border-dashed border-[#E8DFCA] bg-[#FFFCF5] px-3 text-center text-xs text-[#667085]">
+            <div className="flex min-h-12 items-center justify-center rounded-md border border-dashed border-[#E8DFCA] bg-warning-bg px-3 text-center text-xs text-ink-tertiary">
               Belum ada catatan.
             </div>
           )}

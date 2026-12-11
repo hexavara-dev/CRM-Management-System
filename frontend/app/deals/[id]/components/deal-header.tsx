@@ -52,32 +52,32 @@ export function DealHeader({
     : "Customer tidak tersedia";
 
   return (
-    <header className="border-b border-[#EAECF0] bg-white px-4 py-3">
-      <div className="mb-3 flex items-center gap-2 text-xs text-[#667085]">
+    <header className="border-b border-neutral-border bg-white px-4 py-3">
+      <div className="mb-3 flex items-center gap-2 text-xs text-ink-tertiary">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
-        <Link href="/deals" className="hover:text-[#1570EF]">
+        <Link href="/deals" className="hover:text-primary">
           Deals
         </Link>
         <span>›</span>
-        <span className="font-semibold text-[#344054]">Detail Deal</span>
+        <span className="font-semibold text-ink-secondary">Detail Deal</span>
       </div>
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#EFF8FF] text-[#1570EF]">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-surface text-primary">
             <Home className="size-6" />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-lg font-semibold text-[#101828]">
+              <h1 className="truncate text-lg font-semibold text-ink">
                 {name}
               </h1>
-              <span className="rounded-full bg-[#EFF8FF] px-2 py-0.5 text-[10px] font-semibold text-[#175CD3]">
+              <span className="rounded-full bg-primary-surface px-2 py-0.5 text-[10px] font-semibold text-primary">
                 {deal.status?.name || "Aktif"}
               </span>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#667085]">
-              {deal.refCode && <span className="font-medium text-[#475467]">{deal.refCode}</span>}
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-tertiary">
+              {deal.refCode && <span className="font-medium text-ink-secondary">{deal.refCode}</span>}
               <span className="flex items-center gap-1">
                 <Phone className="size-3" />
                 {customer?.phoneNumber || "—"}
@@ -86,7 +86,7 @@ export function DealHeader({
                 <Link
                   href={`/leads/${deal.leadId}`}
                   title="Buka Lead asal Deal ini"
-                  className="flex items-center gap-1 hover:text-[#1570EF]"
+                  className="flex items-center gap-1 hover:text-primary"
                 >
                   <UserRound className="size-3" />
                   Dari Lead
@@ -106,10 +106,10 @@ export function DealHeader({
             disabled={isLost}
             className={
               isLost
-                ? "bg-[#98A2B3] text-white opacity-100 hover:bg-[#98A2B3]"
+                ? "bg-ink-subtle text-white opacity-100 hover:bg-ink-subtle"
                 : hasPendingLost
-                  ? "bg-[#F79009] hover:bg-[#DC6803]"
-                  : "bg-[#D92D20] hover:bg-[#B42318]"
+                  ? "bg-[#F79009] hover:bg-warning"
+                  : "bg-danger hover:bg-danger-pressed"
             }
           >
             <LockKeyhole className="mr-1.5 size-4" />

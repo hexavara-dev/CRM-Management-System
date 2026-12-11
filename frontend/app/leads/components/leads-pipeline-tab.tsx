@@ -62,12 +62,12 @@ function PipelineCard({ lead, overlay = false }: { lead: Lead; overlay?: boolean
       {...(!overlay ? sortable.attributes : {})}
       {...(!overlay ? sortable.listeners : {})}
       onClick={() => !overlay && router.push(`/leads/${lead.id}`)}
-      className={cn("cursor-grab rounded-lg border border-[#E4E7EC] bg-white p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-60 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}
+      className={cn("cursor-grab rounded-lg border border-neutral-border bg-white p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-60 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}
     >
       <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-[#101828]">{name}</p>
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-[10px] text-[#475467]">
-            <span className="max-w-24 truncate rounded bg-[#E7F0FF] px-1 py-0.5 font-medium text-[#0B63F6]" title={lead.project?.name}>{lead.project?.name || lead.location?.name || "-"}</span>
+          <p className="truncate text-xs font-semibold text-ink">{name}</p>
+          <p className="mt-1 flex min-w-0 items-center gap-1 text-[10px] text-ink-secondary">
+            <span className="max-w-24 truncate rounded bg-primary-surface px-1 py-0.5 font-medium text-primary" title={lead.project?.name}>{lead.project?.name || lead.location?.name || "-"}</span>
             <span aria-hidden="true">|</span>
             <span className="truncate">{lead.source?.name || "-"}</span>
           </p>
@@ -77,12 +77,12 @@ function PipelineCard({ lead, overlay = false }: { lead: Lead; overlay?: boolean
                 const color = resolvePipelineColor(label.color, "#667085");
                 return <span key={label.id} className="max-w-20 truncate rounded px-1 py-0.5 text-[10px] font-medium" style={{ backgroundColor: color, color: pipelineTextColor(color) }} title={label.name}>{label.name}</span>;
               })}
-              {(lead.labels ?? []).length > 2 && <span className="text-[10px] text-[#475467]">+{(lead.labels ?? []).length - 2}</span>}
+              {(lead.labels ?? []).length > 2 && <span className="text-[10px] text-ink-secondary">+{(lead.labels ?? []).length - 2}</span>}
             </div>
           )}
-          <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[#475467]">
+          <p className="mt-1.5 flex items-center gap-1 text-[10px] text-ink-secondary">
             <Phone className="size-3" /> Last Contact:
-            <span className="rounded bg-[#F2F4F7] px-1 py-0.5 font-medium text-[#344054]">{contactAge(lead)}</span>
+            <span className="rounded bg-neutral-focus px-1 py-0.5 font-medium text-ink-secondary">{contactAge(lead)}</span>
           </p>
       </div>
     </article>
@@ -113,9 +113,9 @@ function StageLane({ stage, leads, expanded, onToggle, fitViewport, visibleColum
           {isTarget && <div className={cn("grid min-h-24 place-items-center rounded-lg border-2 border-dashed px-2 text-center text-xs font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : dropState === "evidence" ? "border-amber-400/60 bg-amber-50 text-amber-800" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Lead" : dropState === "evidence" ? "Lepaskan untuk mengisi evidence fase ini" : "Fase ini tidak dapat dilompati"}</div>}
           {shown.map((lead) => <PipelineCard key={lead.id} lead={lead} />)}
         </SortableContext>
-        {leads.length === 0 && !isTarget && <p className="px-2 py-10 text-center text-xs text-[#98A2B3]">Belum ada Lead</p>}
+        {leads.length === 0 && !isTarget && <p className="px-2 py-10 text-center text-xs text-ink-subtle">Belum ada Lead</p>}
         {(remaining > 0 || expanded) && leads.length > 3 && (
-          <button type="button" onClick={onToggle} className="px-1 py-1 text-xs font-semibold text-[#0B63F6]">
+          <button type="button" onClick={onToggle} className="px-1 py-1 text-xs font-semibold text-primary">
             {expanded ? "Tampilkan lebih sedikit" : `+ ${remaining} lead lainnya`}
           </button>
         )}

@@ -26,14 +26,75 @@
   --color-surface: #f5f9fd;
 
   /* Design system: semantic */
-  --color-success: #16a344;
-  --color-success-bg: #dcfce7;
-  --color-warning: #f59e0b;
-  --color-warning-bg: #fef3c7;
-  --color-danger: #dc2626;
-  --color-danger-bg: #fee2e2;
+  --color-success: #12833b;
+  --color-success-bg: #e7f6ec;
+  --color-warning: #b54708;
+  --color-warning-bg: #fef4e6;
+  --color-danger: #d64545;
+  --color-danger-bg: #fdecec;
   --color-info: #0284c7;
   --color-info-bg: #e0f2fe;
+
+  /* Design system: interaction states (main/bg tetap memakai token di atas). */
+  --color-primary-surface: #e8f3fb;
+  --color-primary-focus: #7ecffc;
+  --color-primary-border: #009df8;
+  --color-primary-hover: #166ea6;
+  --color-primary-pressed: #00438a;
+
+  --color-neutral-main: #acacac;
+  --color-neutral-surface: #f8fafc;
+  --color-neutral-focus: #f2f4f7;
+  --color-neutral-border: #e4e4e7;
+  --color-neutral-hover: #8f8f8f;
+  --color-neutral-pressed: #4f4f4f;
+
+  --color-info-focus: #b3f1fd;
+  --color-info-border: #8ce2fb;
+  --color-info-hover: #2f8dd0;
+  --color-info-pressed: #0c3574;
+
+  --color-success-focus: #cbf7ac;
+  --color-success-border: #a3e87e;
+  --color-success-hover: #0f6e31;
+  --color-success-pressed: #085610;
+
+  --color-warning-focus: #fff8b4;
+  --color-warning-border: #fff48e;
+  --color-warning-hover: #b7a222;
+  --color-warning-pressed: #7a680d;
+
+  --color-danger-focus: #f5dad7;
+  --color-danger-border: #eec1bc;
+  --color-danger-hover: #bf3a3a;
+  --color-danger-pressed: #b42318;
+
+  /* Teks: warna yang sudah dipakai konsisten di CRM dan CBS. */
+  --color-ink: #1f1f1f;
+  --color-ink-secondary: #475467;
+  --color-ink-muted: #6b6b6b;
+  --color-ink-tertiary: #667085;
+  --color-ink-subtle: #98a2b3;
+
+  /* Design system: type scale (letter spacing 0). */
+  --text-hero: 64px;
+  --text-h1: 48px;
+  --text-h2: 40px;
+  --text-h3: 32px;
+  --text-h4: 28px;
+  --text-body-lg: 24px;
+  --text-body-md: 20px;
+  --text-body-sm: 18px;
+  --text-caption-lg: 16px;
+  --text-caption-md: 14px;
+  --text-caption-sm: 12px;
+  --text-caption-xs: 10px;
+
+  /* Design system: padding (kelipatan 4). */
+  --spacing-pad-sm: 12px;
+  --spacing-pad-md: 16px;
+  --spacing-pad-lg: 20px;
+  --spacing-pad-xl: 40px;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

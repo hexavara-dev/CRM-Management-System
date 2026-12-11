@@ -36,10 +36,10 @@ export type { LocationNode } from "./location-tree";
 const LEVEL_SUGGESTIONS = ["Cluster", "Zone", "Block", "Tower", "Floor"];
 /** Kolom status di daftar sublokasi; Booked dihitung sebagai Reserved. */
 const CHILD_STATUSES = [
-  { label: "Available", statuses: ["Available"], className: "bg-[#E7F8EC] text-[#12833B]" },
-  { label: "Reserved", statuses: ["Reserved", "Booked"], className: "bg-[#FFF4DB] text-[#B54708]" },
-  { label: "Sold", statuses: ["Sold"], className: "bg-[#FDECEC] text-[#D64545]" },
-  { label: "Blocked", statuses: ["Blocked"], className: "bg-[#F2F4F7] text-[#667085]" },
+  { label: "Available", statuses: ["Available"], className: "bg-[#E7F8EC] text-success" },
+  { label: "Reserved", statuses: ["Reserved", "Booked"], className: "bg-[#FFF4DB] text-warning" },
+  { label: "Sold", statuses: ["Sold"], className: "bg-danger-bg text-danger" },
+  { label: "Blocked", statuses: ["Blocked"], className: "bg-neutral-focus text-ink-tertiary" },
 ];
 const UNIT_CODE_SORTER = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 
@@ -180,13 +180,13 @@ export function HierarchyStep({
   const rowActions = (n: LocationNode) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Aksi lokasi" className="ml-auto cursor-pointer rounded p-1 hover:bg-[#E4E4E7]">
+        <button type="button" aria-label="Aksi lokasi" className="ml-auto cursor-pointer rounded p-1 hover:bg-neutral-border">
           <MoreVertical className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => openEdit(n)}>Edit</DropdownMenuItem>
-        <DropdownMenuItem className="text-[#D64545]" onSelect={() => {
+        <DropdownMenuItem className="text-danger" onSelect={() => {
           if (kids(n.id).length > 0) {
             toast.error(`Level ${n.name} belum bisa dihapus karena masih memiliki level di bawahnya. Hapus level di bawahnya terlebih dahulu.`);
             return;
@@ -219,15 +219,15 @@ export function HierarchyStep({
   return (
     <section className="space-y-4">
       <div>
-        <h3 className="text-base font-semibold text-[#1f1f1f]">Location Hierarchy Setup</h3>
-        <p className="text-xs text-[#6b6b6b]">Set up the project structure, add hierarchical levels (e.g., Cluster, Zone, Block, Tower, etc.), and manage the data.</p>
+        <h3 className="text-base font-semibold text-ink">Location Hierarchy Setup</h3>
+        <p className="text-xs text-ink-muted">Set up the project structure, add hierarchical levels (e.g., Cluster, Zone, Block, Tower, etc.), and manage the data.</p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="flex h-[70vh] min-h-[420px] max-h-[600px] flex-col rounded-lg border border-[#E4E4E7] p-4">
+        <div className="flex h-[70vh] min-h-[420px] max-h-[600px] flex-col rounded-lg border border-neutral-border p-4">
           <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1f1f1f]">Project Location Structure</span>
-            <Button type="button" variant="outline" onClick={() => openAdd(selectedId)} disabled={selected.id === ROOT && holdsUnits(ROOT)} title={selected.id === ROOT && holdsUnits(ROOT) ? "Hapus atau pindahkan unit langsung sebelum menambahkan level lokasi." : undefined} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+            <span className="text-xs font-semibold text-ink">Project Location Structure</span>
+            <Button type="button" variant="outline" onClick={() => openAdd(selectedId)} disabled={selected.id === ROOT && holdsUnits(ROOT)} title={selected.id === ROOT && holdsUnits(ROOT) ? "Hapus atau pindahkan unit langsung sebelum menambahkan level lokasi." : undefined} className="h-8 gap-1 rounded-lg border-primary bg-primary-surface px-3 text-xs text-primary hover:bg-[#d6eaf6]">
               <Plus className="size-3.5" />
               Add Level
             </Button>
@@ -238,17 +238,17 @@ export function HierarchyStep({
           </ScrollArea>
         </div>
 
-        <div className="flex h-[70vh] min-h-[420px] max-h-[600px] flex-col gap-3 rounded-lg border border-[#E4E4E7] p-4">
+        <div className="flex h-[70vh] min-h-[420px] max-h-[600px] flex-col gap-3 rounded-lg border border-neutral-border p-4">
           <div className="shrink-0">
-            <h4 className="text-xs font-semibold text-[#1f1f1f]">Detail</h4>
-            <p className="text-[11px] text-[#6b6b6b]">Manage the selected location information and add child locations under it</p>
+            <h4 className="text-xs font-semibold text-ink">Detail</h4>
+            <p className="text-[11px] text-ink-muted">Manage the selected location information and add child locations under it</p>
           </div>
 
-          <div className="shrink-0 rounded-lg border border-[#E4E4E7] p-3">
+          <div className="shrink-0 rounded-lg border border-neutral-border p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <Folder className="size-5 shrink-0 text-[#1980C0]" />
-                <span className="truncate text-sm font-semibold text-[#1f1f1f]">{selected.name}</span>
+                <Folder className="size-5 shrink-0 text-primary" />
+                <span className="truncate text-sm font-semibold text-ink">{selected.name}</span>
               </div>
               {selected.id !== ROOT && (
                 <div className="flex gap-2">
@@ -262,7 +262,7 @@ export function HierarchyStep({
                       return;
                     }
                     setPendingDelete(selected);
-                  }} className="h-8 gap-1 border-[#D64545] bg-[#FDECEC] px-4 text-xs text-[#D64545] hover:bg-[#fbd9d9]">
+                  }} className="h-8 gap-1 border-danger bg-danger-bg px-4 text-xs text-danger hover:bg-[#fbd9d9]">
                     <Trash2 className="size-3" />
                     Delete
                   </Button>
@@ -279,15 +279,15 @@ export function HierarchyStep({
           {children.length > 0 && (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               <div className="flex shrink-0 items-baseline justify-between gap-3">
-                <h4 className="text-sm font-semibold text-[#1f1f1f]">Daftar {children[0].level}</h4>
-                <p className="text-xs text-[#667085]">
+                <h4 className="text-sm font-semibold text-ink">Daftar {children[0].level}</h4>
+                <p className="text-xs text-ink-tertiary">
                   {totalUnits(selected.id)} unit dibuat
                   {selectedUnits.length > 0 && `, ${selectedUnits.length} langsung di ${selected.name}`}
                 </p>
               </div>
-              <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-[#E4E4E7]">
+              <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-border">
                 <table className="w-full min-w-[600px] text-left text-xs">
-                  <thead className="sticky top-0 z-10 bg-surface text-[#1f1f1f]">
+                  <thead className="sticky top-0 z-10 bg-surface text-ink">
                     <tr>
                       {["Lokasi", "Sublokasi", "Unit", ...CHILD_STATUSES.map(({ label }) => label), ""].map((heading, index) => (
                         <th key={heading || index} className={cn("h-10 whitespace-nowrap px-3 font-medium", index > 1 && "text-center")}>{heading}</th>
@@ -296,24 +296,24 @@ export function HierarchyStep({
                   </thead>
                   <tbody>
                     {childRows.map(({ node, sub, total, counts }) => (
-                      <tr key={node.id} onClick={() => openChild(node.id)} className="cursor-pointer border-t border-[#EDEDED] hover:bg-[#F8FAFC]">
+                      <tr key={node.id} onClick={() => openChild(node.id)} className="cursor-pointer border-t border-[#EDEDED] hover:bg-neutral-surface">
                         <td className="px-3 py-2.5">
-                          <button type="button" className="flex cursor-pointer items-center gap-2 text-left font-medium text-[#1f1f1f] hover:text-[#1980C0]">
-                            <Folder className="size-4 shrink-0 text-[#1980C0]" />
+                          <button type="button" className="flex cursor-pointer items-center gap-2 text-left font-medium text-ink hover:text-primary">
+                            <Folder className="size-4 shrink-0 text-primary" />
                             <span>
                               {node.name}
-                              <span className="block text-[11px] font-normal text-[#667085]">{node.level}</span>
+                              <span className="block text-[11px] font-normal text-ink-tertiary">{node.level}</span>
                             </span>
                           </button>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-[#475467]">{sub}</td>
-                        <td className="px-3 py-2.5 text-center font-semibold text-[#1f1f1f]">{total}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-ink-secondary">{sub}</td>
+                        <td className="px-3 py-2.5 text-center font-semibold text-ink">{total}</td>
                         {CHILD_STATUSES.map(({ label, className }, index) => (
                           <td key={label} className="px-3 py-2.5 text-center">
                             <span className={cn("inline-block min-w-9 rounded-md px-2 py-0.5 font-medium", className)}>{counts[index]}</span>
                           </td>
                         ))}
-                        <td className="px-3 py-2.5 text-right"><ChevronRight className="ml-auto size-4 text-[#667085]" /></td>
+                        <td className="px-3 py-2.5 text-right"><ChevronRight className="ml-auto size-4 text-ink-tertiary" /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -325,7 +325,7 @@ export function HierarchyStep({
           {(canManageUnits || selectedUnits.length > 0) && (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
               <div className="flex shrink-0 items-center justify-between gap-3">
-                <h4 className="text-sm font-semibold text-[#1f1f1f]">
+                <h4 className="text-sm font-semibold text-ink">
                   {canManageUnits ? "Daftar Unit" : `Unit langsung di ${selected.name}`}
                 </h4>
                 <div className="flex items-center gap-2">
@@ -333,13 +333,13 @@ export function HierarchyStep({
                     <ArrowUpDown className="size-3.5" />
                     Sort Unit
                   </Button>
-                  {canManageUnits && <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-3 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+                  {canManageUnits && <Button type="button" variant="outline" onClick={() => setUnitOpen(true)} className="h-8 gap-1 rounded-lg border-primary bg-primary-surface px-3 text-xs text-primary hover:bg-[#d6eaf6]">
                     <Plus className="size-3.5" />
                     Add Unit
                   </Button>}
                 </div>
               </div>
-              <ScrollArea className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]">
+              <ScrollArea className="min-h-0 flex-1 rounded-lg border border-neutral-border">
                 <div className="min-w-0 overflow-hidden">
                 <table className="w-full table-fixed text-xs">
                   <colgroup>
@@ -351,13 +351,13 @@ export function HierarchyStep({
                   <thead className="sticky top-0 z-10 bg-surface">
                     <tr className="border-b">
                       {["No Unit", "Type", "Status Unit", "Action"].map((h) => (
-                        <th key={h} className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-[#1f1f1f]", h === "Action" && "text-center")}>{h}</th>
+                        <th key={h} className={cn("h-10 whitespace-nowrap px-3 text-left text-xs font-medium text-ink", h === "Action" && "text-center")}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {selectedUnits.length === 0 ? (
-                      <tr><td colSpan={4} className="h-20 text-center text-[#9CA3AF]">Belum ada unit di lokasi ini.</td></tr>
+                      <tr><td colSpan={4} className="h-20 text-center text-ink-subtle">Belum ada unit di lokasi ini.</td></tr>
                     ) : (
                       selectedUnits.map((u) => (
                         <tr key={u.id} className="border-b last:border-0">
@@ -376,7 +376,7 @@ export function HierarchyStep({
                             )}
                           </td>
                           <td className="px-2 py-3 text-center">
-                            <button type="button" aria-label="Delete unit" onClick={() => onUnitsChange(units.filter((x) => x.id !== u.id))} className="cursor-pointer rounded p-1 text-[#D64545] hover:bg-[#FDECEC]">
+                            <button type="button" aria-label="Delete unit" onClick={() => onUnitsChange(units.filter((x) => x.id !== u.id))} className="cursor-pointer rounded p-1 text-danger hover:bg-danger-bg">
                               <Trash2 className="size-3.5" />
                             </button>
                           </td>
@@ -462,7 +462,7 @@ export function HierarchyStep({
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setDraft(null)} className="h-9 text-xs">Cancel</Button>
-                <Button type="submit" disabled={!draft.level} className="h-9 bg-[#1980C0] text-xs text-white hover:bg-[#166ea6]">Save</Button>
+                <Button type="submit" disabled={!draft.level} className="h-9 bg-primary text-xs text-white hover:bg-primary-hover">Save</Button>
               </DialogFooter>
             </form>
           )}

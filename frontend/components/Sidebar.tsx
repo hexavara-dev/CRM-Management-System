@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { usePathname } from "next/navigation";
+import { CostProjectNav, costProjectIdFromPath } from "@/components/CostProjectNav";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +34,7 @@ import {
   CalendarDays,
   Columns3,
   GitBranch,
+  HardHat,
   Handshake,
   ListChecks,
   Settings2,
@@ -48,7 +50,13 @@ import {
   ChartColumn,
   ChevronDown,
   ChevronRight,
+  Construction,
+  Database,
   ClipboardList,
+  CircleDollarSign,
+  Landmark,
+  ArrowLeftRight,
+  Tags,
   CreditCard,
   DollarSign,
   FileClock,
@@ -75,6 +83,8 @@ export type MenuItem = {
   badge?: string | number;
   isActive?: boolean;
   visible?: boolean;
+  /** Label kecil di atas submenu ini (mis. "Master Data" di dalam Finance); tampil saat berganti dari submenu sebelumnya. */
+  section?: string;
   /** Submenu items. When set, the item toggles instead of navigating. */
   children?: Omit<MenuItem, "children">[];
 };
@@ -128,6 +138,14 @@ function isPathActive(pathname: string, url: string) {
   return url === "/" ? pathname === "/" : pathname.startsWith(url);
 }
 
+/** Menu aktif kecuali ada menu sejajar yang URL-nya lebih spesifik dan juga cocok (mis. /cost vs /cost/master). */
+function isMostSpecificActive(pathname: string, item: MenuItem, siblings: MenuItem[]) {
+  if (!isPathActive(pathname, item.url)) return false;
+  return !siblings.some(
+    (other) => other !== item && other.visible && other.url.length > item.url.length && isPathActive(pathname, other.url),
+  );
+}
+
 function isSubmenuPathActive(pathname: string, url: string) {
   return pathname === url;
 }
@@ -139,7 +157,7 @@ function NavParentItem({
   item: MenuItem;
   pathname: string;
 }) {
-  const children = item.children ?? [];
+  const children = (item.children ?? []).filter((child) => child.visible !== false);
   const hasActiveChild = children.some((child) => isPathActive(pathname, child.url));
   const [open, setOpen] = React.useState(hasActiveChild);
 
@@ -158,8 +176,12 @@ function NavParentItem({
         </Collapsible.Trigger>
         <Collapsible.Content>
           <SidebarMenuSub className="mx-0 mt-1 border-l-0 px-0 py-0">
-            {children.map((child) => (
-              <SidebarMenuSubItem key={child.title}>
+            {children.map((child, index) => (
+              <React.Fragment key={child.title}>
+              {child.section && child.section !== children[index - 1]?.section && (
+                <li className="px-2 pt-2 pb-1 text-xs text-ink-muted">{child.section}</li>
+              )}
+              <SidebarMenuSubItem>
                 <SidebarMenuSubButton
                   asChild
                   className={NAV_SUB_BUTTON_CLASS}
@@ -171,6 +193,7 @@ function NavParentItem({
                   </Link>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
+              </React.Fragment>
             ))}
           </SidebarMenuSub>
         </Collapsible.Content>
@@ -194,6 +217,7 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
 export function buildMenuSections(admin: boolean, permissions?: string[]): MenuSection[] {
   const can = (permission: string) => permissions ? permissions.includes(permission) : admin;
+  const hasCostAccess = permissions ? permissions.some((permission) => permission.startsWith("cost.")) : admin;
   return [
     {
       visible: true,
@@ -251,7 +275,8 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
     },
     {
       label: "CRM",
-      visible: true,
+      // Disembunyikan bila tidak ada menu CRM yang boleh dibuka (mis. role Cost Management).
+      visible: can("leads.view") || can("deals.view") || can("settings.view"),
       items: [
         {
           title: "Leads Management",
@@ -285,6 +310,28 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
             { title: "Konfigurasi Spesifikasi Unit", url: "/crm-configuration/unit-types", icon: Shapes },
           ],
         },
+      ],
+    },
+    {
+      // Penggabungan CBS: menu ditambahkan per tahap sesuai modul yang sudah selesai.
+      label: "Cost Management",
+      visible: hasCostAccess,
+      items: [
+        { title: "Dashboard", url: "/cost", icon: HardHat, visible: hasCostAccess },
+        { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
+        {
+          // Menu Finance lain (Transaksi Kas & Bank, Buku Besar, Laporan Keuangan) ditambahkan per tahap.
+          title: "Finance",
+          url: "/cost/finance",
+          icon: CircleDollarSign,
+          visible: can("cost.finance.view"),
+          children: [
+            { title: "Transaksi Kas & Bank", url: "/cost/finance/transactions", icon: ArrowLeftRight },
+            { title: "Rekening Kas & Bank", url: "/cost/finance/accounts", icon: Landmark, section: "Master Data" },
+            { title: "Kategori Pengeluaran", url: "/cost/finance/expense-categories", icon: Tags, section: "Master Data" },
+          ],
+        },
+        { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
       ],
     },
     {
@@ -324,6 +371,7 @@ export function AppSidebar({
   };
 
   const admin = isAdmin();
+  const costProjectId = costProjectIdFromPath(pathname);
   const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin, authUser?.permissions);
 
   const handleLogout = () => {
@@ -357,7 +405,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {menuSections.map(
+        {costProjectId ? <CostProjectNav projectId={costProjectId} pathname={pathname} /> : menuSections.map(
           (section) =>
             section.visible && (
               <SidebarGroup key={section.label ?? "primary"}>
@@ -380,7 +428,7 @@ export function AppSidebar({
                             <SidebarMenuButton
                               asChild
                               className={NAV_BUTTON_CLASS}
-                              isActive={isPathActive(pathname, item.url)}
+                              isActive={isMostSpecificActive(pathname, item, section.items)}
                             >
                               <Link href={item.url}>
                                 <item.icon />

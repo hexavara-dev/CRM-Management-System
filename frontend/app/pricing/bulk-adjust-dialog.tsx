@@ -101,7 +101,7 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
           <div className="space-y-5">
             <PriceField helper={`Semua unit terpilih akan memakai harga jual ini. Minimal ${formatPrice(minimum)} (harga dasar tertinggi).`} />
             {belowBase && (
-              <p role="alert" className="-mt-3 text-xs text-[#D64545]">
+              <p role="alert" className="-mt-3 text-xs text-danger">
                 Di bawah harga dasar sebagian unit, tidak dapat disimpan.
               </p>
             )}
@@ -125,7 +125,7 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
             <Button
               type="submit"
               disabled={bulk.isPending || (filled && changedCount === 0) || belowBase}
-              className="h-10 w-full rounded-lg bg-[#1980C0] text-white hover:bg-[#166ea6]"
+              className="h-10 w-full rounded-lg bg-primary text-white hover:bg-primary-hover"
             >
               {bulk.isPending ? "Menyimpan..." : `Simpan untuk ${filled ? changedCount : units.length} unit`}
             </Button>
@@ -133,17 +133,17 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
         </Section>
 
         <Section title="Pratinjau harga">
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#6b6b6b]">
+          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
             <span>
               Harga baru:{" "}
-              <span className="font-medium text-[#1f1f1f]">{filled ? formatPrice(price) : "-"}</span>
+              <span className="font-medium text-ink">{filled ? formatPrice(price) : "-"}</span>
             </span>
             <span>
               Total selisih: {filled ? <PriceChange value={totalChange} /> : "-"}
             </span>
           </div>
           {filled && (belowMinCount > 0 || changedCount < units.length) && (
-            <div className="mb-3 space-y-1 rounded-lg bg-[#FFF1E0] px-3 py-2 text-xs text-[#D9822B]">
+            <div className="mb-3 space-y-1 rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning">
               {belowMinCount > 0 && (
                 <p>
                   {belowMinCount} unit di bawah harga minimum{PRICE_APPROVAL_ENABLED ? ", perlu approval" : ""}.
@@ -154,18 +154,18 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
               )}
             </div>
           )}
-          <ul className="max-h-80 divide-y divide-[#EDEDED] overflow-y-auto rounded-lg border border-[#E4E4E7]">
+          <ul className="max-h-80 divide-y divide-neutral-border overflow-y-auto rounded-lg border border-neutral-border">
             {preview.map(({ unit, change, belowMin }) => (
               <li key={unit.unitId} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium text-[#1f1f1f]">{unit.code}</p>
-                  <p className="truncate text-xs text-[#6b6b6b]">
+                  <p className="font-medium text-ink">{unit.code}</p>
+                  <p className="truncate text-xs text-ink-muted">
                     {unit.variant.name} · {unit.location.path || unit.location.name}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-xs text-[#6b6b6b]">{formatPrice(unit.sellingPrice)}</p>
-                  <p className={cn("font-semibold", belowMin ? "text-[#D9822B]" : "text-[#1f1f1f]")}>
+                  <p className="text-xs text-ink-muted">{formatPrice(unit.sellingPrice)}</p>
+                  <p className={cn("font-semibold", belowMin ? "text-warning" : "text-ink")}>
                     {filled ? formatPrice(price) : "-"}
                   </p>
                   {filled && (
@@ -174,7 +174,7 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
                     </p>
                   )}
                   {belowMin && unit.variant.minPrice !== null && (
-                    <p className="text-[10px] text-[#D9822B]">min {formatPrice(unit.variant.minPrice)}</p>
+                    <p className="text-[10px] text-warning">min {formatPrice(unit.variant.minPrice)}</p>
                   )}
                 </div>
               </li>

@@ -38,18 +38,18 @@ const STATUSES: { value: UnitStatus; label: string; className: string }[] = [
   {
     value: "reserved",
     label: "Reservasi",
-    className: "bg-[#E5F1FA] text-[#1980C0]",
+    className: "bg-primary-surface text-primary",
   },
   {
     value: "processing",
     label: "Proses",
     className: "bg-[#EEF2FF] text-[#4F46E5]",
   },
-  { value: "sold", label: "Terjual", className: "bg-[#E6F6EC] text-[#1E9E55]" },
+  { value: "sold", label: "Terjual", className: "bg-success-bg text-[#1E9E55]" },
   {
     value: "blocked",
     label: "Ditahan",
-    className: "bg-[#F3F4F6] text-[#6B7280]",
+    className: "bg-neutral-focus text-[#6B7280]",
   },
 ];
 
@@ -61,10 +61,10 @@ const STATUS_LABEL = Object.fromEntries(
 
 const STATUS_STYLE: Record<UnitStatus, string> = {
   available: "border-[#D9822B] bg-[#FFF1E0] text-[#B5651D]",
-  reserved: "border-[#1980C0] bg-[#E5F1FA] text-[#1980C0]",
+  reserved: "border-primary bg-primary-surface text-primary",
   processing: "border-[#6366F1] bg-[#EEF2FF] text-[#4F46E5]",
-  sold: "border-[#1E9E55] bg-[#E6F6EC] text-[#1E9E55]",
-  blocked: "border-[#D0D5DD] bg-[#F3F4F6] text-[#667085]",
+  sold: "border-[#1E9E55] bg-success-bg text-[#1E9E55]",
+  blocked: "border-[#D0D5DD] bg-neutral-focus text-ink-tertiary",
 };
 
 const EMPTY_COUNTS: UnitCounts = {
@@ -150,21 +150,21 @@ function GroupCard({
       className={cn(
         "flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-white p-2 text-left transition-colors",
         selected
-          ? "border-[#1980C0]"
-          : "border-[#E4E4E7] hover:border-[#1980C0]/50",
+          ? "border-primary"
+          : "border-neutral-border hover:border-primary/50",
       )}
     >
-      <div className="grid size-16 w-20 shrink-0 place-items-center rounded-lg bg-[#EFF6FC] text-[#1980C0]">
+      <div className="grid size-16 w-20 shrink-0 place-items-center rounded-lg bg-[#EFF6FC] text-primary">
         <HierarchyIcon level={level} />
       </div>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="truncate text-xs font-semibold text-[#1f1f1f]">{name}</p>
-        <p className="text-[10px] text-[#6b6b6b]">
+        <p className="truncate text-xs font-semibold text-ink">{name}</p>
+        <p className="text-[10px] text-ink-muted">
           {total} unit · {detail}
         </p>
         <StatusCounts counts={counts} />
       </div>
-      <ChevronRight className="size-4 shrink-0 text-[#667085]" />
+      <ChevronRight className="size-4 shrink-0 text-ink-tertiary" />
     </button>
   );
 }
@@ -178,7 +178,7 @@ const UnitRow = memo(function UnitRow({ unit }: { unit: ClusterUnit }) {
   return (
     <tr
       data-unit-row
-      className="h-10 border-t border-[#EDEDED] text-[#1f1f1f]"
+      className="h-10 border-t border-[#EDEDED] text-ink"
     >
       <td className="px-3 py-2 font-medium">{unit.code}</td>
       <td className="px-3 py-2">{unit.type}</td>
@@ -262,11 +262,11 @@ function UnitTable({ units }: { units: readonly ClusterUnit[] }) {
     <ScrollArea
       horizontal
       viewportRef={viewportRef}
-      className="min-h-0 flex-1 rounded-lg border border-[#E4E4E7]"
+      className="min-h-0 flex-1 rounded-lg border border-neutral-border"
     >
       <div className="min-w-[760px] pb-2">
         <table className="w-full text-left text-[11px] [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
-          <thead className="sticky top-0 z-10 bg-surface text-[#6b6b6b]">
+          <thead className="sticky top-0 z-10 bg-surface text-ink-muted">
             <tr>
               <th className="px-3 py-2 font-medium">No. Unit</th>
               <th className="px-3 py-2 font-medium">Tipe</th>
@@ -285,7 +285,7 @@ function UnitTable({ units }: { units: readonly ClusterUnit[] }) {
               <tr>
                 <td
                   colSpan={COLUMN_COUNT}
-                  className="h-28 px-3 text-center text-[#667085]"
+                  className="h-28 px-3 text-center text-ink-tertiary"
                 >
                   Tidak ada unit untuk pilihan ini.
                 </td>
@@ -448,7 +448,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
     <div className="space-y-3">
       <AvailabilityIntegrityWarning integrity={projectData.integrity} />
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-      <section className="flex h-[calc(100vh-13rem)] min-h-[560px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F6F7F9] p-3">
+      <section className="flex h-[calc(100vh-13rem)] min-h-[560px] max-h-[720px] flex-col overflow-hidden rounded-xl border border-neutral-border bg-[#F6F7F9] p-3">
         <Tabs
           value={effectiveMode}
           onValueChange={selectMode}
@@ -459,7 +459,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
               <TabsTrigger
                 key={value}
                 value={value}
-                className="h-7 min-w-24 flex-1 gap-1 rounded-md px-2 text-xs font-medium text-[#6b6b6b] shadow-none data-[state=active]:bg-[#E5F1FA] data-[state=active]:text-[#1980C0] data-[state=active]:shadow-none"
+                className="h-7 min-w-24 flex-1 gap-1 rounded-md px-2 text-xs font-medium text-ink-muted shadow-none data-[state=active]:bg-primary-surface data-[state=active]:text-primary data-[state=active]:shadow-none"
               >
                 <HierarchyTabIcon level={value} />
                 {label}
@@ -468,11 +468,11 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
           </TabsList>
         </Tabs>
 
-        <div className="my-3 border-t border-[#E4E4E7]" />
+        <div className="my-3 border-t border-neutral-border" />
 
         <ScrollArea className="-mr-2 min-h-0 flex-1 pr-2">
           {nodeLoading && effectiveMode === TYPE_MODE ? (
-            <div className="flex min-h-44 flex-col items-center justify-center gap-2 text-xs text-[#667085]">
+            <div className="flex min-h-44 flex-col items-center justify-center gap-2 text-xs text-ink-tertiary">
               <LoaderCircle className="size-5 animate-spin" />
               Memuat tipe unit...
             </div>
@@ -504,7 +504,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
                 })}
               </div>
             ) : (
-              <p className="px-3 py-12 text-center text-xs text-[#667085]">
+              <p className="px-3 py-12 text-center text-xs text-ink-tertiary">
                 Belum ada tipe unit pada proyek ini.
               </p>
             )
@@ -526,7 +526,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
               ))}
             </div>
           ) : (
-            <p className="px-3 py-12 text-center text-xs text-[#667085]">
+            <p className="px-3 py-12 text-center text-xs text-ink-tertiary">
               Belum ada data {formatHierarchyLevel(effectiveMode)} pada proyek
               ini.
             </p>
@@ -534,20 +534,20 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
         </ScrollArea>
       </section>
 
-      <section className="flex h-[calc(100vh-13rem)] min-h-[560px] max-h-[720px] min-w-0 flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-white p-3">
+      <section className="flex h-[calc(100vh-13rem)] min-h-[560px] max-h-[720px] min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-border bg-white p-3">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[#1f1f1f]">
+            <h3 className="text-sm font-semibold text-ink">
               {selectedName}
             </h3>
-            <p className="text-[10px] text-[#667085]">
+            <p className="text-[10px] text-ink-tertiary">
               {effectiveMode === TYPE_MODE
                 ? projectData.project.name
                 : `${formatHierarchyLevel(effectiveMode)} · ${projectData.project.name}`}
             </p>
           </div>
           {!nodeLoading && !nodeError && (
-            <p className="text-[11px] text-[#6b6b6b]">
+            <p className="text-[11px] text-ink-muted">
               {filteredUnits.length} unit · Tersedia: {selectedCounts.available}
             </p>
           )}
@@ -574,7 +574,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
         )}
 
         {nodeLoading ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-xs text-[#667085]">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-xs text-ink-tertiary">
             <LoaderCircle className="size-5 animate-spin" />
             Memuat unit...
           </div>
@@ -589,7 +589,7 @@ export function UnitDistribution({ projectId }: { projectId: string }) {
               units={filteredUnits}
             />
 
-            <p className="mt-3 text-[11px] text-[#6b6b6b]">
+            <p className="mt-3 text-[11px] text-ink-muted">
               Menampilkan {filteredUnits.length} unit.
             </p>
           </>

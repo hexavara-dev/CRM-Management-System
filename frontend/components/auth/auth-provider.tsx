@@ -13,7 +13,7 @@ import {
 } from "@/types/auth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { isSuperAdminPath, SUPER_ADMIN } from "@/lib/roles";
+import { isCostOnlyPagePath, isCostOnlyRole, isSuperAdminPath, SUPER_ADMIN } from "@/lib/roles";
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -95,6 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Halaman CRM untuk super admin hanya saat membuka sebuah company; /admin hanya untuk super admin.
     if (realSuperAdmin && !acting && !isSuperAdminPath(pathname)) router.replace("/admin/companies");
     else if (!realSuperAdmin && pathname.startsWith("/admin")) router.replace("/");
+    // Project Manager dan Mandor hanya memakai modul Cost Management.
+    else if (isCostOnlyRole(realUser.role) && !isCostOnlyPagePath(pathname)) router.replace("/cost");
   }, [user, realUser, realSuperAdmin, acting, isLoading, router, pathname]);
 
   const loginMutation = useMutation({
@@ -121,6 +123,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (data.user.role === "owner") {
         router.push("/");
+        return;
+      }
+
+      if (isCostOnlyRole(data.user.role)) {
+        router.push("/cost");
         return;
       }
 

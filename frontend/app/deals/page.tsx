@@ -257,17 +257,17 @@ export default function DealsPage() {
         />
         <main className="min-w-0 space-y-3 p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
           <Tabs value={tab} onValueChange={setTab} className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-[#E4E7EC] bg-[#F7F8FA] p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
+            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-neutral-border bg-neutral-surface p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
               <TabsTrigger
                 value="list"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <List className="size-4" />
                 List Deals
               </TabsTrigger>
               <TabsTrigger
                 value="pipeline"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <Columns3 className="size-4" />
                 Pipeline
@@ -325,7 +325,7 @@ export default function DealsPage() {
               />
             </div>
             <div
-              className={`min-w-0 grid items-start gap-3 rounded-xl border border-[#E4E7EC] bg-white p-3 sm:grid-cols-2 [&>div]:min-w-0 ${
+              className={`min-w-0 grid items-start gap-3 rounded-xl border border-neutral-border bg-white p-3 sm:grid-cols-2 [&>div]:min-w-0 ${
                 tab === "list"
                   ? "xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.5fr)_repeat(5,minmax(0,1fr))]"
                   : "xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))_minmax(0,auto)]"
@@ -540,7 +540,7 @@ export default function DealsPage() {
               )}
             </div>
             <TabsContent value="list" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-              <Card className="rounded-xl border border-[#E4E7EC] py-0 shadow-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+              <Card className="rounded-xl border border-neutral-border py-0 shadow-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                 <div className="overflow-auto lg:min-h-0 lg:flex-1">
                   <table className="w-full min-w-[1558px] table-fixed text-xs">
                     <colgroup>
@@ -595,7 +595,7 @@ export default function DealsPage() {
                                 {customer && deal.leadId ? (
                                   <Link
                                     href={`/deals/${deal.id}`}
-                                    className="block truncate font-medium hover:text-[#155EEF] hover:underline"
+                                    className="block truncate font-medium hover:text-primary hover:underline"
                                     title="Buka detail Deal"
                                   >
                                     {`${customer.firstName} ${customer.lastName ?? ""}`.trim()}

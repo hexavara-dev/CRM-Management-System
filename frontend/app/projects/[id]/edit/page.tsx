@@ -97,8 +97,8 @@ function EditState({ loading = false, message }: { loading?: boolean; message: s
       <SidebarInset className="w-0">
         <div role={loading ? "status" : "alert"} className="grid min-h-svh place-items-center p-6 text-center">
           <div>
-            <Icon className={cn("mx-auto size-10", loading ? "animate-spin text-[#1980C0]" : "text-[#D64545]")} />
-            <p className="mt-3 text-sm text-[#475467]">{message}</p>
+            <Icon className={cn("mx-auto size-10", loading ? "animate-spin text-primary" : "text-danger")} />
+            <p className="mt-3 text-sm text-ink-secondary">{message}</p>
           </div>
         </div>
       </SidebarInset>

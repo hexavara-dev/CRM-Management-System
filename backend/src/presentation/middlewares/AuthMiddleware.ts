@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../../infrastructure/database/prisma.js';
+import { isCostOnlyRole } from '../../usecases/auth/defaultRolePermissions.js';
 
 const SUPER_ADMIN = 'super_admin';
 /** Cookie berisi id company yang sedang dibuka super admin. */
@@ -67,6 +68,11 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
     if (user.role !== SUPER_ADMIN && user.tenant?.isActive === false) {
       return res.status(401).json({ error: 'Company Anda tidak aktif. Hubungi administrator.' });
     }
+    // Project Manager dan Mandor hanya untuk Cost Management. Banyak endpoint CRM belum memakai requirePermission dan
+    // menganggap selain owner sebagai Sales, jadi role ini dibatasi ke daftar jalur yang diizinkan.
+    if (isCostOnlyRole(user.role) && !isCostOnlyPath(req.originalUrl ?? req.url ?? '')) {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+    }
 
     // Super admin bisa membuka company lain (cookie actAsCompany) dengan hak Admin Perusahaan.
     // Hanya berlaku untuk akun super_admin; role asli tetap tersedia lewat superAdmin.
@@ -97,6 +103,16 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
 
 export const authMiddleware = createAuthMiddleware(prisma);
 
+/** Jalur yang boleh diakses role Cost Management: akun sendiri, modul Cost Management, dan file upload company-nya. */
+const COST_ONLY_PATHS = [/^\/api\/auth(\/|$)/, /^\/api\/cost(\/|$)/, /^\/uploads\//];
+
+export function isCostOnlyPath(url: string) {
+  const path = url.split('?')[0] ?? '';
+  // Jalur dengan ".." ditolak agar tidak bisa keluar dari prefix yang diizinkan.
+  if (path.includes('..')) return false;
+  return COST_ONLY_PATHS.some((pattern) => pattern.test(path));
+}
+
 /** Endpoint pengelolaan company: memeriksa akun super admin, termasuk saat sedang membuka company lain. */
 export const requireSuperAdmin = (req: Request, res: Response, next: NextFunction) => {
   if ((req as any).user?.superAdmin !== true) {
@@ -125,24 +141,7 @@ export const requirePermission = (permissionCode: string) => {
     }
 
     try {
-      const permission = await prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } });
-      if (!permission) return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
-
-      const override = await prisma.userPermission.findUnique({
-        where: { companyId_userId_permissionId: { companyId, userId, permissionId: permission.id } },
-        select: { isAllowed: true },
-      });
-      if (override) return override.isAllowed ? next() : res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
-
-      const roleRecord = await prisma.role.findUnique({ where: { code: role }, select: { id: true } });
-      const rolePermission = roleRecord
-        ? await prisma.rolePermission.findUnique({
-            where: { companyId_roleId_permissionId: { companyId, roleId: roleRecord.id, permissionId: permission.id } },
-            select: { permissionId: true },
-          })
-        : null;
-
-      if (!rolePermission) {
+      if (!(await hasPermission({ role, userId, tenantId: companyId }, permissionCode))) {
         return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
       }
       next();
@@ -151,3 +150,24 @@ export const requirePermission = (permissionCode: string) => {
     }
   };
 };
+
+/** Override per user didahulukan; jika tidak ada, mengikuti permission role di company tersebut. */
+export async function hasPermission(user: { role: string; userId: string; tenantId: string }, permissionCode: string) {
+  const { role, userId, tenantId: companyId } = user;
+  const permission = await prisma.permission.findUnique({ where: { code: permissionCode }, select: { id: true } });
+  if (!permission) return false;
+
+  const override = await prisma.userPermission.findUnique({
+    where: { companyId_userId_permissionId: { companyId, userId, permissionId: permission.id } },
+    select: { isAllowed: true },
+  });
+  if (override) return override.isAllowed;
+
+  const roleRecord = await prisma.role.findUnique({ where: { code: role }, select: { id: true } });
+  if (!roleRecord) return false;
+  const rolePermission = await prisma.rolePermission.findUnique({
+    where: { companyId_roleId_permissionId: { companyId, roleId: roleRecord.id, permissionId: permission.id } },
+    select: { permissionId: true },
+  });
+  return Boolean(rolePermission);
+}

@@ -152,7 +152,7 @@ export function ActivityTimelineTab({
               <div key={activity.id} className="relative">
                 <div
                   className={cn(
-                    "absolute -left-8 top-3 z-10 flex size-7 items-center justify-center rounded-full border-4 border-[#F8FAFC]",
+                    "absolute -left-8 top-3 z-10 flex size-7 items-center justify-center rounded-full border-4 border-neutral-surface",
                     color,
                   )}
                 >

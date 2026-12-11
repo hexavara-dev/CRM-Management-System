@@ -52,9 +52,9 @@ function stageIcon(name: string): LucideIcon {
 function DaysBadge({ age }: { age: number | null }) {
   if (age === null) return null;
   if (age === 0) {
-    return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#EFF8FF] px-1 py-px text-[10px] font-medium text-[#175CD3]"><CalendarDays className="size-2.5" />Hari ini</span>;
+    return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary-surface px-1 py-px text-[10px] font-medium text-primary"><CalendarDays className="size-2.5" />Hari ini</span>;
   }
-  const tone = age <= 3 ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEF0C7] text-[#B54708]";
+  const tone = age <= 3 ? "bg-success-bg text-success" : "bg-warning-bg text-warning";
   return <span className={cn("inline-flex shrink-0 rounded px-1 py-px text-[10px] font-medium", tone)}>{age} hari</span>;
 }
 
@@ -64,16 +64,16 @@ function DealCard({ deal, overlay = false }: { deal: Deal; overlay?: boolean }) 
   const age = daysSince(deal.lastActivityAt);
   const customer = deal.lead?.customer;
   const bank = deal.financingBank;
-  return <article ref={overlay ? undefined : sortable.setNodeRef} style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition ?? "transform 180ms cubic-bezier(0.2, 0, 0, 1)", willChange: "transform" }} {...(!overlay ? sortable.attributes : {})} {...(!overlay ? sortable.listeners : {})} onClick={() => !overlay && router.push(`/deals/${deal.id}`)} className={cn("cursor-grab rounded-md border border-[#EAECF0] bg-background p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-72 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}>
-    <div className="flex items-start justify-between gap-1"><p className="truncate text-xs font-semibold text-[#101828]">{customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "Customer tidak tersedia"}</p><DaysBadge age={age} /></div>
-    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#667085]"><Phone className="size-2.5" />{customer?.phoneNumber || "-"}</p>
+  return <article ref={overlay ? undefined : sortable.setNodeRef} style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition ?? "transform 180ms cubic-bezier(0.2, 0, 0, 1)", willChange: "transform" }} {...(!overlay ? sortable.attributes : {})} {...(!overlay ? sortable.listeners : {})} onClick={() => !overlay && router.push(`/deals/${deal.id}`)} className={cn("cursor-grab rounded-md border border-neutral-border bg-background p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-72 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}>
+    <div className="flex items-start justify-between gap-1"><p className="truncate text-xs font-semibold text-ink">{customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "Customer tidak tersedia"}</p><DaysBadge age={age} /></div>
+    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-ink-tertiary"><Phone className="size-2.5" />{customer?.phoneNumber || "-"}</p>
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      <span className="max-w-full truncate rounded bg-[#DCFCE7] px-1 py-px text-[10px] font-medium text-[#15803D]">{deal.unit?.variant.product.name ?? "Tanpa proyek"}</span>
-      <span className="rounded border border-[#D0D5DD] px-1 py-px text-[10px] text-[#344054]">{deal.unit?.code ?? "Tanpa unit"}</span>
-      <span className="rounded bg-[#EFF8FF] px-1 py-px text-[10px] font-medium text-[#175CD3]">{paymentLabel[deal.paymentMethod]}</span>
-      {bank?.logoUrl ? <img src={bank.logoUrl} alt={bank.name} title={bank.name} className="h-3.5 max-w-12 object-contain" /> : deal.bankName && <span className="max-w-full truncate rounded border border-[#D0D5DD] px-1 py-px text-[10px] text-[#344054]">{deal.bankName}</span>}
+      <span className="max-w-full truncate rounded bg-success-bg px-1 py-px text-[10px] font-medium text-success">{deal.unit?.variant.product.name ?? "Tanpa proyek"}</span>
+      <span className="rounded border border-neutral-border px-1 py-px text-[10px] text-ink-secondary">{deal.unit?.code ?? "Tanpa unit"}</span>
+      <span className="rounded bg-primary-surface px-1 py-px text-[10px] font-medium text-primary">{paymentLabel[deal.paymentMethod]}</span>
+      {bank?.logoUrl ? <img src={bank.logoUrl} alt={bank.name} title={bank.name} className="h-3.5 max-w-12 object-contain" /> : deal.bankName && <span className="max-w-full truncate rounded border border-neutral-border px-1 py-px text-[10px] text-ink-secondary">{deal.bankName}</span>}
     </div>
-    <p className="mt-1.5 text-xs font-semibold text-[#101828]" title={formatRupiah(deal.amount ?? deal.expectedAmount ?? 0)}>{formatRupiahCompact(deal.amount ?? deal.expectedAmount ?? 0)}</p>
+    <p className="mt-1.5 text-xs font-semibold text-ink" title={formatRupiah(deal.amount ?? deal.expectedAmount ?? 0)}>{formatRupiahCompact(deal.amount ?? deal.expectedAmount ?? 0)}</p>
   </article>;
 }
 
@@ -92,7 +92,7 @@ function Lane({ id, name, color, deals, isMobile, dropState }: { id: string; nam
       <span className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-medium" style={{ backgroundColor: `${textColor}26` }}>{deals.length} deals</span>
     </header>
     <SortableContext items={shown.map((deal) => deal.id)} strategy={verticalListSortingStrategy}><div className="min-h-32 space-y-1.5 p-1.5">{isTarget && <div className={cn("grid min-h-20 place-items-center rounded-md border-2 border-dashed px-2 text-center text-[11px] font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Deal" : "Fase ini tidak dapat dilompati"}</div>}{shown.map((deal) => <DealCard key={deal.id} deal={deal} />)}{!deals.length && !isTarget && <p className="p-3 text-center text-[11px] text-muted-foreground">Belum ada Deal</p>}
-      {deals.length > COLLAPSED_DEAL_COUNT && <button type="button" onClick={() => setExpanded((value) => !value)} title={expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${hiddenCount} deals lainnya`} className="w-full rounded-md py-1 text-center text-[11px] font-medium text-[#475467] hover:bg-white/70">{expanded ? "Tampilkan lebih sedikit" : `+ ${hiddenCount} deals lainnya`}</button>}
+      {deals.length > COLLAPSED_DEAL_COUNT && <button type="button" onClick={() => setExpanded((value) => !value)} title={expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${hiddenCount} deals lainnya`} className="w-full rounded-md py-1 text-center text-[11px] font-medium text-ink-secondary hover:bg-white/70">{expanded ? "Tampilkan lebih sedikit" : `+ ${hiddenCount} deals lainnya`}</button>}
     </div></SortableContext>
   </section>;
 }

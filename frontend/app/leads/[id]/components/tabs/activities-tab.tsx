@@ -124,7 +124,7 @@ function activityPresentation(type: string) {
     return {
       label: "Visit / Survey",
       icon: MapPin,
-      iconClass: "bg-[#E8F8EE] text-[#16A34A]",
+      iconClass: "bg-success-bg text-success",
     };
   }
   if (
@@ -146,13 +146,13 @@ function activityPresentation(type: string) {
     return {
       label: "Follow Up (FU)",
       icon: Phone,
-      iconClass: "bg-[#E9F2FF] text-[#1769FF]",
+      iconClass: "bg-primary-surface text-primary",
     };
   }
   return {
     label: normalized.includes("note") ? "Catatan" : type,
     icon: ClipboardList,
-    iconClass: "bg-[#F2F4F7] text-[#475467]",
+    iconClass: "bg-neutral-focus text-ink-secondary",
   };
 }
 
@@ -167,8 +167,8 @@ function PanelTitle({
 }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h3 className="flex items-center gap-2 text-sm font-bold text-[#102A56]">
-        <Icon className="size-4 text-[#1769FF]" />
+      <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+        <Icon className="size-4 text-primary" />
         {title}
       </h3>
       {action}
@@ -452,13 +452,13 @@ export function ActivitiesTab({
       label: "Total Aktivitas",
       value: activities.length,
       icon: Layers3,
-      tone: "bg-[#EDF4FF] text-[#1769FF]",
+      tone: "bg-primary-surface text-primary",
     },
     {
       label: "Follow Up (FU)",
       value: count(["follow", "call", "task"]),
       icon: Phone,
-      tone: "bg-[#EDF2FF] text-[#4F46E5]",
+      tone: "bg-primary-surface text-[#4F46E5]",
     },
     {
       label: "Penawaran",
@@ -471,7 +471,7 @@ export function ActivitiesTab({
       value:
         count(["visit", "survey", "meeting"]) + (lead.viewings?.length ?? 0),
       icon: MapPin,
-      tone: "bg-[#E8F8EE] text-[#16A34A]",
+      tone: "bg-success-bg text-success",
     },
   ];
 
@@ -517,9 +517,9 @@ export function ActivitiesTab({
 
   return (
     <div className="grid items-start gap-3 xl:grid-cols-12">
-      <section className="rounded-lg border border-[#E4E7EC] bg-white p-3 xl:col-span-8">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#102A56]">
-          <ClipboardList className="size-4 text-[#1769FF]" />
+      <section className="rounded-lg border border-neutral-border bg-white p-3 xl:col-span-8">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
+          <ClipboardList className="size-4 text-primary" />
           Aktivitas Leads
         </h2>
 
@@ -527,7 +527,7 @@ export function ActivitiesTab({
           {stats.map(({ label, value, icon: Icon, tone }) => (
             <div
               key={label}
-              className="flex min-h-[58px] items-center gap-2.5 rounded-md bg-[#F6F8FC] px-3 py-2"
+              className="flex min-h-[58px] items-center gap-2.5 rounded-md bg-neutral-surface px-3 py-2"
             >
               <span
                 className={`flex size-8 shrink-0 items-center justify-center rounded-md ${tone}`}
@@ -535,8 +535,8 @@ export function ActivitiesTab({
                 <Icon className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[10px] text-[#667085]">{label}</p>
-                <p className="text-base font-bold leading-5 text-[#102A56]">
+                <p className="truncate text-[10px] text-ink-tertiary">{label}</p>
+                <p className="text-base font-bold leading-5 text-ink">
                   {value}
                 </p>
               </div>
@@ -545,7 +545,7 @@ export function ActivitiesTab({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-[#102A56]">
+          <h3 className="text-xs font-bold text-ink">
             Timeline Aktivitas
           </h3>
           <div className="flex items-center gap-2">
@@ -584,8 +584,8 @@ export function ActivitiesTab({
               </DialogTrigger>
               <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
                 <DialogHeader className="shrink-0 border-b px-6 py-3">
-                  <DialogTitle className="flex items-center gap-2.5 text-base text-[#102A56]">
-                    <CalendarDays className="size-5 text-[#1769FF]" />
+                  <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+                    <CalendarDays className="size-5 text-primary" />
                     Tambah Aktivitas
                   </DialogTitle>
                   <DialogDescription>
@@ -595,7 +595,7 @@ export function ActivitiesTab({
 
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
                   <section>
-                    <p className="mb-2 text-xs font-semibold text-[#102A56]">
+                    <p className="mb-2 text-xs font-semibold text-ink">
                       Jenis Aktivitas <span className="text-red-500">*</span>
                     </p>
                     <div className="grid grid-cols-4 gap-2">
@@ -630,12 +630,12 @@ export function ActivitiesTab({
                             onClick={() => setActivityType(value)}
                             className={`relative flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-lg border px-2 text-center text-xs font-medium transition-colors ${
                               selected
-                                ? "border-[#1769FF] bg-[#EFF6FF] text-[#1769FF]"
-                                : "border-[#D9E2F2] bg-white text-[#344054] hover:bg-[#F8FAFC]"
+                                ? "border-primary bg-primary-surface text-primary"
+                                : "border-primary/30 bg-white text-ink-secondary hover:bg-neutral-surface"
                             }`}
                           >
                             {selected && (
-                              <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-[#1769FF] text-white">
+                              <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-white">
                                 <Check className="size-2.5" strokeWidth={3} />
                               </span>
                             )}
@@ -649,7 +649,7 @@ export function ActivitiesTab({
 
                   <div className="grid grid-cols-2 gap-4">
                     <section>
-                      <p className="mb-2 text-xs font-semibold text-[#102A56]">
+                      <p className="mb-2 text-xs font-semibold text-ink">
                         Tanggal Aktivitas{" "}
                         <span className="text-red-500">*</span>
                       </p>
@@ -660,7 +660,7 @@ export function ActivitiesTab({
                             variant="outline"
                             className="h-10 w-full justify-start gap-2 font-normal"
                           >
-                            <CalendarDays className="size-4 text-[#667085]" />
+                            <CalendarDays className="size-4 text-ink-tertiary" />
                             {formatDate(activityDate.toISOString())}
                           </Button>
                         </PopoverTrigger>
@@ -676,12 +676,12 @@ export function ActivitiesTab({
                     </section>
 
                     <section>
-                      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#102A56]">
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink">
                         Ubah Fase Leads
-                        <span className="font-normal text-[#667085]">
+                        <span className="font-normal text-ink-tertiary">
                           (Opsional)
                         </span>
-                        <Info className="size-3.5 text-[#1769FF]" />
+                        <Info className="size-3.5 text-primary" />
                       </p>
                       <Select
                         value={activityStageId}
@@ -701,7 +701,7 @@ export function ActivitiesTab({
                         </SelectContent>
                       </Select>
                       {activityStageId && (
-                        <p className="mt-1 text-[10px] text-[#667085]">
+                        <p className="mt-1 text-[10px] text-ink-tertiary">
                           {`${lead.stage?.name ?? "-"} → ${
                             activeStages.find(
                               (stage) => stage.id === activityStageId,
@@ -715,7 +715,7 @@ export function ActivitiesTab({
                   <section>
                     <label
                       htmlFor="activity-detail"
-                      className="mb-2 block text-xs font-semibold text-[#102A56]"
+                      className="mb-2 block text-xs font-semibold text-ink"
                     >
                       Detail Aktivitas <span className="text-red-500">*</span>
                     </label>
@@ -729,13 +729,13 @@ export function ActivitiesTab({
                       rows={3}
                       maxLength={500}
                     />
-                    <p className="mt-1 text-right text-[10px] text-[#667085]">
+                    <p className="mt-1 text-right text-[10px] text-ink-tertiary">
                       {activityDescription.length} / 500
                     </p>
                   </section>
 
                   <section>
-                    <p className="mb-2 text-xs font-semibold text-[#102A56]">
+                    <p className="mb-2 text-xs font-semibold text-ink">
                       Evidence / Upload
                     </p>
                     <input
@@ -757,13 +757,13 @@ export function ActivitiesTab({
                         event.preventDefault();
                         addActivityFiles(event.dataTransfer.files);
                       }}
-                      className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#1769FF]/50 bg-[#F5F9FF] px-4 py-4 text-center transition-colors hover:bg-[#EFF6FF]"
+                      className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/50 bg-primary-surface px-4 py-4 text-center transition-colors hover:bg-primary-surface"
                     >
-                      <Upload className="size-6 text-[#1769FF]" />
-                      <span className="text-xs font-semibold text-[#102A56]">
+                      <Upload className="size-6 text-primary" />
+                      <span className="text-xs font-semibold text-ink">
                         Klik untuk upload atau tarik file ke sini
                       </span>
-                      <span className="text-[10px] text-[#667085]">
+                      <span className="text-[10px] text-ink-tertiary">
                         Unggah foto atau dokumen pendukung (JPG, PNG, PDF,
                         maksimal 10 MB)
                       </span>
@@ -774,13 +774,13 @@ export function ActivitiesTab({
                         {activityFiles.map((file, index) => (
                           <li
                             key={`${file.name}-${index}`}
-                            className="flex items-center gap-3 rounded-md border border-[#E4E7EC] px-3 py-2"
+                            className="flex items-center gap-3 rounded-md border border-neutral-border px-3 py-2"
                           >
                             <span
                               className={`flex size-8 shrink-0 items-center justify-center rounded ${
                                 file.type === "application/pdf"
-                                  ? "bg-[#FEE4E2] text-[#D92D20]"
-                                  : "bg-[#EFF6FF] text-[#1769FF]"
+                                  ? "bg-danger-bg text-danger"
+                                  : "bg-primary-surface text-primary"
                               }`}
                             >
                               {file.type === "application/pdf" ? (
@@ -790,10 +790,10 @@ export function ActivitiesTab({
                               )}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-medium text-[#102A56]">
+                              <p className="truncate text-xs font-medium text-ink">
                                 {file.name}
                               </p>
-                              <p className="text-[10px] text-[#667085]">
+                              <p className="text-[10px] text-ink-tertiary">
                                 {formatFileSize(file.size)}
                               </p>
                             </div>
@@ -805,7 +805,7 @@ export function ActivitiesTab({
                               aria-label={`Lihat ${file.name}`}
                               onClick={() => previewActivityFile(file)}
                             >
-                              <Eye className="size-4 text-[#344054]" />
+                              <Eye className="size-4 text-ink-secondary" />
                             </Button>
                             <Button
                               type="button"
@@ -821,7 +821,7 @@ export function ActivitiesTab({
                                 )
                               }
                             >
-                              <Trash2 className="size-4 text-[#D92D20]" />
+                              <Trash2 className="size-4 text-danger" />
                             </Button>
                           </li>
                         ))}
@@ -859,14 +859,14 @@ export function ActivitiesTab({
         >
           <DialogContent className="flex h-[85vh] flex-col gap-0 p-0 sm:max-w-4xl">
             <DialogHeader className="border-b px-6 py-4">
-              <DialogTitle className="truncate text-base text-[#102A56]">
+              <DialogTitle className="truncate text-base text-ink">
                 {previewFile?.name}
               </DialogTitle>
               <DialogDescription>
                 Pratinjau evidence aktivitas
               </DialogDescription>
             </DialogHeader>
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-[#F6F8FC] p-4">
+            <div className="flex min-h-0 flex-1 items-center justify-center bg-neutral-surface p-4">
               {previewFile?.type === "application/pdf" ? (
                 <iframe
                   title={previewFile.name}
@@ -893,14 +893,14 @@ export function ActivitiesTab({
       </section>
 
       <aside className="space-y-3 xl:col-span-4">
-        <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
+        <section className="rounded-lg border border-neutral-border bg-white p-3">
           <PanelTitle
             icon={RefreshCw}
             title="Ubah Fase Leads"
-            action={<Info className="size-3.5 text-[#1769FF]" />}
+            action={<Info className="size-3.5 text-primary" />}
           />
           <div className="mb-2 flex items-center gap-2 text-[10px]">
-            <span className="text-[#667085]">Fase Saat Ini</span>
+            <span className="text-ink-tertiary">Fase Saat Ini</span>
             <BadgeLike
               label={lead.stage?.name || "-"}
               color={lead.stage?.color || "#667085"}
@@ -935,7 +935,7 @@ export function ActivitiesTab({
           </div>
         </section>
 
-        <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
+        <section className="rounded-lg border border-neutral-border bg-white p-3">
           <PanelTitle
             icon={CalendarDays}
             title="Jadwal Visit"
@@ -943,7 +943,7 @@ export function ActivitiesTab({
               <button
                 type="button"
                 onClick={() => router.push("/viewings")}
-                className="text-[9px] font-semibold text-[#1769FF]"
+                className="text-[9px] font-semibold text-primary"
               >
                 Lihat Semua
               </button>
@@ -952,32 +952,32 @@ export function ActivitiesTab({
           {nextVisit ? (
             <div className="text-[10px] leading-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-[#102A56]">
+                <p className="font-semibold text-ink">
                   Visit Lokasi -{" "}
                   {nextVisit.location?.name || "Lokasi belum ditentukan"}
                 </p>
-                <span className="rounded bg-[#DDF8E4] px-1.5 py-0.5 text-[9px] font-semibold text-[#16803A]">
+                <span className="rounded bg-success-bg px-1.5 py-0.5 text-[9px] font-semibold text-success">
                   {nextVisit.status?.name || "Terjadwal"}
                 </span>
               </div>
-              <p className="mt-1 flex items-center gap-1 text-[#475467]">
+              <p className="mt-1 flex items-center gap-1 text-ink-secondary">
                 <CalendarDays className="size-3" />
                 {formatDate(nextVisit.scheduledAt)}
               </p>
-              <p className="flex items-center gap-1 text-[#475467]">
+              <p className="flex items-center gap-1 text-ink-secondary">
                 <UserRound className="size-3" />
                 {lead.customer.firstName} {lead.customer.lastName || ""} (1
                 orang)
               </p>
             </div>
           ) : (
-            <p className="text-[10px] text-[#667085]">
+            <p className="text-[10px] text-ink-tertiary">
               Belum ada jadwal visit.
             </p>
           )}
         </section>
 
-        <section className="rounded-lg border border-[#E4E7EC] bg-white p-3">
+        <section className="rounded-lg border border-neutral-border bg-white p-3">
           <PanelTitle
             icon={FileText}
             title="Catatan Singkat"
@@ -985,14 +985,14 @@ export function ActivitiesTab({
               <button
                 type="button"
                 onClick={openNoteEditor}
-                className="flex items-center gap-1 text-[9px] font-semibold text-[#1769FF]"
+                className="flex items-center gap-1 text-[9px] font-semibold text-primary"
               >
                 <Pencil className="size-3" />
                 Edit
               </button>
             }
           />
-          <p className="text-[10px] leading-4 text-[#475467]">
+          <p className="text-[10px] leading-4 text-ink-secondary">
             {latestNote?.content || "Belum ada catatan."}
           </p>
         </section>

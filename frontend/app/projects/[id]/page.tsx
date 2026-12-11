@@ -53,8 +53,8 @@ const TABS: { value: string; label: string; icon: LucideIcon }[] = [
 ];
 
 const TAB_TRIGGER =
-  "h-9 flex-none gap-1.5 rounded-t-md rounded-b-none border border-transparent border-b-0 bg-transparent px-3 text-xs font-medium text-[#9CA3AF] shadow-none hover:bg-[#F6FAFD] hover:text-[#6b6b6b] " +
-  "data-[state=active]:border-[#1980C0] data-[state=active]:bg-[#E5F1FA] data-[state=active]:text-[#1980C0] data-[state=active]:shadow-none";
+  "h-9 flex-none gap-1.5 rounded-t-md rounded-b-none border border-transparent border-b-0 bg-transparent px-3 text-xs font-medium text-ink-subtle shadow-none hover:bg-[#F6FAFD] hover:text-ink-muted " +
+  "data-[state=active]:border-primary data-[state=active]:bg-primary-surface data-[state=active]:text-primary data-[state=active]:shadow-none";
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
@@ -131,11 +131,11 @@ export default function ProjectDetailPage() {
           {isLoading ? (
             <Skeleton className="h-64 rounded-xl" />
           ) : !project ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
               Product not found.{" "}
               <Link
                 href="/projects"
-                className="font-medium text-[#1980C0] hover:underline"
+                className="font-medium text-primary hover:underline"
               >
                 Back to products
               </Link>
@@ -147,11 +147,11 @@ export default function ProjectDetailPage() {
                   <CoverGallery project={project} />
                   <div className="flex flex-col gap-4 px-1 md:flex-row md:items-end md:justify-between">
                     <div className="space-y-1">
-                      <p className="text-[11px] text-[#6b6b6b]">
+                      <p className="text-[11px] text-ink-muted">
                         {project.code}
                       </p>
                       <div className="flex items-center gap-2">
-                        <h2 className="text-base font-semibold text-[#1f1f1f]">
+                        <h2 className="text-base font-semibold text-ink">
                           {project.name}
                         </h2>
                         <span
@@ -164,7 +164,7 @@ export default function ProjectDetailPage() {
                         </span>
                       </div>
                       {shortLocation(project) && (
-                        <p className="flex items-center gap-1 text-[11px] text-[#6b6b6b]">
+                        <p className="flex items-center gap-1 text-[11px] text-ink-muted">
                           <MapPin className="size-3.5" />
                           {shortLocation(project)}
                         </p>
@@ -182,7 +182,7 @@ export default function ProjectDetailPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setSummaryCollapsed((value) => !value)}
-                    className="h-7 gap-1 text-xs text-[#667085]"
+                    className="h-7 gap-1 text-xs text-ink-tertiary"
                     aria-label={
                       summaryCollapsed
                         ? "Tampilkan ringkasan product"
@@ -206,7 +206,7 @@ export default function ProjectDetailPage() {
                 onValueChange={setActiveTab}
                 className="gap-4"
               >
-                <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b border-[#1980C0] bg-transparent px-1 pt-1">
+                <TabsList className="group-data-horizontal/tabs:h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b border-primary bg-transparent px-1 pt-1">
                   {TABS.map(({ value, label, icon: Icon }) => (
                     <TabsTrigger
                       key={value}
@@ -239,7 +239,7 @@ export default function ProjectDetailPage() {
                             <button
                               type="button"
                               onClick={() => setExpanded((v) => !v)}
-                              className="mt-1 cursor-pointer text-xs font-medium text-[#1980C0] hover:underline"
+                              className="mt-1 cursor-pointer text-xs font-medium text-primary hover:underline"
                             >
                               {expanded ? "Read Less" : "Read More"}
                             </button>
@@ -247,11 +247,11 @@ export default function ProjectDetailPage() {
                       </div>
                       <hr className="border-[#EDEDED]" />
                       <div className="space-y-3">
-                        <h3 className="text-sm font-semibold text-[#1f1f1f]">
+                        <h3 className="text-sm font-semibold text-ink">
                           Facilities
                         </h3>
                         {facilities.length === 0 ? (
-                          <p className="text-xs text-[#6b6b6b]">
+                          <p className="text-xs text-ink-muted">
                             Belum ada fasilitas.
                           </p>
                         ) : (
@@ -263,7 +263,7 @@ export default function ProjectDetailPage() {
                               >
                                 <FacilityIcon
                                   iconKey={iconKey}
-                                  className="size-3.5 shrink-0 text-[#6b6b6b]"
+                                  className="size-3.5 shrink-0 text-ink-muted"
                                 />
                                 {name}
                               </li>
@@ -275,7 +275,7 @@ export default function ProjectDetailPage() {
 
                     <div className="space-y-3">
                       <InfoCard title="Location Detail">
-                        <p className="flex items-start gap-2 text-[11px] leading-4 text-[#6b6b6b]">
+                        <p className="flex items-start gap-2 text-[11px] leading-4 text-ink-muted">
                           <MapPin className="mt-0.5 size-3.5 shrink-0" />
                           {fullAddress(project) || "Alamat belum diisi."}
                         </p>
@@ -285,7 +285,7 @@ export default function ProjectDetailPage() {
                           if (!map?.ok) return null;
                           return (
                             <>
-                              <div className="relative mt-3 h-44 overflow-hidden rounded-lg border border-[#E4E4E7]">
+                              <div className="relative mt-3 h-44 overflow-hidden rounded-lg border border-neutral-border">
                                 <iframe
                                   src={map.preview.embedUrl}
                                   title={`Lokasi ${project.name}`}
@@ -309,7 +309,7 @@ export default function ProjectDetailPage() {
                                 href={mapsLink(map.preview, fullAddress(project))}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1980C0] hover:underline"
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                               >
                                 Buka di Google Maps <ExternalLink className="size-3" />
                               </a>
@@ -333,11 +333,11 @@ export default function ProjectDetailPage() {
                     {value === "media" ? (
                       <MediaTab project={project} />
                     ) : value === "siteplan" && project.category.siteplanImg ? (
-                      <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F8FAFC] p-3">
+                      <div className="overflow-hidden rounded-xl border border-neutral-border bg-neutral-surface p-3">
                         <img src={project.category.siteplanImg} alt={`Siteplan ${project.name}`} className="mx-auto max-h-[70vh] w-full object-contain" />
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
+                      <div className="rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
                         {value === "siteplan" ? "Siteplan belum tersedia." : `${label} belum tersedia.`}
                       </div>
                     )}

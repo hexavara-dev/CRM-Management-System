@@ -43,17 +43,17 @@ export function PhotoGalleryDialog({
   if (!active) return null;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[92vh] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-hidden bg-white p-4 text-[#1f1f1f] sm:max-w-5xl">
+      <DialogContent className="flex max-h-[92vh] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-hidden bg-white p-4 text-ink sm:max-w-5xl">
         <div className="flex flex-wrap items-baseline gap-x-2 pr-10">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="text-xs text-[#6b6b6b]">
+          <DialogDescription className="text-xs text-ink-muted">
             {active.label ? `${active.label} ` : ""}({index + 1}/{count})
           </DialogDescription>
         </div>
 
         {/* Tinggi bingkai mengikuti rasio foto; sisa ruang di samping diisi foto yang sama (blur). */}
         <div
-          className="relative isolate max-h-[68vh] min-h-40 w-full shrink overflow-hidden rounded-lg bg-[#F4F4F5]"
+          className="relative isolate max-h-[68vh] min-h-40 w-full shrink overflow-hidden rounded-lg bg-neutral-focus"
           style={{ aspectRatio: ratios[active.key] ?? initialRatio }}
         >
           <img src={active.url} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
@@ -81,7 +81,7 @@ export function PhotoGalleryDialog({
                 aria-label={label}
                 onClick={() => setSelected((index + step + count) % count)}
                 className={cn(
-                  "absolute inset-y-0 z-10 my-auto rounded-full border-[#E4E4E7] bg-white text-[#1f1f1f] shadow-md hover:bg-[#F4F4F5]",
+                  "absolute inset-y-0 z-10 my-auto rounded-full border-neutral-border bg-white text-ink shadow-md hover:bg-neutral-focus",
                   side,
                 )}
               >
@@ -102,8 +102,8 @@ export function PhotoGalleryDialog({
                 aria-current={photoIndex === index}
                 onClick={() => setSelected(photoIndex)}
                 className={cn(
-                  "size-16 shrink-0 cursor-pointer overflow-hidden rounded-md border-2 bg-[#F4F4F5]",
-                  photoIndex === index ? "border-[#1980C0]" : "border-transparent opacity-65 hover:opacity-100",
+                  "size-16 shrink-0 cursor-pointer overflow-hidden rounded-md border-2 bg-neutral-focus",
+                  photoIndex === index ? "border-primary" : "border-transparent opacity-65 hover:opacity-100",
                   newGroup && "ml-4",
                 )}
               >

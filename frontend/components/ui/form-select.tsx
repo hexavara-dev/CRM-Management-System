@@ -107,6 +107,8 @@ export default function FormSelect({
             )}
             {searchable ? (
               <Popover
+                // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
+                modal={portalInsideDialog}
                 open={isOpen}
                 onOpenChange={(nextOpen) => {
                   setIsOpen(nextOpen);
@@ -138,13 +140,6 @@ export default function FormSelect({
                 </PopoverTrigger>
                 <PopoverContent
                   align="start"
-                  portalContainer={
-                    portalInsideDialog
-                      ? triggerRef.current?.closest<HTMLElement>(
-                          "[data-slot='dialog-content']",
-                        )
-                      : undefined
-                  }
                   className="z-[999] w-[var(--radix-popover-trigger-width)] p-2"
                 >
                   <Input
@@ -208,7 +203,7 @@ export default function FormSelect({
                       <SelectItem
                         key={option.value}
                         value={option.value}
-                        className={renderOption ? "data-[state=checked]:bg-[#EAF5FF] data-[state=checked]:text-[#1980C0]" : undefined}
+                        className={renderOption ? "data-[state=checked]:bg-primary-surface data-[state=checked]:text-primary" : undefined}
                       >
                         {renderOption
                           ? renderOption(option, option.value === field.value)

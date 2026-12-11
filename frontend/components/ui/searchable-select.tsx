@@ -66,6 +66,8 @@ export function SearchableSelect({
 
   return (
     <Popover
+      // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
+      modal
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -88,7 +90,7 @@ export function SearchableSelect({
               triggerClassName,
             )}
           >
-            {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-[#6b6b6b]" />}
+            {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
             <span className={cn("truncate", Icon && "flex-1 text-left")}>{disabled && disabledHint ? disabledHint : (selected?.label ?? placeholder)}</span>
             <ChevronDown className="size-4 shrink-0 opacity-50" />
           </button>
@@ -98,7 +100,7 @@ export function SearchableSelect({
             type="button"
             aria-label={`Hapus pilihan ${placeholder}`}
             onClick={() => onChange(undefined)}
-            className="absolute top-1/2 right-7 -translate-y-1/2 rounded p-0.5 text-[#6b6b6b] hover:bg-[#F3F3F3]"
+            className="absolute top-1/2 right-7 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-neutral-surface"
           >
             <X className="size-3.5" />
           </button>
@@ -106,8 +108,6 @@ export function SearchableSelect({
       </div>
       <PopoverContent
         align="start"
-        // Di dalam dialog, popover dirender di konten dialog agar tetap bisa diklik dan di-scroll.
-        portalContainer={triggerRef.current?.closest<HTMLElement>("[data-slot='dialog-content']") ?? undefined}
         className="z-[999] w-[max(var(--radix-popover-trigger-width),14rem)] p-2"
       >
         <Input
@@ -121,7 +121,7 @@ export function SearchableSelect({
           {clearable && (
             <button
               type="button"
-              className="flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-xs text-[#6b6b6b] hover:bg-accent"
+              className="flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent"
               onClick={() => {
                 onChange(undefined);
                 setOpen(false);
@@ -150,9 +150,9 @@ export function SearchableSelect({
               >
                 <span className="min-w-0">
                   <span className="block truncate">{option.label}</span>
-                  {option.hint && <span className="block truncate text-[10px] text-[#6b6b6b]">{option.hint}</span>}
+                  {option.hint && <span className="block truncate text-caption-xs text-muted-foreground">{option.hint}</span>}
                 </span>
-                {option.value === value && <Check className="size-3.5 shrink-0 text-[#1980C0]" />}
+                {option.value === value && <Check className="size-3.5 shrink-0 text-primary" />}
               </button>
             ))
           )}
