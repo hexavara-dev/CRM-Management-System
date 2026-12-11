@@ -199,6 +199,8 @@ const models = [
 
 // Pre-instantiate repositories to handle cross-dependencies
 const repositories: Record<string, PrismaGenericRepository<any>> = {};
+const SETTINGS_MODELS = ['stage', 'status', 'source', 'location'];
+
 models.forEach((modelName) => {
   const delegate = (prisma as any)[modelName];
   if (delegate) {
@@ -347,7 +349,7 @@ models.forEach((modelName) => {
   } else if (modelName === 'stage') {
     const useCases = new StageUseCase(repo, prisma);
     controller = new StageController(useCases);
-    app.put(`/api/${routeName}/reorder`, authMiddleware, (req, res) => controller.reorder(req, res));
+    app.put(`/api/${routeName}/reorder`, authMiddleware, requirePermission('settings.manage'), (req, res) => controller.reorder(req, res));
   } else if (modelName === 'status') {
     const useCases = new StatusUseCase(repo, prisma);
     controller = new StatusController(useCases);
@@ -371,10 +373,12 @@ models.forEach((modelName) => {
     controller = new GenericController(useCases, include);
   }
 
-  const createPermission = modelName === 'lead' ? requirePermission('leads.create') : undefined;
+  // Data konfigurasi CRM hanya boleh diubah oleh pemegang settings.manage; semua user tetap boleh membaca.
+  const settingsPermission = SETTINGS_MODELS.includes(modelName) ? requirePermission('settings.manage') : undefined;
+  const createPermission = modelName === 'lead' ? requirePermission('leads.create') : settingsPermission;
   const viewPermission = modelName === 'lead' ? requirePermission('leads.view') : undefined;
-  const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : undefined;
-  const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : undefined;
+  const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : settingsPermission;
+  const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : settingsPermission;
   app.post(`/api/${routeName}`, authMiddleware, ...(createPermission ? [createPermission] : []), (req, res) => controller.create(req, res));
   app.get(`/api/${routeName}`, authMiddleware, ...(viewPermission ? [viewPermission] : []), (req, res) => controller.getAll(req, res));
   if (typeof (controller as any).getMe === 'function') {
@@ -408,9 +412,9 @@ app.get('/api/customers/:id/profile', authMiddleware, customerProfiles.get);
 
 const financingBanks = new FinancingBankController(new FinancingBankUseCase(prisma));
 app.get('/api/financing-banks', authMiddleware, financingBanks.list);
-app.post('/api/financing-banks', authMiddleware, financingBanks.create);
-app.put('/api/financing-banks/:id', authMiddleware, financingBanks.update);
-app.delete('/api/financing-banks/:id', authMiddleware, financingBanks.remove);
+app.post('/api/financing-banks', authMiddleware, requirePermission('settings.manage'), financingBanks.create);
+app.put('/api/financing-banks/:id', authMiddleware, requirePermission('settings.manage'), financingBanks.update);
+app.delete('/api/financing-banks/:id', authMiddleware, requirePermission('settings.manage'), financingBanks.remove);
 
 // Super admin: kelola company dan user lintas tenant. Tidak membuka data CRM company.
 const superAdmin = new SuperAdminController(new SuperAdminUseCase(prisma));
