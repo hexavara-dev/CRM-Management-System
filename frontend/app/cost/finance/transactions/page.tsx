@@ -146,7 +146,7 @@ export default function FinanceTransactionsPage() {
           }
         />
         <div className="space-y-4 p-4">
-          <div role="tablist" className="flex overflow-x-auto border-b border-neutral-border bg-neutral-surface">
+          <div role="tablist" className="flex overflow-x-auto overflow-y-hidden border-b border-neutral-border bg-neutral-surface">
             {TABS.map(([value, label]) => (
               <button
                 key={value}

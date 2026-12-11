@@ -66,6 +66,8 @@ export function SearchableSelect({
 
   return (
     <Popover
+      // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
+      modal
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -106,8 +108,6 @@ export function SearchableSelect({
       </div>
       <PopoverContent
         align="start"
-        // Di dalam dialog, popover dirender di konten dialog agar tetap bisa diklik dan di-scroll.
-        portalContainer={triggerRef.current?.closest<HTMLElement>("[data-slot='dialog-content']") ?? undefined}
         className="z-[999] w-[max(var(--radix-popover-trigger-width),14rem)] p-2"
       >
         <Input

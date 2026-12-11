@@ -66,14 +66,14 @@ export function RegionSelect({
       <label className="mb-2 block text-sm font-medium text-ink">
         {label} <span className="text-danger">*</span>
       </label>
-      <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
+      <Popover modal open={open} onOpenChange={(next) => { setOpen(next); if (!next) setSearch(""); }}>
         <PopoverTrigger asChild>
           <button ref={triggerRef} type="button" role="combobox" aria-label={label} aria-expanded={open} data-name={name} disabled={disabled || !hasOptions} className="flex h-11 w-full cursor-pointer items-center justify-between rounded-lg border border-input bg-background px-3.5 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50">
             <span className={selectedName ? "truncate" : "truncate text-muted-foreground"}>{selectedName ?? hint}</span>
             <ChevronsUpDown className="ml-2 size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" portalContainer={triggerRef.current?.closest<HTMLElement>("[data-slot='dialog-content']") ?? undefined} className="z-[999] w-[var(--radix-popover-trigger-width)] p-2">
+        <PopoverContent align="start" className="z-[999] w-[var(--radix-popover-trigger-width)] p-2">
           <Input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Cari ${label.toLowerCase()}...`} className="h-9 text-xs" />
           <div className="mt-2 max-h-56 overflow-y-auto overscroll-contain">
             {visibleOptions.map((option) => (

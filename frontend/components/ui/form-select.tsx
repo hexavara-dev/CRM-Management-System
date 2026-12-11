@@ -107,6 +107,8 @@ export default function FormSelect({
             )}
             {searchable ? (
               <Popover
+                // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
+                modal={portalInsideDialog}
                 open={isOpen}
                 onOpenChange={(nextOpen) => {
                   setIsOpen(nextOpen);
@@ -138,13 +140,6 @@ export default function FormSelect({
                 </PopoverTrigger>
                 <PopoverContent
                   align="start"
-                  portalContainer={
-                    portalInsideDialog
-                      ? triggerRef.current?.closest<HTMLElement>(
-                          "[data-slot='dialog-content']",
-                        )
-                      : undefined
-                  }
                   className="z-[999] w-[var(--radix-popover-trigger-width)] p-2"
                 >
                   <Input

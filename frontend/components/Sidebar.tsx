@@ -52,7 +52,6 @@ import {
   ChevronRight,
   Construction,
   Database,
-  ClipboardCheck,
   ClipboardList,
   CircleDollarSign,
   Landmark,
@@ -318,9 +317,8 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
       label: "Cost Management",
       visible: hasCostAccess,
       items: [
-        { title: "Ringkasan", url: "/cost", icon: HardHat, visible: hasCostAccess },
+        { title: "Dashboard", url: "/cost", icon: HardHat, visible: hasCostAccess },
         { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
-        { title: "Persetujuan Biaya", url: "/cost/approvals", icon: ClipboardCheck, visible: can("cost.out.approve") },
         {
           // Menu Finance lain (Transaksi Kas & Bank, Buku Besar, Laporan Keuangan) ditambahkan per tahap.
           title: "Finance",
