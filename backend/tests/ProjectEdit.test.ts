@@ -30,7 +30,10 @@ function fixture(unitStatus = 'AVAILABLE') {
     },
     productTypeVariant: { update: fn({ id: 'tv-1' }), create: fn({ id: 'tv-new' }), delete: fn() },
     productUnit: {
-      findMany: fn([{ id: 'u-1', variantId: 'v-1', typeVariantId: 'tv-1', categoryId: 'c-1', status: unitStatus }]),
+      findMany: fn([{
+        id: 'u-1', code: 'A-00', variantId: 'v-1', typeVariantId: 'tv-1', categoryId: 'c-1', status: unitStatus,
+        _count: { reservations: 0, priceAdjustments: 0, deals: 0 },
+      }]),
       update: fn({ id: 'u-1' }),
       deleteMany: fn(),
     },
@@ -63,7 +66,7 @@ describe('project edit wizard persistence', () => {
     const { tx, prisma } = fixture('RESERVED');
     await expect(new ProductUseCase(prisma as never).update('p-1', 't-1', {
       ...baseInput, units: [],
-    })).rejects.toThrow(/Conflict: units/);
+    })).rejects.toThrow(/tidak dapat dihapus: A-00 \(berstatus RESERVED\)/);
     expect(tx.productUnit.deleteMany).not.toHaveBeenCalled();
   });
 
