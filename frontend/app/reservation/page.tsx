@@ -75,9 +75,9 @@ export default function ReservationPage() {
   };
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader
           title="Reservation"
           breadcrumbs={["Availability & Reservation", "Reservation"]}
@@ -93,13 +93,14 @@ export default function ReservationPage() {
           }
         />
 
-        <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
-          <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-5">
+        {/* Layar besar: tinggi halaman = layar; hanya isi tabel yang scroll, pagination tetap di bawah. */}
+        <main className="min-w-0 px-4 py-5 sm:px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:px-7 lg:py-6">
+          <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-5 lg:min-h-0 lg:flex-1">
             <ReservationSummary summary={data?.summary ?? emptySummary} />
 
             <section
               aria-label="Daftar reservasi"
-              className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-card"
+              className="flex flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-card lg:min-h-0 lg:flex-1"
             >
               <ReservationFilters
                 filters={filters}

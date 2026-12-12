@@ -268,9 +268,9 @@ export default function TasksPage() {
   };
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="w-0 min-w-0 lg:min-h-0">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
@@ -351,16 +351,18 @@ export default function TasksPage() {
           </div>
         </header>
 
-        <div className="flex flex-1 flex-col gap-4 p-4">
-          <Card>
+        <div className="flex flex-1 flex-col gap-4 p-4 lg:min-h-0 lg:overflow-hidden">
+          <Card className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <CardHeader>
               <CardTitle>Tasks Management</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               {isLoading ? (
                 <div>Loading tasks...</div>
               ) : (
-                <DataTable columns={columns} data={tasks} searchKey="title" />
+                <DataTable
+                  className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"
+                  tableContainerClassName="lg:min-h-0 lg:flex-1" columns={columns} data={tasks} searchKey="title" />
               )}
             </CardContent>
           </Card>

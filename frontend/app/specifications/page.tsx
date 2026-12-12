@@ -91,9 +91,9 @@ export default function SpecificationsPage() {
   };
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader
           title="Specifications & Media"
           breadcrumbs={["Product Management", "Specifications & Media"]}
@@ -110,8 +110,8 @@ export default function SpecificationsPage() {
             ) : undefined
           }
         />
-        <main className="space-y-4 p-4">
-          <section className="rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+        <main className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          <section className="rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-[#1f1f1f]">
@@ -170,7 +170,7 @@ export default function SpecificationsPage() {
                 {errorMessage(attributes.error, "Gagal memuat spesifikasi.")}
               </div>
             ) : visibleRows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+              <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center lg:flex-1 text-sm text-[#6b6b6b]">
                 {filtered
                   ? "Tidak ada spesifikasi yang cocok dengan filter."
                   : `Belum ada spesifikasi.${canWrite ? " Klik Tambah Spesifikasi untuk menambahkan." : ""}`}
@@ -178,7 +178,7 @@ export default function SpecificationsPage() {
             ) : (
               <div
                 className={cn(
-                  "overflow-x-auto rounded-xl border border-[#E4E4E7]",
+                  "overflow-hidden rounded-xl border border-[#E4E4E7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1",
                   attributes.isFetching && "opacity-70",
                 )}
               >

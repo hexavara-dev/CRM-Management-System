@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
 import { isLeadEvidenceGrandfathered, LeadStageEvidenceDialog } from "@/app/leads/components/lead-stage-evidence-dialog";
 import { AddViewingScheduleDialog } from "@/app/viewings/components/add-viewing-schedule-dialog";
 import { type LeadSurveyViewingPayload, useLeadSurveyViewing } from "@/hooks/use-leads";
@@ -11,13 +10,12 @@ import type { Lead } from "@/types/lead";
 type StageDocuments = { name: string; file: File }[];
 type Transition = { id: string; targetStageId: string; expectedSourceStageId: string; documents?: StageDocuments };
 
-/** Status target untuk lead: boleh dipilih, butuh evidence, atau diblokir karena melompati fase. */
+/** Status target untuk lead: boleh dipilih, butuh evidence, atau diblokir bila fase asal tidak dikenal. */
 export function leadStageMoveState(lead: Lead, stage: PipelineStage, sortedStages: PipelineStage[]) {
   if (stage.id === lead.stageId) return undefined;
   const source = sortedStages.find((item) => item.id === lead.stageId);
   if (!source) return "blocked" as const;
   if (stage.position < source.position) return "allowed" as const;
-  if (stage.position !== source.position + 1) return "blocked" as const;
   return !isLeadEvidenceGrandfathered(lead, stage, sortedStages) && stage.evidences.length > 0
     ? ("evidence" as const)
     : ("allowed" as const);
@@ -25,7 +23,7 @@ export function leadStageMoveState(lead: Lead, stage: PipelineStage, sortedStage
 
 /**
  * Alur pindah fase Lead yang sama untuk Pipeline (drag & drop) dan List Leads (dropdown):
- * maju satu fase, evidence wajib, dan jadwal visit untuk fase survey.
+ * boleh lompat fase, evidence wajib hanya untuk fase tujuan, dan jadwal visit untuk fase survey.
  */
 export function useLeadStageMove({
   stages,
@@ -50,10 +48,6 @@ export function useLeadStageMove({
     if (lead.stageId === targetStage.id) return;
     const sourceStage = sortedStages.find((stage) => stage.id === lead.stageId);
     const forward = !!sourceStage && targetStage.position > sourceStage.position;
-    if (forward && targetStage.position !== sourceStage.position + 1) {
-      toast.error("Lead hanya dapat maju satu fase agar persyaratan setiap fase tidak terlewati.");
-      return;
-    }
     if (forward && !isLeadEvidenceGrandfathered(lead, targetStage, sortedStages) && targetStage.evidences.length > 0) {
       setPendingMove({ lead, stage: targetStage });
       return;

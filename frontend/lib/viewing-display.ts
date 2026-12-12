@@ -1,6 +1,5 @@
 import type { Viewing } from "@/types/viewing";
 
-const DEFAULT_DURATION_MINUTES = 60;
 const EMPTY = "-";
 
 export function getViewingCustomerName(viewing: Viewing): string {
@@ -24,10 +23,11 @@ export function getViewingProjectName(viewing: Viewing): string {
   return viewing.unit?.variant.product.name || EMPTY;
 }
 
-export function getViewingEndAt(viewing: Viewing): Date {
+/** Waktu selesai, atau null bila durasi visit tidak ditentukan. */
+export function getViewingEndAt(viewing: Viewing): Date | null {
+  if (!viewing.durationMinutes) return null;
   const start = new Date(viewing.scheduledAt);
-  const minutes = viewing.durationMinutes ?? DEFAULT_DURATION_MINUTES;
-  return new Date(start.getTime() + minutes * 60_000);
+  return new Date(start.getTime() + viewing.durationMinutes * 60_000);
 }
 
 function formatClock(date: Date): string {
@@ -40,9 +40,11 @@ export function formatViewingStartTime(viewing: Viewing): string {
   return formatClock(new Date(viewing.scheduledAt));
 }
 
-/** "10:00 - 11:00" in the browser's time zone, 24-hour clock. */
+/** "10:00 - 11:00", atau hanya "10:00" bila durasi kosong; zona waktu browser, 24 jam. */
 export function formatViewingTimeRange(viewing: Viewing): string {
-  return `${formatViewingStartTime(viewing)} - ${formatClock(getViewingEndAt(viewing))}`;
+  const start = formatViewingStartTime(viewing);
+  const end = getViewingEndAt(viewing);
+  return end ? `${start} - ${formatClock(end)}` : start;
 }
 
 /** "Dewi Anggraini" -> "DA"; a single word gives its first letter; empty gives "?". */

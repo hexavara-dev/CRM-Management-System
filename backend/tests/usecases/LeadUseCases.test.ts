@@ -82,6 +82,77 @@ describe('LeadUseCases', () => {
 
     const leads = await leadUseCases.getAllLeads('tenant-1');
     expect(leads.data).toHaveLength(2);
+    // Ringkasan KPI hanya dihitung bila diminta (?summary=1).
+    expect((leads as { summary?: unknown }).summary).toBeUndefined();
+  });
+
+  it('returns a KPI summary scoped to the tenant and the member sales user', async () => {
+    const countSpy = jest.spyOn(mockRepo, 'count').mockResolvedValueOnce(2 as never).mockResolvedValueOnce(1 as never).mockResolvedValueOnce(1 as never).mockResolvedValueOnce(0 as never).mockResolvedValueOnce(4 as never);
+    const result = await leadUseCases.getAllLeads('tenant-1', 1, 10, { converted: false }, undefined, 'member', 'sales-1', true);
+    expect(result.summary).toEqual({ totalLeads: 4, newLeads: 2, hotLeads: 1, convertedLeads: 1, conversionRate: 20, staleLeads: 0 });
+    for (const [where] of countSpy.mock.calls as any[]) {
+      const scope = where.AND ? where.AND[0] : where;
+      expect(scope).toMatchObject({ tenantId: 'tenant-1', assignedUserId: 'sales-1', isDeleted: false, archivedAt: null });
+    }
+    // Hitungan konversi (panggilan ke-3) tidak ikut saringan converted: false.
+    expect((countSpy.mock.calls[2] as any)[0].AND[0].converted).toBeUndefined();
+    countSpy.mockRestore();
+  });
+
+describe('custom field edit', () => {
+    const fields = [
+      { key: 'name', label: 'Nama', type: 'TEXT', required: true, standard: true },
+      { key: 'job', label: 'Pekerjaan', type: 'SELECT', required: true, options: ['PNS', 'Swasta'] },
+      { key: 'note', label: 'Catatan', type: 'TEXT', required: false },
+    ];
+    const build = () => {
+      const prisma = {
+        auditLog: { findMany: async () => [] },
+        leadFormTemplate: { findFirst: jest.fn(async () => ({ currentVersionId: 'version-default' })) },
+        leadFormTemplateVersion: {
+          findFirst: jest.fn(async ({ where }: any) => ({ id: where.id, fields })),
+          updateMany: jest.fn(async () => ({ count: 1 })),
+        },
+      };
+      const useCases = new LeadUseCases(mockRepo as any, mockRepo as any, undefined, undefined, undefined, undefined, undefined, prisma as any);
+      return { prisma, useCases };
+    };
+
+    it('validates custom values against the version the lead was created with', async () => {
+      const lead = await mockRepo.create({ tenantId: 'tenant-1', assignedUserId: 'sales-1', formTemplateVersionId: 'version-1' });
+      const { prisma, useCases } = build();
+      const updated: any = await useCases.updateLead(lead.id, { customValues: { job: 'PNS', note: '  ok  ' } }, 'member', 'sales-1', 'tenant-1');
+      expect(updated.customValues).toEqual({ job: 'PNS', note: 'ok' });
+      expect(prisma.leadFormTemplateVersion.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'version-1', tenantId: 'tenant-1' } }));
+      expect(prisma.leadFormTemplate.findFirst).not.toHaveBeenCalled();
+      expect(prisma.leadFormTemplateVersion.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('uses the current default template for a lead without a template version', async () => {
+      const lead = await mockRepo.create({ tenantId: 'tenant-1', assignedUserId: 'sales-1' });
+      const { prisma, useCases } = build();
+      const updated: any = await useCases.updateLead(lead.id, { customValues: { job: 'Swasta' } }, 'owner', 'owner-1', 'tenant-1');
+      expect(prisma.leadFormTemplate.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', isDefault: true, isActive: true } }));
+      expect(updated.formTemplateVersion).toEqual({ connect: { id: 'version-default' } });
+      expect(prisma.leadFormTemplateVersion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'version-default', tenantId: 'tenant-1', isLocked: false },
+        data: { isLocked: true },
+      });
+      // Versi dikunci sebelum field dibaca, agar edit template bersamaan membuat versi baru.
+      expect(prisma.leadFormTemplateVersion.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.leadFormTemplateVersion.findFirst.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('rejects missing required, invalid option, system and unknown keys', async () => {
+      const lead = await mockRepo.create({ tenantId: 'tenant-1', assignedUserId: 'sales-1', formTemplateVersionId: 'version-1' });
+      const { useCases } = build();
+      const update = (customValues: Record<string, unknown>) => useCases.updateLead(lead.id, { customValues }, 'owner', 'owner-1', 'tenant-1');
+      await expect(update({ note: 'x' })).rejects.toThrow(/Pekerjaan is required/);
+      await expect(update({ job: 'Petani' })).rejects.toThrow(/available options/);
+      await expect(update({ job: 'PNS', name: 'X' })).rejects.toThrow(/Unsupported field\(s\): name/);
+      await expect(update({ job: 'PNS', other: 1 })).rejects.toThrow(/Unsupported field\(s\): other/);
+    });
   });
 
   it('prevents a member from reading another sales user lead', async () => {

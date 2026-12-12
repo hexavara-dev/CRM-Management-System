@@ -18,7 +18,17 @@ export interface Customer {
   createdAt?: string;
   created_at?: string;
   organization?: Organization;
-  leads?: Array<Lead & { deals?: import("@/types/deal").Deal[] }>;
+  // Deal adalah row Lead yang sama (isDeal), jadi field Deal ikut terkirim.
+  leads?: Array<
+    Lead & {
+      deals?: import("@/types/deal").Deal[];
+      isDeal?: boolean;
+      refCode?: string | null;
+      amount?: number | string | null;
+      expectedAmount?: number | string | null;
+      dealCreatedAt?: string | null;
+    }
+  >;
   leadActivities?: LeadActivity[];
   dealActivities?: DealActivity[];
 }

@@ -1,3 +1,4 @@
+import type { FormField } from "@/hooks/use-form-templates";
 import { AttachmentRecord, LeadActivity } from "@/types/activity";
 import { Customer } from "@/types/customer";
 import { Location } from "@/types/location";
@@ -45,6 +46,8 @@ export interface Lead {
   archivedBy?: User | null;
   type?: string;
   converted: boolean;
+  /** Lead yang sudah dikonversi menjadi Deal (row yang sama). */
+  isDeal?: boolean;
   convertedDate?: string;
   createdAt: string;
   /** Fase yang telah dicapai sebelum evidence pipeline terbaru diberlakukan. */
@@ -66,9 +69,10 @@ export interface Lead {
   needsNotes?: string | null;
   /** Isian custom field dari form Add Lead berbasis template. */
   customValues?: Record<string, unknown> | null;
+  formTemplateVersionId?: string | null;
   /** Versi template saat Lead dibuat; sumber label custom field. */
   formTemplateVersion?: {
-    fields: { key?: string; label: string; type: string; standard?: boolean }[];
+    fields: FormField[];
   } | null;
 }
 
@@ -87,4 +91,14 @@ export type ArchivedLead = Pick<
   name: string;
   hasDeals: boolean;
   customer: Pick<Customer, "firstName" | "lastName" | "phoneNumber">;
+};
+
+/** Ringkasan KPI dari GET /api/lead, mengikuti filter dan cakupan sales. */
+export type LeadSummary = {
+  totalLeads: number;
+  newLeads: number;
+  hotLeads: number;
+  convertedLeads: number;
+  conversionRate: number;
+  staleLeads: number;
 };

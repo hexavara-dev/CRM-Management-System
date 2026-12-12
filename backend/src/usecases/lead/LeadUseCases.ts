@@ -3,6 +3,8 @@ import type { PrismaGenericRepository } from '../../infrastructure/repositories/
 import type { CreateLeadDTO, UpdateLeadDTO } from '../../presentation/dtos/LeadDTO.js';
 import { grandfatheredStageIds, isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
 import { assertNoDuplicateLeadEmail, assertNoDuplicateLeadPhone } from './leadPhoneDuplicate.js';
+import { validateCustomValues } from '../crm/LeadFormSubmissionUseCase.js';
+import type { FormField } from '../crm/LeadFormTemplateUseCase.js';
 
 const USER_PUBLIC_FIELDS = {
   id: true,
@@ -386,7 +388,7 @@ export class LeadUseCases {
       throw new Error('Deal pipeline fields must be updated from Deal Management');
     }
 
-    // Fase & status punya aturan transisi (maju satu fase, evidence, survey); update biasa tidak boleh melewatinya.
+    // Fase & status punya aturan transisi (evidence fase tujuan, survey); update biasa tidak boleh melewatinya.
     if ((dto.stageId && dto.stageId !== lead.stageId) || (dto.statusId && dto.statusId !== lead.statusId)) {
       throw new Error('Conflict: Fase dan status Lead hanya dapat diubah melalui panel Ubah Fase atau Pipeline.');
     }
@@ -408,6 +410,14 @@ export class LeadUseCases {
 
     const updateData: any = {};
     const auditChanges: any = {};
+
+    if (dto.customValues !== undefined) {
+      const form = await this.customFieldForm(tenantId, lead.formTemplateVersionId, !lead.formTemplateVersionId);
+      updateData.customValues = validateCustomValues(form.fields, dto.customValues);
+      // Lead lama tanpa versi template mengikuti template default saat ini.
+      if (!lead.formTemplateVersionId) updateData.formTemplateVersion = { connect: { id: form.versionId } };
+      auditChanges.customValues = { old: lead.customValues ?? {}, new: updateData.customValues };
+    }
 
     if (dto.statusId) {
       updateData.status = { connect: { id: dto.statusId } };
@@ -447,6 +457,7 @@ export class LeadUseCases {
       updateData.campaign = { disconnect: true };
     }
     if (dto.budget !== undefined) updateData.budget = dto.budget;
+    if (dto.needsNotes !== undefined) updateData.needsNotes = dto.needsNotes.trim() || null;
     if (dto.priority !== undefined) {
       updateData.priority = dto.priority;
       auditChanges.priority = { old: lead.priority, new: dto.priority };
@@ -531,6 +542,34 @@ export class LeadUseCases {
     return updatedLead;
   }
 
+  /**
+   * Field template untuk edit custom field: versi saat Lead dibuat, atau template default bila belum ada.
+   * `lockBeforeRead`: versi dikunci SEBELUM field dibaca, sehingga edit template yang berjalan bersamaan
+   * membuat versi baru alih-alih menimpa field yang sedang dipakai untuk validasi Lead ini.
+   */
+  private async customFieldForm(tenantId: string, versionId?: string | null, lockBeforeRead = false) {
+    if (!this.prisma) throw new Error('Default form template not found');
+    let id = versionId;
+    if (!id) {
+      const template = await this.prisma.leadFormTemplate.findFirst({
+        where: { tenantId, isDefault: true, isActive: true },
+        select: { currentVersionId: true },
+      });
+      id = template?.currentVersionId;
+    }
+    if (id && lockBeforeRead) {
+      await this.prisma.leadFormTemplateVersion.updateMany({ where: { id, tenantId, isLocked: false }, data: { isLocked: true } });
+    }
+    const version = id
+      ? await this.prisma.leadFormTemplateVersion.findFirst({ where: { id, tenantId }, select: { id: true, fields: true } })
+      : null;
+    if (!version) throw new Error('Default form template not found');
+    return {
+      versionId: version.id,
+      fields: (Array.isArray(version.fields) ? version.fields : []) as unknown as FormField[],
+    };
+  }
+
   async deleteLead(id: string, tenantId?: string, role?: string, currentUserId?: string) {
     const lead = await this.getLead(id, tenantId, role, currentUserId);
     if ((lead as { isDeal?: boolean }).isDeal) throw new Error('Deal status must be updated from Deal Management');
@@ -544,7 +583,8 @@ export class LeadUseCases {
     filters: any = {},
     search?: string,
     role?: string,
-    currentUserId?: string
+    currentUserId?: string,
+    includeSummary = false
   ) {
     const skip = (page - 1) * limit;
     const take = limit;
@@ -580,7 +620,26 @@ export class LeadUseCases {
       ...(role && role !== 'owner' ? { assignedUserId: currentUserId } : {}),
     };
 
-    const [data, total] = await Promise.all([
+    // Ringkasan KPI mengikuti filter & cakupan yang sama dengan daftar (tenant + sales untuk member).
+    const DAY = 86_400_000;
+    const newSince = new Date(Date.now() - 30 * DAY);
+    const staleBefore = new Date(Date.now() - 7 * DAY);
+    const countWith = (extra: Prisma.LeadWhereInput) => this.leadRepository.count({ AND: [where, extra] });
+    // Daftar Leads menyaring Lead yang belum dikonversi; konversi dihitung tanpa saringan itu.
+    const { converted: _converted, isDeal: _isDeal, ...conversionScope } = where;
+    // Hanya dihitung bila diminta: 4 COUNT (termasuk subquery aktivitas) mahal untuk setiap halaman tabel.
+    const summaryCounts = includeSummary ? Promise.all([
+      countWith({ createdAt: { gte: newSince } }),
+      countWith({ isDeal: false, labelAssignments: { some: { tenantId, label: { name: 'Hot' } } } }),
+      this.leadRepository.count({ AND: [conversionScope, { isDeal: true }] }),
+      countWith({
+        isDeal: false,
+        createdAt: { lt: staleBefore },
+        activities: { none: { createdAt: { gte: staleBefore } } },
+      }),
+    ]) : Promise.resolve(null);
+
+    const [data, total, counts] = await Promise.all([
       this.leadRepository.findAll({
         where,
         skip,
@@ -626,6 +685,7 @@ export class LeadUseCases {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
       this.leadRepository.count(where),
+      summaryCounts,
     ]);
 
     const mappedData = data.map((lead: any) => {
@@ -644,6 +704,21 @@ export class LeadUseCases {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+      ...(counts
+        ? (() => {
+            const [newLeads, hotLeads, convertedLeads, staleLeads] = counts;
+            return {
+              summary: {
+                totalLeads: total,
+                newLeads,
+                hotLeads,
+                convertedLeads,
+                conversionRate: total + convertedLeads > 0 ? Math.round((convertedLeads / (total + convertedLeads)) * 1000) / 10 : 0,
+                staleLeads,
+              },
+            };
+          })()
+        : {}),
     };
   }
 

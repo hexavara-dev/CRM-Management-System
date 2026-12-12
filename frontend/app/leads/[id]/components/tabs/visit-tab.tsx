@@ -19,20 +19,19 @@ import {
 } from "@/components/ui/empty";
 import { FormFileUpload } from "@/components/ui/form-file-upload";
 import { FormTextarea } from "@/components/ui/form-textarea";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataTable } from "@/components/ui/data-table";
 import { useViewings } from "@/hooks/use-viewings";
 import { formatDate } from "@/lib/helper";
+import { formatViewingTimeRange, getViewingProjectName, getViewingSalesName } from "@/lib/viewing-display";
+import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Viewing } from "@/types/viewing";
 import {
   CalendarCheck,
-  CheckCircle2,
+  MoreVertical,
+  Plus,
   UploadCloud,
   XCircle,
 } from "lucide-react";
@@ -56,9 +55,13 @@ function isViewingClosed(viewing: Viewing) {
 
 interface VisitTabProps {
   viewings?: Viewing[];
+  /** Membuka dialog Tambah Visit; tombol hanya tampil bila user boleh mengubah Lead. */
+  onAddVisit?: () => void;
 }
 
-export function VisitTab({ viewings = [] }: VisitTabProps) {
+export function VisitTab({ viewings = [], onAddVisit }: VisitTabProps) {
+  const { user } = useAuth();
+  const canAddVisit = Boolean(onAddVisit) && hasPermission(user, "leads.update");
   const { uploadEvidence, failViewing, isUploadingEvidence, isFailing } =
     useViewings({ enabled: false });
   const isLoading = false;
@@ -82,6 +85,89 @@ export function VisitTab({ viewings = [] }: VisitTabProps) {
           new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime(),
       ),
     [viewings],
+  );
+
+  const columns = useMemo<ColumnDef<Viewing>[]>(
+    () => [
+      {
+        id: "scheduledAt",
+        header: "Tanggal Visit",
+        cell: ({ row }) => (
+          <span className="flex items-center gap-2 whitespace-nowrap font-medium">
+            <CalendarCheck className="size-4 text-muted-foreground" />
+            {formatDate(new Date(row.original.scheduledAt))}
+          </span>
+        ),
+      },
+      { id: "time", header: "Waktu", cell: ({ row }) => <span className="whitespace-nowrap">{formatViewingTimeRange(row.original)}</span> },
+      {
+        id: "project",
+        header: "Project",
+        cell: ({ row }) => <span className="block max-w-40 truncate" title={getViewingProjectName(row.original)}>{getViewingProjectName(row.original)}</span>,
+      },
+      {
+        id: "unit",
+        header: "Unit",
+        cell: ({ row }) => {
+          const unit = row.original.unit;
+          const label = unit ? `${unit.code}${unit.name ? ` - ${unit.name}` : ""}` : "-";
+          return <span className="block max-w-44 truncate" title={label}>{label}</span>;
+        },
+      },
+      { id: "actor", header: "Sales", cell: ({ row }) => <span className="whitespace-nowrap">{getViewingSalesName(row.original)}</span> },
+      {
+        id: "status",
+        header: "Status",
+        cell: ({ row }) =>
+          row.original.status?.name ? (
+            <Badge colorHex={row.original.status.color}>{row.original.status.name}</Badge>
+          ) : (
+            <span className="text-muted-foreground">-</span>
+          ),
+      },
+      {
+        id: "notes",
+        header: "Catatan",
+        cell: ({ row }) => (
+          <span className="block max-w-56 truncate text-muted-foreground" title={row.original.notes ?? undefined}>
+            {row.original.notes || "-"}
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => <span className="block text-center">Aksi</span>,
+        cell: ({ row }) => {
+          const viewing = row.original;
+          // Visit selesai/gagal tidak bisa diproses lagi; statusnya sudah tampil di kolom Status.
+          if (isViewingClosed(viewing)) return <span className="block text-center text-muted-foreground">-</span>;
+          return (
+            <div className="text-center">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Aksi visit">
+                    <MoreVertical className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => openEvidenceDialog(viewing)}>
+                    <UploadCloud className="size-4" />
+                    Upload Bukti
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => openFailDialog(viewing)}>
+                    <XCircle className="size-4" />
+                    Tandai Gagal
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    // openEvidenceDialog/openFailDialog hanya memakai setter state dan form yang stabil.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
 
   const openEvidenceDialog = (viewing: Viewing) => {
@@ -130,17 +216,20 @@ export function VisitTab({ viewings = [] }: VisitTabProps) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-1 flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">
-            Visit Schedule
-          </h2>
+          <h2 className="text-lg font-semibold tracking-tight">Jadwal Visit</h2>
           <p className="text-sm text-muted-foreground">
-            Jadwal visit dikelola dari halaman Visit Schedule. Visit ditandai
-            selesai setelah bukti diunggah.
+            Jadwal survey dan presentasi untuk Lead ini. Visit ditandai selesai setelah bukti diunggah.
           </p>
         </div>
+        {canAddVisit && (
+          <Button type="button" className="bg-blue-600 text-white hover:bg-blue-700" onClick={onAddVisit}>
+            <Plus className="size-4" />
+            Tambah Visit
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -160,103 +249,13 @@ export function VisitTab({ viewings = [] }: VisitTabProps) {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="rounded-lg border bg-background overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Visit Date</TableHead>
-                <TableHead>Unit</TableHead>
-                <TableHead>PIC Visit</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>Notes</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {leadViewings.map((viewing) => {
-                const closed = isViewingClosed(viewing);
-                const isClosing = viewing.status?.isClosingStatus;
-                return (
-                  <TableRow key={viewing.id} className="group">
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
-                        <CalendarCheck className="size-4 text-muted-foreground" />
-                        {formatDate(new Date(viewing.scheduledAt))}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {viewing.unit
-                        ? `${viewing.unit.code}${viewing.unit.name ? ` - ${viewing.unit.name}` : ""}`
-                        : "-"}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {viewing.actor?.name || "-"}
-                    </TableCell>
-                    <TableCell>
-                      {viewing.status?.name ? (
-                        <Badge colorHex={viewing.status?.color}>
-                          {viewing.status?.name}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {viewing.source?.name || "-"}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground max-w-xs truncate">
-                      {viewing.notes || "-"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {closed ? (
-                        <span
-                          className={`inline-flex items-center gap-1 text-xs ${
-                            isClosing ? "text-emerald-600" : "text-red-600"
-                          }`}
-                        >
-                          {isClosing ? (
-                            <>
-                              <CheckCircle2 className="size-3.5" />
-                              {viewing.status?.name || "Sudah Visit"}
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="size-3.5" />
-                              {viewing.status?.name || "Gagal"}
-                            </>
-                          )}
-                        </span>
-                      ) : (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEvidenceDialog(viewing)}
-                          >
-                            <UploadCloud className="size-3.5 mr-1.5" />
-                            Upload Bukti
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-600 hover:text-red-700"
-                            onClick={() => openFailDialog(viewing)}
-                          >
-                            <XCircle className="size-3.5 mr-1.5" />
-                            Tandai Gagal
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={leadViewings}
+          showColumnSelector={false}
+          className="flex flex-1 flex-col gap-2"
+          tableContainerClassName="flex-1 [&_th]:!px-2.5 [&_td]:!px-2.5 [&_td]:!py-2 [&_th]:!text-[11px] [&_td]:!text-xs"
+        />
       )}
 
       <Dialog
@@ -302,7 +301,7 @@ export function VisitTab({ viewings = [] }: VisitTabProps) {
                   onClick={() => setIsEvidenceDialogOpen(false)}
                   disabled={isUploadingEvidence}
                 >
-                  Cancel
+                  Batal
                 </Button>
                 <Button type="submit" disabled={isUploadingEvidence}>
                   {isUploadingEvidence ? "Mengunggah..." : "Upload Bukti"}
@@ -348,7 +347,7 @@ export function VisitTab({ viewings = [] }: VisitTabProps) {
                   onClick={() => setIsFailDialogOpen(false)}
                   disabled={isFailing}
                 >
-                  Cancel
+                  Batal
                 </Button>
                 <Button
                   type="submit"

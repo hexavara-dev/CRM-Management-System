@@ -1,17 +1,17 @@
 "use client";
 
+import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCorners, defaultDropAnimationSideEffects, pointerWithin, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type DropAnimation, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Phone, Search } from "lucide-react";
+import { Phone, Search, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ScrollContainer } from "@/components/ui/scroll-container";
+import { type ReactNode, useMemo, useState } from "react";
+import { KanbanBoard, KanbanColumn } from "@/components/ui/kanban-board";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { useSidebar } from "@/components/ui/sidebar";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useLeads } from "@/hooks/use-leads";
 import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
@@ -20,7 +20,7 @@ import { useAllProjects } from "@/hooks/use-projects";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { useUsers } from "@/hooks/use-users";
 import { cn } from "@/lib/utils";
-import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
+import { resolvePipelineColor } from "@/lib/pipeline-color";
 import type { Lead } from "@/types/lead";
 
 const dropAnimation: DropAnimation = {
@@ -49,10 +49,14 @@ const contactAge = (lead: Lead) => {
   return days === 0 ? "Hari ini" : `${days} hari`;
 };
 
-function PipelineCard({ lead, overlay = false }: { lead: Lead; overlay?: boolean }) {
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
+
+function PipelineCard({ lead, accent, overlay = false }: { lead: Lead; accent: string; overlay?: boolean }) {
   const router = useRouter();
   const sortable = useSortable({ id: lead.id, data: { kind: "lead", lead }, disabled: overlay });
   const name = `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim();
+  const source = [lead.source?.name, lead.campaign?.name].filter(Boolean).join(" - ") || "-";
 
   return (
     <article
@@ -61,70 +65,70 @@ function PipelineCard({ lead, overlay = false }: { lead: Lead; overlay?: boolean
       {...(!overlay ? sortable.attributes : {})}
       {...(!overlay ? sortable.listeners : {})}
       onClick={() => !overlay && router.push(`/leads/${lead.id}`)}
-      className={cn("cursor-grab rounded-lg border border-[#E4E7EC] bg-white p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-60 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}
+      className={cn(
+        "group relative cursor-grab overflow-hidden rounded-xl border border-[#EAECF0] bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] active:cursor-grabbing",
+        "transition-[box-shadow,border-color,translate] duration-200 ease-out hover:-translate-y-0.5 hover:border-transparent hover:shadow-[0_10px_24px_-10px_rgba(16,24,40,0.25)]",
+        sortable.isDragging && "opacity-[0.18]",
+        overlay && "w-[276px] rotate-[1.5deg] cursor-grabbing shadow-2xl ring-2 ring-primary/15",
+      )}
     >
-      <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-[#101828]">{name}</p>
-          <p className="mt-1 flex min-w-0 items-start gap-1 text-[10px] text-[#475467]">
-            <span className="max-w-24 shrink-0 truncate rounded bg-[#E7F0FF] px-1 py-0.5 font-medium text-[#0B63F6]" title={lead.project?.name}>{lead.project?.name || lead.location?.name || "-"}</span>
-            <span aria-hidden="true" className="py-0.5">|</span>
-            {/* Sumber lengkap sampai campaign, mis. "Meta Ads - Ads Des 2026". */}
-            <span className="min-w-0 break-words py-0.5">
-              {[lead.source?.name, lead.campaign?.name].filter(Boolean).join(" - ") || "-"}
-            </span>
-          </p>
-          {(lead.labels ?? []).length > 0 && (
-            <div className="mt-1 flex min-w-0 flex-wrap gap-1">
-              {(lead.labels ?? []).map((label) => {
-                const color = resolvePipelineColor(label.color, "#667085");
-                return <span key={label.id} className="break-words rounded px-1 py-0.5 text-[10px] font-medium" style={{ backgroundColor: color, color: pipelineTextColor(color) }}>{label.name}</span>;
-              })}
-            </div>
-          )}
-          <p className="mt-1 break-words text-[10px] text-[#475467]">
-            Sales: <span className="font-medium text-[#344054]">{lead.assignedUser?.name || "-"}</span>
-          </p>
-          <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[#475467]">
-            <Phone className="size-3" /> Last Contact:
-            <span className="rounded bg-[#F2F4F7] px-1 py-0.5 font-medium text-[#344054]">{contactAge(lead)}</span>
-          </p>
+      {/* Aksen warna fase yang memanjang dari atas saat kartu di-hover. */}
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 origin-top scale-y-0 transition-transform duration-300 ease-out group-hover:scale-y-100" style={{ backgroundColor: accent }} />
+
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: `${accent}22`, color: accent }}>
+          {initials(name)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold text-[#101828] transition-colors group-hover:text-[#0B63F6]">{name}</p>
+          <p className="truncate text-[11px] text-[#667085]">{lead.customer.phoneNumber || "-"}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-1.5">
+        <span className="block max-w-full truncate rounded-md bg-[#EEF4FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]" title={lead.project?.name || lead.location?.name}>
+          {lead.project?.name || lead.location?.name || "Belum pilih product"}
+        </span>
+        {/* Sumber lengkap sampai campaign, mis. "Meta Ads - Ads Des 2026". */}
+        <p className="break-words text-[11px] leading-4 text-[#475467]">{source}</p>
+      </div>
+
+      {(lead.labels ?? []).length > 0 && (
+        <div className="mt-2 flex min-w-0 flex-wrap gap-1">
+          {(lead.labels ?? []).map((label) => (
+            <LabelBadge key={label.id} name={label.name} color={resolvePipelineColor(label.color, "#667085")} icon={label.icon} className="gap-1 px-2 py-0.5 text-[11px] [&_svg]:size-3" />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-[#EAECF0] pt-2.5 text-[11px] text-[#475467]">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <UserRound className="size-3.5 shrink-0 text-[#98A2B3]" />
+          <span className="truncate font-medium text-[#344054]">{lead.assignedUser?.name || "-"}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#F2F4F7] px-2 py-0.5 font-medium text-[#344054]" title="Last Contact">
+          <Phone className="size-3" />
+          {contactAge(lead)}
+        </span>
       </div>
     </article>
   );
 }
 
-function StageLane({ stage, leads, expanded, onToggle, fitViewport, visibleColumns, isMobile, dropState }: { stage: PipelineStage; leads: Lead[]; expanded: boolean; onToggle: () => void; fitViewport: boolean; visibleColumns: number; isMobile: boolean; dropState?: "allowed" | "blocked" | "evidence" }) {
+function StageLane({ stage, leads, dropState }: { stage: PipelineStage; leads: Lead[]; dropState?: "allowed" | "blocked" | "evidence" }) {
   const droppable = useDroppable({ id: stage.id, data: { kind: "stage", stage } });
-  const shown = expanded ? leads : leads.slice(0, 3);
-  const remaining = Math.max(0, leads.length - shown.length);
-  const color = resolvePipelineColor(stage.color, "#667085");
-  const headerText = pipelineTextColor(color);
-  const badgeStyle = headerText === "#111827" ? { backgroundColor: "rgba(17,24,39,0.12)", color: headerText } : { backgroundColor: "rgba(255,255,255,0.22)", color: headerText };
+  // Semua kartu ditampilkan; board di-scroll ke bawah.
+  const shown = leads;
   const isTarget = dropState !== undefined;
 
   return (
-    <section className={cn("flex flex-col rounded-xl border transition-[background-color,border-color,box-shadow,transform] duration-150", fitViewport ? "min-w-0 w-full" : isMobile ? "w-64 min-w-64" : "min-w-0 shrink-0", isTarget && dropState === "allowed" && "bg-primary/[0.06] shadow-sm ring-2 ring-primary/30", isTarget && dropState === "evidence" && "bg-amber-50 shadow-sm ring-2 ring-amber-400/50", isTarget && dropState === "blocked" && "bg-destructive/[0.05] ring-2 ring-destructive/30")} style={{ backgroundColor: isTarget ? undefined : `${color}14`, borderColor: isTarget && dropState === "blocked" ? "rgb(239 68 68)" : `${color}40`, ...(!fitViewport && !isMobile ? { width: `calc((100% - ${(visibleColumns - 1) * 0.5}rem) / ${visibleColumns})` } : {}) }}>
-      <header className="rounded-t-xl px-2.5 py-2" style={{ backgroundColor: color, color: pipelineTextColor(color) }}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="truncate text-xs font-semibold">{stage.name}</h3>
-          </div>
-          <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={badgeStyle}>{leads.length}</span>
-        </div>
-      </header>
-      <div ref={droppable.setNodeRef} className="min-h-52 flex-1 space-y-1.5 p-1.5">
-        <SortableContext items={shown.map((lead) => lead.id)} strategy={verticalListSortingStrategy}>
-          {isTarget && <div className={cn("grid min-h-24 place-items-center rounded-lg border-2 border-dashed px-2 text-center text-xs font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : dropState === "evidence" ? "border-amber-400/60 bg-amber-50 text-amber-800" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Lead" : dropState === "evidence" ? "Lepaskan untuk mengisi evidence fase ini" : "Fase ini tidak dapat dilompati"}</div>}
-          {shown.map((lead) => <PipelineCard key={lead.id} lead={lead} />)}
-        </SortableContext>
-        {leads.length === 0 && !isTarget && <p className="px-2 py-10 text-center text-xs text-[#98A2B3]">Belum ada Lead</p>}
-        {(remaining > 0 || expanded) && leads.length > 3 && (
-          <button type="button" onClick={onToggle} className="px-1 py-1 text-xs font-semibold text-[#0B63F6]">
-            {expanded ? "Tampilkan lebih sedikit" : `+ ${remaining} lead lainnya`}
-          </button>
-        )}
-      </div>
-    </section>
+    <KanbanColumn title={stage.name} count={leads.length} color={stage.color} highlight={dropState} bodyRef={droppable.setNodeRef}>
+      <SortableContext items={shown.map((lead) => lead.id)} strategy={verticalListSortingStrategy}>
+        {isTarget && <div className={cn("grid min-h-24 place-items-center rounded-lg border-2 border-dashed px-2 text-center text-xs font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : dropState === "evidence" ? "border-amber-400/60 bg-amber-50 text-amber-800" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Lead" : dropState === "evidence" ? "Lepaskan untuk mengisi evidence fase ini" : "Fase ini tidak dapat dilompati"}</div>}
+        {shown.map((lead) => <PipelineCard key={lead.id} lead={lead} accent={resolvePipelineColor(stage.color, "#98A2B3")} />)}
+      </SortableContext>
+      {leads.length === 0 && !isTarget && <p className="grid min-h-[162px] flex-1 place-items-center rounded-xl border border-dashed border-[#D0D5DD] bg-white/60 px-2 text-center text-xs text-[#98A2B3]">Belum ada Lead</p>}
+    </KanbanColumn>
   );
 }
 
@@ -132,17 +136,18 @@ export type LeadDateRange = { from: string; to: string };
 
 export function LeadsPipelineTab({
   dateRange,
+  periodFilter,
 }: {
   dateRange: LeadDateRange;
+  /** Pemilih periode dari halaman, ditaruh sebagai kotak terakhir di baris filter. */
+  periodFilter?: ReactNode;
 }) {
   const { user } = useAuth();
-  const { state: sidebarState, isMobile } = useSidebar();
   const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState("all");
   const [salesId, setSalesId] = useState("all");
   const [sourceId, setSourceId] = useState("all");
   const [labelId, setLabelId] = useState("all");
-  const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
   const [activeLead, setActiveLead] = useState<Lead>();
   const [overStageId, setOverStageId] = useState<string | null>(null);
 
@@ -170,8 +175,6 @@ export function LeadsPipelineTab({
   }, [dateRange, leadsQuery.leads, salesId, search, sourceId]);
   const sortedStages = useMemo(() => [...stages].sort((a, b) => a.position - b.position), [stages]);
   const grouped = useMemo(() => Object.fromEntries(sortedStages.map((stage) => [stage.id, filtered.filter((lead) => lead.stageId === stage.id)])) as Record<string, Lead[]>, [filtered, sortedStages]);
-  const visibleStageLimit = sidebarState === "collapsed" ? 6 : 4;
-  const fitPipelineViewport = !isMobile && sortedStages.length <= visibleStageLimit;
 
   const handleDragStart = (event: DragStartEvent) => {
     if (event.active.data.current?.kind === "lead") setActiveLead(event.active.data.current.lead as Lead);
@@ -197,45 +200,48 @@ export function LeadsPipelineTab({
 
   return (
     <div className="space-y-2 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div className="grid flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          <label className="space-y-1">
-            <span aria-hidden="true" className="invisible block text-xs font-medium">Pencarian</span>
-            <span className="relative block">
-              <span className="sr-only">Cari nama atau nomor HP</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau nomor HP..." className="pl-9" />
-            </span>
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium">Product</span>
-            <SearchableSelect value={projectId === "all" ? undefined : projectId} onChange={(value) => setProjectId(value ?? "all")} placeholder="Semua Product" options={projects.map((project) => ({ value: project.id, label: project.name }))} loading={projectsQuery.isLoading} searchPlaceholder="Cari product..." triggerClassName="h-9 text-sm" />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium">Assigned Sales</span>
-            <SearchableSelect value={salesId === "all" ? undefined : salesId} onChange={(value) => setSalesId(value ?? "all")} placeholder="Semua Sales" options={users.map((sales) => ({ value: sales.id, label: sales.name }))} disabled={user?.role !== "owner"} searchPlaceholder="Cari sales..." triggerClassName="h-9 text-sm" />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium">Asal Leads</span>
-            <SearchableSelect value={sourceId === "all" ? undefined : sourceId} onChange={(value) => setSourceId(value ?? "all")} placeholder="Semua Sumber" options={sources.map((source) => ({ value: source.id, label: source.name }))}  searchPlaceholder="Cari sumber..." triggerClassName="h-9 text-sm" />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs font-medium">Label</span>
-            <SearchableSelect value={labelId === "all" ? undefined : labelId} onChange={(value) => setLabelId(value ?? "all")} placeholder="Semua Label" options={labels.map((label) => ({ value: label.id, label: label.name }))} loading={labelsQuery.isLoading} searchPlaceholder="Cari label..." triggerClassName="h-9 text-sm" />
-          </label>
-        </div>
+      {/* Baris filter sama dengan List Leads: label di atas, tinggi kontrol seragam. */}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(220px,1.6fr)_repeat(5,minmax(140px,1fr))]">
+        <label className="space-y-1">
+          <span aria-hidden="true" className="invisible block text-xs font-medium">Pencarian</span>
+          <span className="relative block">
+          <span className="sr-only">Cari nama atau nomor HP</span>
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau nomor HP..." className="h-9 pl-9 text-sm" />
+          </span>
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium">Product</span>
+          <SearchableSelect value={projectId === "all" ? undefined : projectId} onChange={(value) => setProjectId(value ?? "all")} placeholder="Semua Product" options={projects.map((project) => ({ value: project.id, label: project.name }))} loading={projectsQuery.isLoading} searchPlaceholder="Cari product..." triggerClassName="h-9 w-full text-sm" />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium">Assigned Sales</span>
+          <SearchableSelect value={salesId === "all" ? undefined : salesId} onChange={(value) => setSalesId(value ?? "all")} placeholder="Semua Sales" options={users.map((sales) => ({ value: sales.id, label: sales.name }))} disabled={user?.role !== "owner"} searchPlaceholder="Cari sales..." triggerClassName="h-9 w-full text-sm" />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium">Asal Leads</span>
+          <SearchableSelect value={sourceId === "all" ? undefined : sourceId} onChange={(value) => setSourceId(value ?? "all")} placeholder="Semua Sumber" options={sources.map((source) => ({ value: source.id, label: source.name }))}  searchPlaceholder="Cari sumber..." triggerClassName="h-9 w-full text-sm" />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium">Prospek</span>
+          <SearchableSelect value={labelId === "all" ? undefined : labelId} onChange={(value) => setLabelId(value ?? "all")} placeholder="Semua Prospek" options={labels.map((label) => ({ value: label.id, label: label.name }))} loading={labelsQuery.isLoading} searchPlaceholder="Cari prospek..." triggerClassName="h-9 w-full text-sm" />
+        </label>
+        {periodFilter && (
+          <div className="space-y-1">
+            <span className="block text-xs font-medium">Periode Leads</span>
+            {periodFilter}
+          </div>
+        )}
       </div>
 
       {leadsQuery.isLoading || stagesQuery.isLoading ? (
         <div className="flex h-64 items-center justify-center rounded-xl border text-sm text-muted-foreground">Memuat pipeline...</div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={laneFirstCollision}measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} autoScroll onDragStart={handleDragStart} onDragOver={(event) => setOverStageId(stageFromEvent(event) ?? null)} onDragCancel={() => { setActiveLead(undefined); setOverStageId(null); }} onDragEnd={handleDragEnd}>
-          <ScrollContainer className="max-h-[calc(100dvh-260px)] w-full pb-3">
-            <div className={cn(fitPipelineViewport ? "grid gap-2" : "flex w-full gap-2")} style={fitPipelineViewport ? { gridTemplateColumns: `repeat(${sortedStages.length}, minmax(0, 1fr))` } : undefined}>
-              {sortedStages.map((stage) => <StageLane key={stage.id} stage={stage} leads={grouped[stage.id] ?? []} expanded={expandedStages.has(stage.id)} fitViewport={fitPipelineViewport} visibleColumns={visibleStageLimit} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} onToggle={() => setExpandedStages((current) => { const next = new Set(current); if (next.has(stage.id)) next.delete(stage.id); else next.add(stage.id); return next; })} />)}
-            </div>
-          </ScrollContainer>
-          <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{activeLead ? <PipelineCard lead={activeLead} overlay /> : null}</DragOverlay>
+          <KanbanBoard className="mt-3" columns={sortedStages.map((stage) => ({ id: stage.id, color: stage.color }))}>
+            {sortedStages.map((stage) => <StageLane key={stage.id} stage={stage} leads={grouped[stage.id] ?? []} dropState={overStageId === stage.id ? dropState(stage) : undefined} />)}
+          </KanbanBoard>
+          <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{activeLead ? <PipelineCard lead={activeLead} accent={resolvePipelineColor(activeLead.stage?.color, "#98A2B3")} overlay /> : null}</DragOverlay>
         </DndContext>
       )}
 

@@ -150,7 +150,8 @@ const uploadUseCases = new UploadUseCases(
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
   undefined,
-  new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity')
+  new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity'),
+  new PrismaGenericRepository((prisma as any).dealActivity, 'dealActivity')
 );
 const uploadController = new UploadController(uploadUseCases);
 
@@ -160,7 +161,7 @@ app.post('/api/customer/:id/upload', authMiddleware, upload.single('document'), 
 app.post('/api/lead/:id/upload', authMiddleware, requirePermission('leads.update'), upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'lead')
 );
-app.post('/api/deal/:id/upload', authMiddleware, upload.single('document'), (req, res) =>
+app.post('/api/deal/:id/upload', authMiddleware, requirePermission('deals.update'), upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'deal')
 );
 app.delete('/api/attachment/:id', authMiddleware, requirePermission('leads.update'), (req, res) =>
@@ -402,6 +403,7 @@ app.put('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('
 app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.deletePayment);
 // Cek permission sebelum Multer agar file dari user tanpa akses tidak diproses.
 app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, requirePermission('deals.update'), upload.single('evidence'), dealDetail.uploadPaymentEvidence);
+app.get('/api/deal-lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.listLostRequests);
 app.get('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.lostRequests);
 app.post('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.update'), dealDetail.requestLost);
 app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, requirePermission('deals.approve'), dealDetail.approveLost);
@@ -566,6 +568,7 @@ app.delete('/api/pipeline-stages/:id', authMiddleware, ownerOnly, pipelineStages
 const formTemplates = new LeadFormTemplateController(new LeadFormTemplateUseCase(prisma));
 app.get('/api/lead-form-templates', authMiddleware, formTemplates.list);
 app.get('/api/lead-form-templates/:id', authMiddleware, formTemplates.get);
+app.get('/api/lead-form-templates/:id/versions', authMiddleware, formTemplates.versions);
 app.post('/api/lead-form-templates', authMiddleware, ownerOnly, formTemplates.create);
 app.post('/api/lead-form-templates/:id/duplicate', authMiddleware, ownerOnly, formTemplates.duplicate);
 app.put('/api/lead-form-templates/:id', authMiddleware, ownerOnly, formTemplates.update);

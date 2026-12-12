@@ -38,9 +38,9 @@ function setup(over: { target?: unknown; existing?: unknown[]; grandfathered?: s
 }
 
 describe('LeadStageTransitionUseCase', () => {
-  it('blocks jumping forward over a Lead stage', async () => {
-    const { useCase, storage } = setup({ target: { id: 's-3', position: 3, evidences: [] } });
-    await expect(useCase.transition('l-1', actor, { ...input, targetStageId: 's-3' })).rejects.toThrow(/only move forward one/);
+  it('requires only the target stage evidence when jumping forward over a Lead stage', async () => {
+    const { useCase, storage } = setup({ target: { id: 's-3', position: 3, evidences: [{ name: 'SPK', fileTypes: ['PDF'], isRequired: true, paymentMethods: null }] } });
+    await expect(useCase.transition('l-1', actor, { ...input, targetStageId: 's-3' })).rejects.toThrow(/Required documents are missing: SPK$/);
     expect(storage.upload).not.toHaveBeenCalled();
   });
 

@@ -128,7 +128,7 @@ function LeadCard({ lead }: { lead: DealLeadOption }) {
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-lg font-bold text-[#1f1f1f]">{lead.name}</span>
+          <span className="text-base font-bold text-[#1f1f1f]">{lead.name}</span>
           {lead.labels.map((label) => (
             <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />
           ))}
@@ -316,7 +316,6 @@ export function AddDealDialog({
                       clearable={false}
                       invalid={!!errors.leadId}
                        disabled={!!lockedLead}
-                       disabledHint={pendingLead ? "Lead ini baru akan disimpan bersama Deal." : "Lead baru ini sudah dipilih untuk Deal."}
                       triggerClassName="h-10 text-sm"
                     />
                   </Field>

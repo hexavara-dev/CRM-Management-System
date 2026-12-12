@@ -33,7 +33,7 @@ export default function AvailabilityDetailPage() {
   return (
     <SidebarProvider className="overflow-hidden bg-[#F8FAFC]">
       <AppSidebar />
-      <SidebarInset className="min-w-0 bg-[#F8FAFC]">
+      <SidebarInset className="min-w-0">
         <PageHeader
           title={project?.name ?? "Project Availability"}
           breadcrumbs={[

@@ -7,33 +7,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataTable } from "@/components/ui/data-table";
+import { WhatsAppLink } from "@/components/ui/whatsapp-link";
 import {
   formatViewingTimeRange,
   getViewingCustomerName,
-  getViewingPhone,
   getViewingProjectName,
   getViewingSalesName,
 } from "@/lib/viewing-display";
 import type { Pagination as PaginationMeta } from "@/types/api";
 import type { Viewing } from "@/types/viewing";
+import type { ColumnDef } from "@tanstack/react-table";
+import { useMemo } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -42,7 +27,6 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { useMemo } from "react";
 import { ViewingStatusPill } from "./viewing-status-pill";
 
 export type ViewingSortField =
@@ -61,6 +45,7 @@ type ViewingsTableProps = {
   page: number;
   limit: number;
   onPageChange: (page: number) => void;
+  onLimitChange: (limit: number) => void;
   sortBy: ViewingSortField;
   sortOrder: ViewingSortOrder;
   onSortChange: (field: ViewingSortField) => void;
@@ -74,24 +59,6 @@ const DAY_MONTH_YEAR = new Intl.DateTimeFormat("id-ID", {
 });
 const WEEKDAY = new Intl.DateTimeFormat("id-ID", { weekday: "long" });
 
-function pageWindow(
-  current: number,
-  total: number,
-): Array<number | "ellipsis"> {
-  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1);
-  const pages = new Set([1, total, current - 1, current, current + 1]);
-  const sorted = [...pages]
-    .filter((value) => value >= 1 && value <= total)
-    .sort((a, b) => a - b);
-  const result: Array<number | "ellipsis"> = [];
-  for (const value of sorted) {
-    const previous = result[result.length - 1];
-    if (typeof previous === "number" && value - previous > 1)
-      result.push("ellipsis");
-    result.push(value);
-  }
-  return result;
-}
 
 function SortableHead({
   label,
@@ -133,230 +100,121 @@ export function ViewingsTable({
   page,
   limit,
   onPageChange,
+  onLimitChange,
   sortBy,
   sortOrder,
   onSortChange,
   onEdit,
   onDelete,
 }: ViewingsTableProps) {
-  const total = meta?.total ?? viewings.length;
-  const totalPages = meta?.totalPages ?? 1;
-  const from = total === 0 ? 0 : (page - 1) * limit + 1;
-  const to =
-    total === 0 ? 0 : Math.min((page - 1) * limit + viewings.length, total);
-  const pages = useMemo(() => pageWindow(page, totalPages), [page, totalPages]);
-
   const sortProps = { sortBy, sortOrder, onSortChange };
+  // Sort dilakukan server; header kolom memakai tombol sort sendiri.
+  const columns = useMemo<ColumnDef<Viewing>[]>(
+    () => [
+      {
+        id: "scheduledAt",
+        header: () => <SortableHead label="Tanggal Visit" field="scheduledAt" {...sortProps} />,
+        cell: ({ row }) => {
+          const date = new Date(row.original.scheduledAt);
+          return (
+            <div className="leading-tight whitespace-nowrap">
+              <div className="font-semibold">
+                {date.getDate()} {DAY_MONTH_YEAR.format(date)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">{WEEKDAY.format(date)}</div>
+            </div>
+          );
+        },
+      },
+      {
+        id: "customerName",
+        header: () => <SortableHead label="Nama Customer" field="customerName" {...sortProps} />,
+        cell: ({ row }) => (
+          <span className="block max-w-40 truncate font-medium" title={getViewingCustomerName(row.original)}>
+            {getViewingCustomerName(row.original)}
+          </span>
+        ),
+      },
+      {
+        id: "phone",
+        header: () => <SortableHead label="No. Telepon" field="phone" {...sortProps} />,
+        cell: ({ row }) => <WhatsAppLink phone={row.original.customer?.phoneNumber} className="whitespace-nowrap" />,
+      },
+      {
+        id: "sales",
+        header: () => <SortableHead label="Sales" field="sales" {...sortProps} />,
+        cell: ({ row }) => (
+          <span className="block max-w-32 truncate whitespace-nowrap" title={getViewingSalesName(row.original)}>
+            {getViewingSalesName(row.original)}
+          </span>
+        ),
+      },
+      {
+        id: "project",
+        header: "Project",
+        cell: ({ row }) => (
+          <span className="block max-w-44 truncate" title={getViewingProjectName(row.original)}>
+            {getViewingProjectName(row.original)}
+          </span>
+        ),
+      },
+      {
+        id: "time",
+        header: "Waktu",
+        cell: ({ row }) => <span className="whitespace-nowrap">{formatViewingTimeRange(row.original)}</span>,
+      },
+      {
+        id: "status",
+        header: () => <SortableHead label="Status" field="status" {...sortProps} />,
+        cell: ({ row }) => <ViewingStatusPill status={row.original.status} />,
+      },
+      {
+        id: "actions",
+        header: () => <span className="block text-center">Aksi</span>,
+        cell: ({ row }) => (
+          <div className="text-center">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Aksi visit">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => onEdit(row.original)}>
+                  <Pencil className="h-4 w-4" />
+                  Ubah Visit
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => onDelete(row.original)}>
+                  <Trash2 className="h-4 w-4" />
+                  Hapus Visit
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortBy, sortOrder, onSortChange, onEdit, onDelete],
+  );
 
   return (
-    <div className="space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-      <div className="overflow-auto rounded-xl border bg-white lg:min-h-0 lg:flex-1">
-        <Table className="text-xs [&_th]:h-9 [&_th]:px-2.5 [&_td]:px-2.5 [&_td]:py-2">
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                <SortableHead
-                  label="Tanggal Visit"
-                  field="scheduledAt"
-                  {...sortProps}
-                />
-              </TableHead>
-              <TableHead>
-                <SortableHead
-                  label="Nama Customer"
-                  field="customerName"
-                  {...sortProps}
-                />
-              </TableHead>
-              <TableHead>
-                <SortableHead
-                  label="No. Telepon"
-                  field="phone"
-                  {...sortProps}
-                />
-              </TableHead>
-              <TableHead>
-                <SortableHead label="Sales" field="sales" {...sortProps} />
-              </TableHead>
-              <TableHead>Project</TableHead>
-              <TableHead>Waktu</TableHead>
-              <TableHead>
-                <SortableHead label="Status" field="status" {...sortProps} />
-              </TableHead>
-              <TableHead className="text-center">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, row) => (
-                <TableRow key={`loading-${row}`}>
-                  {Array.from({ length: 8 }).map((__, cell) => (
-                    <TableCell key={`loading-${row}-${cell}`}>
-                      <Skeleton className="h-6 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : viewings.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={8}
-                  className="h-28 text-center text-sm text-muted-foreground"
-                >
-                  {isError
-                    ? "Gagal memuat jadwal visit. Pastikan backend memakai versi terbaru, lalu muat ulang halaman."
-                    : "Belum ada jadwal visit untuk filter ini."}
-                </TableCell>
-              </TableRow>
-            ) : (
-              viewings.map((viewing) => {
-                const date = new Date(viewing.scheduledAt);
-                const salesName = getViewingSalesName(viewing);
-                return (
-                  <TableRow
-                    key={viewing.id}
-                  >
-                    <TableCell>
-                      <div className="leading-tight whitespace-nowrap">
-                        <div className="text-xs font-semibold">
-                          {date.getDate()} {DAY_MONTH_YEAR.format(date)}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {WEEKDAY.format(date)}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell
-                      className="max-w-36 truncate text-xs font-medium"
-                      title={getViewingCustomerName(viewing)}
-                    >
-                      {getViewingCustomerName(viewing)}
-                    </TableCell>
-                    <TableCell className="text-xs whitespace-nowrap">
-                      {getViewingPhone(viewing)}
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className="block max-w-28 truncate text-xs whitespace-nowrap"
-                        title={salesName}
-                      >
-                        {salesName}
-                      </span>
-                    </TableCell>
-                    <TableCell
-                      className="max-w-36 truncate text-xs"
-                      title={getViewingProjectName(viewing)}
-                    >
-                      {getViewingProjectName(viewing)}
-                    </TableCell>
-                    <TableCell className="text-xs whitespace-nowrap">
-                      {formatViewingTimeRange(viewing)}
-                    </TableCell>
-                    <TableCell>
-                      <ViewingStatusPill status={viewing.status} />
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            aria-label="Aksi visit"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => onEdit(viewing)}>
-                            <Pencil className="h-4 w-4" />
-                            Edit Visit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => onDelete(viewing)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            Hapus Visit
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          Menampilkan {from} – {to} dari {total} data
-        </p>
-        {totalPages > 1 ? (
-          <Pagination className="mx-0 w-auto">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  text=""
-                  aria-disabled={page <= 1}
-                  className={
-                    page <= 1 ? "pointer-events-none opacity-50" : undefined
-                  }
-                  onClick={(event) => {
-                    event.preventDefault();
-                    if (page > 1) onPageChange(page - 1);
-                  }}
-                />
-              </PaginationItem>
-              {pages.map((entry, index) =>
-                entry === "ellipsis" ? (
-                  <PaginationItem key={`ellipsis-${index}`}>
-                    <PaginationEllipsis />
-                  </PaginationItem>
-                ) : (
-                  <PaginationItem key={entry}>
-                    <PaginationLink
-                      href="#"
-                      isActive={entry === page}
-                      className={
-                        entry === page
-                          ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-600 hover:text-white"
-                          : undefined
-                      }
-                      onClick={(event) => {
-                        event.preventDefault();
-                        onPageChange(entry);
-                      }}
-                    >
-                      {entry}
-                    </PaginationLink>
-                  </PaginationItem>
-                ),
-              )}
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  text=""
-                  aria-disabled={page >= totalPages}
-                  className={
-                    page >= totalPages
-                      ? "pointer-events-none opacity-50"
-                      : undefined
-                  }
-                  onClick={(event) => {
-                    event.preventDefault();
-                    if (page < totalPages) onPageChange(page + 1);
-                  }}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        ) : null}
-      </div>
-    </div>
+    <DataTable
+      columns={columns}
+      data={viewings}
+      isLoading={isLoading}
+      errorMessage={isError ? "Gagal memuat jadwal visit. Coba muat ulang halaman." : undefined}
+      showColumnSelector={false}
+      className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-2"
+      tableContainerClassName="lg:min-h-0 lg:flex-1 [&_th]:!px-2.5 [&_td]:!px-2.5 [&_td]:!py-2 [&_th]:!text-[11px] [&_td]:!text-xs"
+      serverPagination={{
+        meta: meta ?? { total: viewings.length, page, limit, totalPages: 1 },
+        page,
+        limit,
+        onPageChange,
+        onLimitChange,
+        isLoading,
+      }}
+    />
   );
 }

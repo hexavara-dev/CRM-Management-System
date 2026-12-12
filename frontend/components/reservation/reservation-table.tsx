@@ -1,4 +1,3 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +17,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight, MoreVertical } from "lucide-react";
+import { MoreVertical } from "lucide-react";
+import { TablePagination } from "@/components/ui/table-pagination";
 import type { Reservation, ReservationStatus } from "./reservation-types";
 
 const currencyFormatter = new Intl.NumberFormat("id-ID", {
@@ -58,16 +58,9 @@ function StatusBadge({ status }: { status: ReservationStatus }) {
 
 function SalesCell({ sales }: { sales: Reservation["sales"] }) {
   return (
-    <div className="flex items-center gap-2">
-      <Avatar size="sm">
-        <AvatarFallback className={cn("font-semibold", sales.color)}>
-          {sales.initials}
-        </AvatarFallback>
-      </Avatar>
-      <span className="whitespace-nowrap font-medium text-slate-700">
-        {sales.name}
-      </span>
-    </div>
+    <span className="whitespace-nowrap font-medium text-slate-700">
+      {sales.name}
+    </span>
   );
 }
 
@@ -122,18 +115,6 @@ export function ReservationTable({
   onEdit,
   isLoading = false,
 }: ReservationTableProps) {
-  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
-  const pageNumbers = Array.from(
-    { length: Math.min(totalPages, 5) },
-    (_, index) => {
-      const firstPage = Math.min(
-        Math.max(1, page - 2),
-        Math.max(1, totalPages - 4),
-      );
-      return firstPage + index;
-    },
-  );
 
   if (isLoading) {
     return (
@@ -162,16 +143,16 @@ export function ReservationTable({
 
   return (
     <>
-      <div className="hidden lg:block">
+      <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1">
         <Table className="min-w-[1120px] text-xs">
           <TableHeader className="bg-surface">
             <TableRow className="hover:bg-surface">
               {[
                 "No.",
-                "Unit",
                 "Project",
                 "Cluster",
                 "Blok",
+                "Unit",
                 "Pemesan",
                 "Tanggal Reservasi",
                 "Harga Unit",
@@ -194,11 +175,6 @@ export function ReservationTable({
                 <TableCell className="px-3 py-2.5 text-gray-500">
                   {(page - 1) * pageSize + index + 1}
                 </TableCell>
-                <TableCell className="px-3 py-2.5">
-                  <Badge className="bg-brand-100 text-brand-700">
-                    {reservation.unit}
-                  </Badge>
-                </TableCell>
                 <TableCell className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-700">
                   {reservation.project}
                 </TableCell>
@@ -208,6 +184,11 @@ export function ReservationTable({
                 </TableCell>
                 <TableCell className="px-3 py-2.5">
                   {reservation.block}
+                </TableCell>
+                <TableCell className="px-3 py-2.5">
+                  <Badge className="bg-brand-100 text-brand-700">
+                    {reservation.unit}
+                  </Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-700">
                   {reservation.customer}
@@ -284,71 +265,16 @@ export function ReservationTable({
         ))}
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-gray-200 bg-white px-4 py-3 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between">
-        <p>
-          Menampilkan{" "}
-          <span className="font-semibold text-slate-700">
-            {start}–{end}
-          </span>{" "}
-          dari <span className="font-semibold text-slate-700">{total}</span>{" "}
-          reservasi
-        </p>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            className="size-11 sm:size-7"
-            aria-label="Halaman sebelumnya"
-            disabled={page === 1}
-            onClick={() => onPageChange(page - 1)}
-          >
-            <ChevronLeft data-icon="inline-start" />
-          </Button>
-          {pageNumbers.map((pageNumber) => (
-            <Button
-              key={pageNumber}
-              type="button"
-              variant={pageNumber === page ? "default" : "ghost"}
-              size="icon-sm"
-              className="size-11 sm:size-7"
-              aria-label={`Halaman ${pageNumber}`}
-              aria-current={pageNumber === page ? "page" : undefined}
-              onClick={() => onPageChange(pageNumber)}
-            >
-              {pageNumber}
-            </Button>
-          ))}
-          {totalPages > 5 && page < totalPages - 2 ? (
-            <span className="px-1" aria-hidden="true">
-              …
-            </span>
-          ) : null}
-          {totalPages > 5 && !pageNumbers.includes(totalPages) ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-11 sm:size-7"
-              aria-label={`Halaman ${totalPages}`}
-              onClick={() => onPageChange(totalPages)}
-            >
-              {totalPages}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            className="size-11 sm:size-7"
-            aria-label="Halaman berikutnya"
-            disabled={page === totalPages}
-            onClick={() => onPageChange(page + 1)}
-          >
-            <ChevronRight data-icon="inline-end" />
-          </Button>
-        </div>
-      </div>
+      <TablePagination
+        className="border-t border-gray-200 bg-white px-4 py-3"
+        page={page}
+        limit={pageSize}
+        total={total}
+        totalPages={totalPages}
+        rowCount={reservations.length}
+        noun="reservasi"
+        onPageChange={onPageChange}
+      />
     </>
   );
 }

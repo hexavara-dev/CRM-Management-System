@@ -10,7 +10,8 @@ export class UploadUseCases {
     private leadRepo?: IRepository<any>,
     private dealRepo?: IRepository<any>,
     private storage: typeof localStorage = localStorage,
-    private activityRepo?: IRepository<any>
+    private activityRepo?: IRepository<any>,
+    private dealActivityRepo?: IRepository<any>
   ) {}
 
   async uploadCustomerDocument(customerId: string, file: Express.Multer.File, tenantId: string) {
@@ -55,7 +56,7 @@ export class UploadUseCases {
     file: Express.Multer.File,
     tenantId: string,
     uploadedById?: string,
-    leadActivityId?: string
+    activityId?: string
   ) {
     if (!this.attachmentRepo) throw new Error('Attachment repository not initialized');
     const entityRepo = entityType === 'lead' ? this.leadRepo : this.dealRepo;
@@ -64,19 +65,19 @@ export class UploadUseCases {
       tenantId,
       ...(entityType === 'lead'
         ? { id: entityId, isDeleted: false }
-        : { isDeal: true, OR: [{ id: entityId }, { legacyDealId: entityId }] }),
+        : { isDeal: true, isDeleted: false, OR: [{ id: entityId }, { legacyDealId: entityId }] }),
     });
     if (!entity) throw new Error(`${entityType === 'lead' ? 'Lead' : 'Deal'} not found`);
     const canonicalEntityId = entity.id as string;
 
-    if (leadActivityId) {
-      if (entityType !== 'lead' || !this.activityRepo) {
-        throw new Error('Activity can only be linked to a lead attachment');
-      }
-      const activity = await this.activityRepo.findOne({
-        id: leadActivityId,
+    // Evidence aktivitas: aktivitas wajib milik Lead/Deal yang sama dalam tenant yang sama.
+    if (activityId) {
+      const activityRepo = entityType === 'lead' ? this.activityRepo : this.dealActivityRepo;
+      if (!activityRepo) throw new Error('Activity repository not initialized');
+      const activity = await activityRepo.findOne({
+        id: activityId,
         tenantId,
-        leadId: entityId,
+        ...(entityType === 'lead' ? { leadId: entityId } : { dealId: canonicalEntityId }),
       });
       if (!activity) throw new Error('Activity not found');
     }
@@ -97,7 +98,10 @@ export class UploadUseCases {
     };
 
     if (uploadedById) attachmentData.uploadedBy = { connect: { id: uploadedById } };
-    if (leadActivityId) attachmentData.leadActivity = { connect: { id: leadActivityId } };
+    if (activityId) {
+      if (entityType === 'lead') attachmentData.leadActivity = { connect: { id: activityId } };
+      else attachmentData.dealActivity = { connect: { id: activityId } };
+    }
 
     if (entityType === 'lead') {
       attachmentData.lead = { connect: { id: canonicalEntityId } };

@@ -501,7 +501,8 @@ model LeadActivity {
   leadId       String       @map("lead_id") @db.VarChar(36)
   customerId   String?      @map("customer_id") @db.VarChar(36)
   actorId      String?      @map("actor_id") @db.VarChar(36)
-  activityType String       @map("activity_type") @db.VarChar(30)
+  /// ID LeadActivityType untuk aktivitas buatan user; kode sistem (mis. stage_changed) untuk aktivitas otomatis.
+  activityType String       @map("activity_type") @db.VarChar(50)
   activityDate DateTime?    @map("activity_date") @db.DateTime(6)
   createdAt    DateTime     @default(now()) @map("created_at") @db.DateTime(6)
   callLogs     CallLog[]
@@ -522,7 +523,9 @@ model DealActivity {
   dealId       String    @map("deal_id") @db.VarChar(36)
   customerId   String?   @map("customer_id") @db.VarChar(36)
   actorId      String?   @map("actor_id") @db.VarChar(36)
-  activityType String    @map("activity_type") @db.VarChar(30)
+  /// ID LeadActivityType (konfigurasi Leads Activity) untuk aktivitas buatan user; kode sistem untuk aktivitas otomatis.
+  activityType String    @map("activity_type") @db.VarChar(50)
+  activityDate DateTime? @map("activity_date") @db.DateTime(6)
   createdAt    DateTime  @default(now()) @map("created_at") @db.DateTime(6)
   callLogs     CallLog[]
   actor        User?     @relation(fields: [actorId], references: [id])
@@ -531,6 +534,7 @@ model DealActivity {
   tenant       Company   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   notes        Note[]
   tasks        Task[]
+  attachments  Attachment[]
 
   @@map("deal_activity")
 }
@@ -752,8 +756,8 @@ model Viewing {
   name            String?        @db.VarChar(150)
   email           String?        @db.VarChar(255)
   scheduledAt     DateTime       @map("scheduled_at") @db.DateTime(6)
-  /// Durasi visit dalam menit; waktu selesai = scheduledAt + durationMinutes.
-  durationMinutes Int            @default(60) @map("duration_minutes")
+  /// Durasi visit dalam menit (opsional); bila kosong jam selesai tidak ditentukan.
+  durationMinutes Int?           @map("duration_minutes")
   actorId         String?        @map("actor_id") @db.VarChar(36)
   notes           String?
   createdAt       DateTime       @default(now()) @map("created_at") @db.DateTime(6)
@@ -798,6 +802,8 @@ model Attachment {
   uploadedBy      User?         @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
   leadActivityId  String?       @map("lead_activity_id") @db.VarChar(36)
   leadActivity    LeadActivity? @relation(fields: [leadActivityId], references: [id], onDelete: SetNull)
+  dealActivityId  String?       @map("deal_activity_id") @db.VarChar(36)
+  dealActivity    DealActivity? @relation(fields: [dealActivityId], references: [id], onDelete: SetNull)
 
   @@index([documentStageId])
   @@map("attachment")

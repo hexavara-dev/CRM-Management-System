@@ -199,7 +199,8 @@ export class AvailabilityUseCase {
     const products = await this.prisma.product.findMany({
       // Proyek nonaktif tidak dijual, jadi tidak tampil di Availability.
       where: { tenantId, isActive: true, ...(projectId ? { id: projectId } : {}) },
-      orderBy: { name: 'asc' },
+      // Proyek terbaru tampil paling awal.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
         code: true,

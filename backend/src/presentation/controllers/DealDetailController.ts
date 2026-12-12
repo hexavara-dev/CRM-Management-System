@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import type { DealActor, DealDetailUseCase, PaymentInput } from '../../usecases/deal/DealDetailUseCase.js';
-import { validateLostRequest, validateLostReview, validatePayment } from '../validation/dealDetail.js';
+import { validateLostListQuery, validateLostRequest, validateLostReview, validatePayment } from '../validation/dealDetail.js';
 
 function actorOf(req: Request): DealActor {
   const user = (req as Request & { user?: Partial<DealActor> }).user;
@@ -65,6 +65,10 @@ export class DealDetailController {
         req.file
       )
     );
+  });
+
+  listLostRequests = handle(async (req, res, actor) => {
+    res.json(await this.detail.listLostRequests(actor.tenantId, validateLostListQuery(req.query as Record<string, unknown>)));
   });
 
   lostRequests = handle(async (req, res, actor) => {

@@ -35,6 +35,7 @@ import {
   GitBranch,
   Handshake,
   ListChecks,
+  XCircle,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -268,6 +269,10 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           url: "/deals",
           icon: Handshake,
           visible: can("deals.view"),
+          children: [
+            { title: "Daftar Deals", url: "/deals", icon: ListChecks },
+            { title: "Lost Deals", url: "/deals/lost", icon: XCircle },
+          ],
         },
         {
           title: "CRM Configuration",

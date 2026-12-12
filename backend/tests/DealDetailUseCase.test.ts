@@ -173,3 +173,41 @@ describe('DealDetailUseCase payments', () => {
     );
   });
 });
+
+describe('DealDetailUseCase Lost list', () => {
+  function listDb() {
+    const findMany = jest.fn()
+      .mockResolvedValueOnce([{ id: 'request-1', status: 'APPROVED', deal: { id: 'deal-1', amount: 1500n, expectedAmount: null } }])
+      .mockResolvedValueOnce([{ deal: { amount: 1500n, expectedAmount: null } }, { deal: { amount: null, expectedAmount: 500n } }])
+      .mockResolvedValueOnce([{ reason: 'Harga tidak sesuai' }]);
+    return database({
+      dealLostRequest: {
+        findMany,
+        count: jest.fn().mockResolvedValue(1),
+        groupBy: jest.fn().mockResolvedValue([
+          { status: 'PENDING', _count: { _all: 2 } },
+          { status: 'APPROVED', _count: { _all: 2 } },
+        ]),
+      },
+    });
+  }
+
+  it('scopes every query to the tenant and summarises statuses and lost value', async () => {
+    const db = listDb();
+    const result = await new DealDetailUseCase(db as never).listLostRequests('tenant-1', {
+      status: 'APPROVED', search: 'Budi', page: 2, limit: 10,
+    });
+
+    const listArgs = db.dealLostRequest.findMany.mock.calls[0][0];
+    expect(listArgs.where).toMatchObject({ tenantId: 'tenant-1', status: 'APPROVED', deal: { tenantId: 'tenant-1', isDeleted: false } });
+    expect(listArgs.where.OR).toEqual(expect.arrayContaining([{ deal: { customer: { firstName: { contains: 'Budi' } } } }]));
+    expect(listArgs).toMatchObject({ skip: 10, take: 10 });
+    // Ringkasan memakai filter yang sama tanpa status.
+    expect(db.dealLostRequest.groupBy.mock.calls[0][0].where.status).toBeUndefined();
+    expect(db.dealLostRequest.groupBy.mock.calls[0][0].where.tenantId).toBe('tenant-1');
+    expect(db.dealLostRequest.findMany.mock.calls[2][0].where).toEqual({ tenantId: 'tenant-1', deal: { tenantId: 'tenant-1', isDeleted: false } });
+    expect(result.summary).toEqual({ pending: 2, approved: 2, rejected: 0, lostValue: 2000 });
+    expect(result.data[0].deal?.amount).toBe(1500);
+    expect(result.reasons).toEqual(['Harga tidak sesuai']);
+  });
+});

@@ -169,6 +169,27 @@ function customValue(field: FormField, value: unknown): unknown {
   }
 }
 
+/**
+ * Isian lengkap custom field (bukan field sistem) untuk edit Lead, divalidasi terhadap field template.
+ * Field wajib harus terisi; key yang tidak dikenal atau milik field sistem ditolak.
+ */
+export function validateCustomValues(fields: FormField[], values: Record<string, unknown>) {
+  const custom = fields.filter((field) => isDataField(field) && !field.standard);
+  const known = new Set(custom.map((field) => field.key));
+  const unknown = Object.keys(values).filter((key) => !known.has(key));
+  if (unknown.length) throw new Error(`Unsupported field(s): ${unknown.join(', ')}`);
+  const result: Record<string, unknown> = {};
+  for (const field of custom) {
+    const value = values[field.key];
+    if (isEmpty(value)) {
+      if (field.required) throw new Error(`${field.label} is required`);
+      continue;
+    }
+    result[field.key] = customValue(field, value);
+  }
+  return result;
+}
+
 /** Menyimpan Lead baru dari form Add Lead sesuai template default company. */
 export class LeadFormSubmissionUseCase {
   constructor(

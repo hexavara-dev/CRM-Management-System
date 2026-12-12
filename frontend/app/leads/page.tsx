@@ -24,14 +24,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { FormInput } from "@/components/ui/form-input";
-import FormSelect from "@/components/ui/form-select";
-import { FormTextarea } from "@/components/ui/form-textarea";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -51,24 +47,24 @@ import { WhatsAppLink } from "@/components/ui/whatsapp-link";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
+import { useLeads } from "@/hooks/use-leads";
 import { useLeadsTable } from "@/hooks/use-leads-table";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { apiErrorMessage } from "@/lib/api-error";
 import { hasPermission } from "@/lib/permissions";
-import { useLocations } from "@/hooks/use-locations";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
-import {
-  LeadFormData,
-  LeadFormInput,
-  leadFormSchema,
-} from "@/schemas/lead.schema";
 import { Lead } from "@/types/lead";
-import { zodResolver } from "@hookform/resolvers/zod";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowUpDown,
   CalendarDays,
+  Clock3,
+  Flame,
+  Handshake,
+  Sparkles,
+  Users,
   Columns3,
   List,
   MoreVertical,
@@ -84,7 +80,6 @@ import {
   useMemo,
   useState,
 } from "react";
-import { FormProvider, useForm } from "react-hook-form";
 import type { DateRange } from "react-day-picker";
 
 const formatLeadDate = (value?: string) =>
@@ -157,14 +152,13 @@ export default function LeadsPage() {
     ? pipelinePeriod.to
       ? `${dateLabel(pipelinePeriod.from)} – ${dateLabel(pipelinePeriod.to)}`
       : dateLabel(pipelinePeriod.from)
-    : "Pilih rentang tanggal";
+    : "Semua Periode";
 
   const {
     leads,
     isLoading,
     isError,
     error,
-    updateLead,
     serverPagination,
   } =
     useLeadsTable({
@@ -178,6 +172,19 @@ export default function LeadsPage() {
       },
     });
   const { user } = useAuth();
+  // KPI ringkasan seluruh Lead aktif (belum jadi Deal) dalam cakupan user, sama untuk kedua tab.
+  const { summary: leadSummary } = useLeads({
+    page: 1,
+    limit: 1,
+    useServerPagination: true,
+    additionalParams: {
+      assignedUserId: user?.role === "owner" ? undefined : user?.id,
+      isDeleted: false,
+      converted: false,
+      summary: "1",
+    },
+    getAll: !!user,
+  });
   const canCreateLead = hasPermission(user, "leads.create");
   const canUpdateLead = hasPermission(user, "leads.update");
   const canDeleteLead = hasPermission(user, "leads.delete");
@@ -186,7 +193,6 @@ export default function LeadsPage() {
   const stages = (pipelineStagesQuery.data ?? []).filter(
     (stage) => stage.isActive,
   );
-  const { locations } = useLocations();
   const { users } = useUsers();
   const { sources } = useActiveLeadSources();
   const leadLabelsQuery = useLeadLabels(undefined, 1, 100);
@@ -196,9 +202,7 @@ export default function LeadsPage() {
 
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [leadForNewDeal, setLeadForNewDeal] = useState<PendingLeadDeal | null>(null);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
-  const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [leadToArchive, setLeadToArchive] = useState<Lead | null>(null);
   const { archiveLead, isArchiving } = useArchiveLeadAction();
   const router = useRouter();
@@ -372,71 +376,16 @@ export default function LeadsPage() {
     [canDeleteLead, canUpdateLead, router, setLeadToArchive],
   );
 
-  const locationOptions = useMemo(
-    () =>
-      locations.map((location) => ({
-        value: location.id,
-        label: location.name,
-      })),
-    [locations],
-  );
-
-  const getLocationNameById = (locationId?: string) => {
-    if (!locationId) return "";
-    return locations.find((location) => location.id === locationId)?.name || "";
-  };
-
   const projectsQuery = useAllProjects({ isActive: true });
   const projectOptions = (projectsQuery.data?.data ?? []).map((project) => ({
     value: project.id,
     label: project.name,
   }));
 
-  const editForm = useForm<LeadFormInput, unknown, LeadFormData>({
-    resolver: zodResolver(leadFormSchema),
-    defaultValues: {
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      stageId: "",
-      source: "",
-      gender: "",
-      salutation: "",
-      organizationName: "",
-      organizationLocation: "",
-      locationId: "",
-      sourceId: "",
-      labelIds: [],
-      priority: "MEDIUM",
-    },
-  });
-
-  const onSubmitEdit = async (data: LeadFormData) => {
-    if (selectedLead) {
-      try {
-        await updateLead({
-          id: selectedLead.id,
-          data: {
-            ...data,
-            // Fase hanya berubah lewat panel Ubah Fase / Pipeline.
-            stageId: undefined,
-            location: getLocationNameById(data.locationId),
-          },
-        });
-        editForm.reset();
-        setIsEditDialogOpen(false);
-        setSelectedLead(null);
-      } catch (error) {
-        console.error("Failed to update lead:", error);
-      }
-    }
-  };
-
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0 min-w-0">
+      <SidebarInset className="w-0 min-w-0 lg:min-h-0">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
@@ -521,6 +470,45 @@ export default function LeadsPage() {
               </TabsTrigger>
             </TabsList>
 
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              <KpiCard
+                title="Total Leads"
+                value={leadSummary?.totalLeads ?? 0}
+                Icon={Users}
+                className="border-blue-100 bg-blue-50/80"
+                iconClassName="bg-blue-100 text-blue-600"
+              />
+              <KpiCard
+                title="Lead Baru (30 hari)"
+                value={leadSummary?.newLeads ?? 0}
+                Icon={Sparkles}
+                className="border-violet-100 bg-violet-50/80"
+                iconClassName="bg-violet-100 text-violet-600"
+              />
+              <KpiCard
+                title="Hot Leads"
+                value={leadSummary?.hotLeads ?? 0}
+                Icon={Flame}
+                className="border-rose-100 bg-rose-50/80"
+                iconClassName="bg-rose-100 text-rose-600"
+              />
+              <KpiCard
+                title="Konversi ke Deal"
+                value={leadSummary?.convertedLeads ?? 0}
+                note={`${(leadSummary?.conversionRate ?? 0).toLocaleString("id-ID")}%`}
+                Icon={Handshake}
+                className="border-green-100 bg-green-50/80"
+                iconClassName="bg-green-100 text-green-600"
+              />
+              <KpiCard
+                title="Belum Follow Up (>7 hari)"
+                value={leadSummary?.staleLeads ?? 0}
+                Icon={Clock3}
+                className="border-amber-100 bg-amber-50/80"
+                iconClassName="bg-amber-100 text-amber-600"
+              />
+            </div>
+
             <TabsContent value="list" className="mt-0 lg:min-h-0 lg:flex-1">
               <Card className="gap-0 rounded-xl py-0 shadow-none lg:flex lg:h-full lg:min-h-0 lg:flex-col">
                 <CardHeader className="px-4 pt-3 pb-2">
@@ -529,7 +517,7 @@ export default function LeadsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 px-4 pb-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[minmax(200px,1.4fr)_repeat(5,minmax(125px,1fr))] xl:[&_[data-slot=select-trigger]]:h-8 xl:[&_[data-slot=select-trigger]]:text-xs xl:[&_[data-slot=input]]:h-8 xl:[&_[data-slot=input]]:text-xs">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(220px,1.6fr)_repeat(5,minmax(140px,1fr))]">
                     <label className="space-y-1">
                       <span
                         aria-hidden="true"
@@ -544,7 +532,7 @@ export default function LeadsPage() {
                           value={search}
                           onChange={(event) => setSearch(event.target.value)}
                           placeholder="Cari nama atau nomor HP..."
-                          className="pl-9"
+                          className="h-9 pl-9 text-sm"
                         />
                       </span>
                     </label>
@@ -571,18 +559,6 @@ export default function LeadsPage() {
                         options={stages.map((stage) => ({ value: stage.id, label: stage.name }))}
                         loading={pipelineStagesQuery.isLoading}
                         searchPlaceholder="Cari tahapan..."
-                        triggerClassName="h-9 text-sm"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="block text-xs font-medium">Prospek</span>
-                      <SearchableSelect
-                        value={prospectFilter === "all" ? undefined : prospectFilter}
-                        onChange={(value) => setProspectFilter(value ?? "all")}
-                        placeholder="Semua Prospek"
-                        options={leadLabels.map((label) => ({ value: label.id, label: label.name }))}
-                        loading={leadLabelsQuery.isLoading}
-                        searchPlaceholder="Cari prospek..."
                         triggerClassName="h-9 text-sm"
                       />
                     </label>
@@ -615,6 +591,18 @@ export default function LeadsPage() {
                         triggerClassName="h-9 text-sm"
                       />
                     </label>
+                    <label className="space-y-1">
+                      <span className="block text-xs font-medium">Prospek</span>
+                      <SearchableSelect
+                        value={prospectFilter === "all" ? undefined : prospectFilter}
+                        onChange={(value) => setProspectFilter(value ?? "all")}
+                        placeholder="Semua Prospek"
+                        options={leadLabels.map((label) => ({ value: label.id, label: label.name }))}
+                        loading={leadLabelsQuery.isLoading}
+                        searchPlaceholder="Cari prospek..."
+                        triggerClassName="h-9 text-sm"
+                      />
+                    </label>
                   </div>
                   <SidebarAwareLeadsTable>
                     {() => (
@@ -644,43 +632,43 @@ export default function LeadsPage() {
 
             <TabsContent value="pipeline" className="lg:min-h-0 lg:flex-1">
               <Card className="gap-0 rounded-xl py-0 shadow-none lg:flex lg:h-full lg:min-h-0 lg:flex-col">
-                <CardHeader className="flex flex-row items-end justify-between gap-4 px-4 pt-3 pb-2">
+                <CardHeader className="px-4 pt-3 pb-2">
                   <CardTitle className="pb-1 text-lg font-semibold">
                     Leads Pipeline
                   </CardTitle>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium whitespace-nowrap">
-                      Periode Leads
-                    </span>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-60 justify-start text-xs font-normal"
-                        >
-                          <CalendarDays className="mr-2 size-3.5 text-muted-foreground" />
-                          {pipelinePeriodLabel}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent align="end" className="w-auto p-0">
-                        <Calendar
-                          mode="range"
-                          numberOfMonths={2}
-                          selected={pipelinePeriod}
-                          onSelect={(range) =>
-                            setPipelineDateRange({
-                              from: range?.from ? dateValue(range.from) : "",
-                              to: range?.to ? dateValue(range.to) : "",
-                            })
-                          }
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  </div>
                 </CardHeader>
                 <CardContent className="px-4 pb-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-                  <LeadsPipelineTab dateRange={pipelineDateRange} />
+                  <LeadsPipelineTab
+                    dateRange={pipelineDateRange}
+                    periodFilter={
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              title="Periode Leads (tanggal lead dibuat)"
+                              className="h-9 w-full justify-start text-sm font-normal"
+                            >
+                              <CalendarDays className="mr-2 size-4 shrink-0 text-muted-foreground" />
+                              <span className="min-w-0 truncate">{pipelinePeriodLabel}</span>
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-auto p-0">
+                            <Calendar
+                              mode="range"
+                              numberOfMonths={2}
+                              selected={pipelinePeriod}
+                              onSelect={(range) =>
+                                setPipelineDateRange({
+                                  from: range?.from ? dateValue(range.from) : "",
+                                  to: range?.to ? dateValue(range.to) : "",
+                                })
+                              }
+                            />
+                          </PopoverContent>
+                        </Popover>
+                    }
+                  />
                 </CardContent>
               </Card>
             </TabsContent>
@@ -706,107 +694,6 @@ export default function LeadsPage() {
         }}
       />
 
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-          <DialogHeader className="shrink-0 border-b px-6 py-4">
-            <DialogTitle>Edit Lead</DialogTitle>
-            <DialogDescription>
-              Update the lead information below.
-            </DialogDescription>
-          </DialogHeader>
-          <FormProvider {...editForm}>
-            <form onSubmit={editForm.handleSubmit(onSubmitEdit)} className="flex min-h-0 flex-1 flex-col">
-              <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
-              <FormSelect
-                searchable
-                filterOptionsBySearch
-                searchPlaceholder="Cari..."
-                name="salutation"
-                label="Salutation"
-                options={[
-                  { value: "Mr", label: "Mr" },
-                  { value: "Mrs", label: "Mrs" },
-                  { value: "Ms", label: "Ms" },
-                  { value: "Dr", label: "Dr" },
-                ]}
-                placeholder="Select"
-                className="col-span-1"
-              />
-              <FormSelect
-                searchable
-                filterOptionsBySearch
-                searchPlaceholder="Cari..."
-                name="gender"
-                label="Gender"
-                options={[
-                  { value: "male", label: "Male" },
-                  { value: "female", label: "Female" },
-                ]}
-                placeholder="Select"
-                className="col-span-1"
-              />
-              <FormInput
-                name="firstName"
-                label="First Name"
-                className="col-span-1"
-              />
-              <FormInput
-                name="lastName"
-                label="Last Name"
-                className="col-span-1"
-              />
-              <FormInput
-                name="email"
-                label="Email"
-                type="email"
-                className="col-span-1"
-              />
-              <FormInput name="phone" label="Phone" className="col-span-1" />
-              <FormInput
-                name="organizationName"
-                label="Organization Name"
-                className="col-span-1"
-              />
-              <FormInput
-                name="organizationLocation"
-                label="Organization Location"
-                className="col-span-1"
-              />
-              <FormSelect
-                searchable
-                filterOptionsBySearch
-                searchPlaceholder="Cari..."
-                name="locationId"
-                label="Contact Location"
-                className="col-span-1"
-                placeholder="Select location"
-                options={locationOptions}
-                disabled={locationOptions.length === 0}
-              />
-              <FormInput
-                name="company"
-                label="Company (Alias)"
-                className="col-span-1"
-              />
-              <FormInput name="source" label="Source" className="col-span-1" />
-              <div className="col-span-2">
-                <FormTextarea name="notes" label="Notes" rows={3} />
-              </div>
-              </div>
-              <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsEditDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit">Save Changes</Button>
-              </DialogFooter>
-            </form>
-          </FormProvider>
-        </DialogContent>
-      </Dialog>
     </SidebarProvider>
   );
 }

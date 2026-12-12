@@ -339,6 +339,34 @@ export class LeadFormTemplateUseCase {
     };
   }
 
+  /** Semua versi template (terbaru dahulu) beserta jumlah Lead yang memakainya. */
+  async versions(id: string, tenantId: string) {
+    const template = await this.find(id, tenantId);
+    const rows = await this.prisma.leadFormTemplateVersion.findMany({
+      where: { templateId: template.id, tenantId },
+      orderBy: { version: 'desc' },
+      select: {
+        id: true,
+        version: true,
+        isLocked: true,
+        fields: true,
+        createdAt: true,
+        createdBy: userSelect,
+        _count: { select: { leads: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      version: row.version,
+      isLocked: row.isLocked,
+      isCurrent: row.id === template.currentVersionId,
+      createdAt: row.createdAt,
+      createdBy: row.createdBy,
+      leadCount: row._count.leads,
+      fields: withStandardFields(fieldsOf(row.fields)),
+    }));
+  }
+
   /** Nama unik per company; kolasi database tidak membedakan huruf besar/kecil. */
   private async assertUniqueName(tenantId: string, name: string, exceptId?: string) {
     const existing = await this.prisma.leadFormTemplate.findFirst({
@@ -425,13 +453,18 @@ export class LeadFormTemplateUseCase {
         const current = template.currentVersionId
           ? await tx.leadFormTemplateVersion.findFirst({ where: { id: template.currentVersionId } })
           : null;
-        if (current && !current.isLocked) {
-          // Belum dipakai Lead: snapshot yang sama diperbarui.
-          await tx.leadFormTemplateVersion.update({
-            where: { id: current.id },
-            data: { fields: fields as unknown as Prisma.InputJsonValue },
-          });
-        } else {
+        // Belum dipakai Lead: snapshot yang sama diperbarui. Syarat isLocked=false dicek ulang saat menulis,
+        // karena Lead bisa mengunci versi ini di antara pembacaan di atas dan penulisan ini.
+        const updatedInPlace =
+          current && !current.isLocked
+            ? (
+                await tx.leadFormTemplateVersion.updateMany({
+                  where: { id: current.id, isLocked: false },
+                  data: { fields: fields as unknown as Prisma.InputJsonValue },
+                })
+              ).count === 1
+            : false;
+        if (!updatedInPlace) {
           // Sudah dipakai Lead: versi lama dipertahankan, perubahan menjadi versi baru.
           const last = await tx.leadFormTemplateVersion.findFirst({
             where: { templateId: id },
