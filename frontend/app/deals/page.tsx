@@ -220,23 +220,26 @@ export default function DealsPage() {
       },
       {
         id: "product",
-        header: "Product / Unit",
-        size: 200,
+        header: "Product",
+        size: 190,
         cell: ({ row }) => {
           const product = row.original.unit?.variant.product.name;
-          return (
-            <div className="space-y-1">
-              {product ? (
-                <span title={product} className="block max-w-full truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]">
-                  {product}
-                </span>
-              ) : (
-                <span>-</span>
-              )}
-              {row.original.unit?.code && <p className="text-[10px] text-muted-foreground">Unit {row.original.unit.code}</p>}
-            </div>
+          return product ? (
+            <span title={product} className="block max-w-full truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]">
+              {product}
+            </span>
+          ) : (
+            <span>-</span>
           );
         },
+      },
+      {
+        id: "unit",
+        header: "Unit",
+        size: 120,
+        cell: ({ row }) => (
+          <span className="block break-words">{row.original.unit?.code ?? "-"}</span>
+        ),
       },
       {
         id: "amount",
