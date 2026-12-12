@@ -216,6 +216,10 @@ function ProjectField({ field }: { field: FormField & { key: string } }) {
       // Tipe rumah mengikuti project yang dipilih.
       onValueChange={() => setValue("interest_types", "")}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -241,6 +245,10 @@ function ProjectTypeField({ field }: { field: FormField & { key: string } }) {
       isLoading={!!projectId && projectQuery.isLoading}
       disabled={!projectId || options.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -258,6 +266,10 @@ function SourceField({ field }: { field: FormField & { key: string } }) {
       // Campaign mengikuti sumber yang dipilih.
       onValueChange={() => setValue("lead_campaign", "")}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -283,6 +295,10 @@ function CampaignField({ field }: { field: FormField & { key: string } }) {
       isLoading={!!sourceId && campaignsQuery.isLoading}
       disabled={!sourceId || campaigns.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -299,6 +315,10 @@ function SalesField({ field, isOwner }: { field: FormField & { key: string }; is
       options={people.map((sales) => ({ value: sales.id, label: sales.name || sales.email || "User" }))}
       disabled={!isOwner || users.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -315,6 +335,10 @@ function StageField({ field }: { field: FormField & { key: string } }) {
       isLoading={stagesQuery.isLoading}
       disabled={stages.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -372,6 +396,10 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
             { value: "female", label: field.options?.[1] || "Perempuan" },
           ]}
           className={CONTROL}
+          searchable
+          filterOptionsBySearch
+          portalInsideDialog
+          searchPlaceholder="Cari..."
         />
       );
     case "SELECT":
@@ -382,6 +410,10 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
           placeholder={placeholder || "Pilih salah satu"}
           options={(field.options ?? []).map((option) => ({ value: option, label: option }))}
           className={CONTROL}
+          searchable
+          filterOptionsBySearch
+          portalInsideDialog
+          searchPlaceholder="Cari..."
         />
       );
     case "RADIO":

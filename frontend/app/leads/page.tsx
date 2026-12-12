@@ -718,6 +718,9 @@ export default function LeadsPage() {
             <form onSubmit={editForm.handleSubmit(onSubmitEdit)} className="flex min-h-0 flex-1 flex-col">
               <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto px-6 py-4">
               <FormSelect
+                searchable
+                filterOptionsBySearch
+                searchPlaceholder="Cari..."
                 name="salutation"
                 label="Salutation"
                 options={[
@@ -730,6 +733,9 @@ export default function LeadsPage() {
                 className="col-span-1"
               />
               <FormSelect
+                searchable
+                filterOptionsBySearch
+                searchPlaceholder="Cari..."
                 name="gender"
                 label="Gender"
                 options={[
@@ -767,6 +773,9 @@ export default function LeadsPage() {
                 className="col-span-1"
               />
               <FormSelect
+                searchable
+                filterOptionsBySearch
+                searchPlaceholder="Cari..."
                 name="locationId"
                 label="Contact Location"
                 className="col-span-1"

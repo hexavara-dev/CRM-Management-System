@@ -302,6 +302,9 @@ export default function LeadDetailPage() {
                     </Typography>
                   </div>
                   <FormSelect
+                    searchable
+                    filterOptionsBySearch
+                    searchPlaceholder="Cari..."
                     name="salutation"
                     label="Salutation"
                     options={[
@@ -314,6 +317,9 @@ export default function LeadDetailPage() {
                     className="col-span-1"
                   />
                   <FormSelect
+                    searchable
+                    filterOptionsBySearch
+                    searchPlaceholder="Cari..."
                     name="gender"
                     label="Gender"
                     options={[
@@ -385,6 +391,9 @@ export default function LeadDetailPage() {
                     </Typography>
                   </div>
                   <FormSelect
+                    searchable
+                    filterOptionsBySearch
+                    searchPlaceholder="Cari..."
                     name="locationId"
                     label="Unit"
                     placeholder="Select location"
@@ -395,6 +404,9 @@ export default function LeadDetailPage() {
 
                   {user?.role === "owner" && (
                     <FormSelect
+                      searchable
+                      filterOptionsBySearch
+                      searchPlaceholder="Cari..."
                       name="assignedUserId"
                       label="Assigned Sales"
                       placeholder="Select sales"
@@ -408,6 +420,9 @@ export default function LeadDetailPage() {
                   )}
 
                   <FormSelect
+                    searchable
+                    filterOptionsBySearch
+                    searchPlaceholder="Cari..."
                     name="sourceId"
                     label="Source"
                     placeholder="Select source"
@@ -419,6 +434,9 @@ export default function LeadDetailPage() {
                     disabled={sources.length === 0}
                   />
                   <FormSelect
+                    searchable
+                    filterOptionsBySearch
+                    searchPlaceholder="Cari..."
                     name="priority"
                     label="Prioritas"
                     className="col-span-1"
