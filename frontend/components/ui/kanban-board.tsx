@@ -176,8 +176,12 @@ function KanbanMinimap({
         scrollTo(event.clientX);
       }}
       onPointerMove={(event) => dragging.current && scrollTo(event.clientX)}
-      onPointerUp={() => (dragging.current = false)}
-      onPointerCancel={() => (dragging.current = false)}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
+      onPointerCancel={() => {
+        dragging.current = false;
+      }}
     >
       {columns.map((column) => (
         <span

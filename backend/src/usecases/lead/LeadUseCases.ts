@@ -626,7 +626,9 @@ export class LeadUseCases {
     const staleBefore = new Date(Date.now() - 7 * DAY);
     const countWith = (extra: Prisma.LeadWhereInput) => this.leadRepository.count({ AND: [where, extra] });
     // Daftar Leads menyaring Lead yang belum dikonversi; konversi dihitung tanpa saringan itu.
-    const { converted: _converted, isDeal: _isDeal, ...conversionScope } = where;
+    const conversionScope: Prisma.LeadWhereInput = { ...where };
+    delete conversionScope.converted;
+    delete conversionScope.isDeal;
     // Hanya dihitung bila diminta: 4 COUNT (termasuk subquery aktivitas) mahal untuk setiap halaman tabel.
     const summaryCounts = includeSummary ? Promise.all([
       countWith({ createdAt: { gte: newSince } }),
