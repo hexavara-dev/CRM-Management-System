@@ -54,6 +54,7 @@ function prisma(
     leadFormTemplateVersion: {
       create: fn({ id: 'v-new' }),
       update: fn({}),
+      updateMany: fn({ count: over.lockedMeanwhile ? 0 : 1 }),
       findFirst: jest.fn<(...args: any[]) => any>().mockImplementation(async (args: { select?: unknown }) =>
         args.select ? { version: over.lastVersion ?? 1 } : version
       ),
@@ -182,6 +183,29 @@ describe('LeadFormTemplateUseCase', () => {
     expect(result.data[0]).toMatchObject({ fieldCount: 6, version: 1, updatedBy: { name: 'Demo Owner' } });
   });
 
+  it('lists every version of a tenant template with lead usage, newest first', async () => {
+    const db = prisma();
+    db.leadFormTemplateVersion.findMany.mockResolvedValueOnce([
+      { id: 'v-2', version: 2, isLocked: false, fields: [], createdAt: new Date(), createdBy: { id: 'u-1', name: 'Demo Owner' }, _count: { leads: 0 } },
+      { id: 'v-1', version: 1, isLocked: true, fields: [], createdAt: new Date(), createdBy: null, _count: { leads: 3 } },
+    ]);
+    db.leadFormTemplate.findFirst.mockResolvedValueOnce(template({ currentVersionId: 'v-2' }));
+    const result = await new LeadFormTemplateUseCase(db as never).versions('f-1', 't-1');
+    expect(db.leadFormTemplate.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'f-1', tenantId: 't-1' } }));
+    expect(db.leadFormTemplateVersion.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { templateId: 'f-1', tenantId: 't-1' }, orderBy: { version: 'desc' } })
+    );
+    expect(result.map((v) => [v.version, v.isCurrent, v.leadCount])).toEqual([[2, true, 0], [1, false, 3]]);
+    // Field standar ikut ditampilkan seperti di editor.
+    expect(result[0].fields.some((field) => field.key === 'name')).toBe(true);
+  });
+
+  it('rejects listing versions of a template from another tenant', async () => {
+    const db = prisma({ template: null });
+    await expect(new LeadFormTemplateUseCase(db as never).versions('f-1', 't-2')).rejects.toThrow(/not found/);
+    expect(db.leadFormTemplateVersion.findMany).not.toHaveBeenCalled();
+  });
+
   it('creates a template with version 1', async () => {
     const db = prisma();
     await new LeadFormTemplateUseCase(db as never).create(actor, {
@@ -206,17 +230,25 @@ describe('LeadFormTemplateUseCase', () => {
   it('updates the current version in place while it is not used by leads', async () => {
     const db = prisma();
     await new LeadFormTemplateUseCase(db as never).update('f-1', actor, { fields: [{ ...field('Budget'), key: 'budget' }] });
-    expect(db.tx.leadFormTemplateVersion.update).toHaveBeenCalledWith({
-      where: { id: 'v-1' },
+    expect(db.tx.leadFormTemplateVersion.updateMany).toHaveBeenCalledWith({
+      where: { id: 'v-1', isLocked: false },
       data: { fields: expect.arrayContaining([expect.objectContaining({ key: 'budget' })]) },
     });
     expect(db.tx.leadFormTemplateVersion.create).not.toHaveBeenCalled();
   });
 
+  it('creates a new version when a lead locks the version during the edit', async () => {
+    const db = prisma({ lockedMeanwhile: true, lastVersion: 1 });
+    await new LeadFormTemplateUseCase(db as never).update('f-1', actor, { fields: [field('Budget')] });
+    expect(db.tx.leadFormTemplateVersion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ templateId: 'f-1', version: 2 }),
+    });
+  });
+
   it('creates a new version when the current version is locked', async () => {
     const db = prisma({ version: { id: 'v-2', version: 2, isLocked: true, fields: [] }, lastVersion: 2 });
     await new LeadFormTemplateUseCase(db as never).update('f-1', actor, { fields: [field('Budget')] });
-    expect(db.tx.leadFormTemplateVersion.update).not.toHaveBeenCalled();
+    expect(db.tx.leadFormTemplateVersion.updateMany).not.toHaveBeenCalled();
     expect(db.tx.leadFormTemplateVersion.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ templateId: 'f-1', version: 3, createdById: 'u-1' }),
     });
@@ -229,7 +261,7 @@ describe('LeadFormTemplateUseCase', () => {
   it('does not touch versions when only template info changes', async () => {
     const db = prisma();
     await new LeadFormTemplateUseCase(db as never).update('f-1', actor, { name: 'Form Baru', isActive: false });
-    expect(db.tx.leadFormTemplateVersion.update).not.toHaveBeenCalled();
+    expect(db.tx.leadFormTemplateVersion.updateMany).not.toHaveBeenCalled();
     expect(db.tx.leadFormTemplateVersion.create).not.toHaveBeenCalled();
   });
 

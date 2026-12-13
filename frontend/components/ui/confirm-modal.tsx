@@ -23,6 +23,10 @@ interface ConfirmModalProps {
   confirmLabel?: string;
   confirmDisabled?: boolean;
   children?: ReactNode;
+  /** "default" untuk tindakan yang tidak merusak (mis. pulihkan); bawaan "destructive". */
+  tone?: "destructive" | "default";
+  /** Teks tombol saat loading; bawaan "Deleting...". */
+  loadingLabel?: string;
 }
 
 export function ConfirmModal({
@@ -36,6 +40,8 @@ export function ConfirmModal({
   confirmLabel = "Confirm",
   confirmDisabled = false,
   children,
+  tone = "destructive",
+  loadingLabel = "Deleting...",
 }: ConfirmModalProps) {
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose}>
@@ -53,9 +59,9 @@ export function ConfirmModal({
               e.preventDefault();
               onConfirm();
             }}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className={tone === "destructive" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : "bg-[#0B63F6] text-white hover:bg-[#0755D6]"}
           >
-            {loading ? "Deleting..." : confirmLabel}
+            {loading ? loadingLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -58,17 +58,17 @@ export default function LeadsSourcePage() {
   const filtered = !!search || !!status;
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <ConfigNavbar />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <ConfigHeader
             icon={Target}
             description="Kelola sumber Leads untuk mengidentifikasi dari mana prospek diperoleh."
           />
 
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative sm:w-72">
@@ -126,7 +126,7 @@ export default function LeadsSourcePage() {
                   : `Belum ada leads source.${canWrite ? " Klik Tambah Leads Source untuk menambahkan." : ""}`}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", sources.isFetching && "opacity-70")}>
+              <div className={cn("overflow-hidden rounded-xl border border-[#E4E4E7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", sources.isFetching && "opacity-70")}>
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-[#F8FAFC]">

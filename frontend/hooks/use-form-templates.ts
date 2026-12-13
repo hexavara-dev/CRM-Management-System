@@ -188,6 +188,28 @@ export function useFormTemplate(id: string | undefined) {
   });
 }
 
+/** Satu versi template beserta jumlah Lead yang memakainya. */
+export interface FormTemplateVersion {
+  id: string;
+  version: number;
+  isLocked: boolean;
+  isCurrent: boolean;
+  createdAt: string;
+  createdBy: { id: string; name: string | null } | null;
+  leadCount: number;
+  fields: FormField[];
+}
+
+/** Riwayat versi template, terbaru dahulu. */
+export function useFormTemplateVersions(id: string | undefined) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: [KEY, user?.tenantId, "versions", id],
+    queryFn: async () => (await api.get<FormTemplateVersion[]>(`/api/lead-form-templates/${id}/versions`)).data,
+    enabled: !!user && !!id,
+  });
+}
+
 function useInvalidate() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: [KEY] });

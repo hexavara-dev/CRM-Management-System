@@ -1,4 +1,4 @@
-import type { DealPaymentStatus, DealPaymentType } from '@prisma/client';
+import type { DealLostRequestStatus, DealPaymentStatus, DealPaymentType } from '@prisma/client';
 import { validateBody } from '../../infrastructure/utils/RequestValidation.js';
 import type { FinancingBankInput } from '../../usecases/deal/FinancingBankUseCase.js';
 import type { PaymentInput } from '../../usecases/deal/DealDetailUseCase.js';
@@ -43,6 +43,42 @@ export function validateLostRequest(input: unknown) {
     chronology: { type: 'string', required: true, min: 1, max: 10000 },
   });
   return { reason: result.reason as string, chronology: result.chronology as string };
+}
+
+/** Query halaman Lost Deals; nilai tidak dikenal ditolak agar filter tidak diam-diam diabaikan. */
+export function validateLostListQuery(input: Record<string, unknown>) {
+  const text = (key: string, max: number) => {
+    const value = input[key];
+    if (value === undefined || value === '') return undefined;
+    if (typeof value !== 'string' || value.length > max) throw new Error(`Invalid ${key}`);
+    return value;
+  };
+  const date = (key: string, endOfDay = false) => {
+    const value = text(key, 30);
+    if (!value) return undefined;
+    const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}` : value);
+    if (Number.isNaN(parsed.getTime())) throw new Error(`Invalid ${key}`);
+    return parsed;
+  };
+  const integer = (key: string, fallback: number, max: number) => {
+    const value = text(key, 6);
+    if (!value) return fallback;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) throw new Error(`Invalid ${key}`);
+    return parsed;
+  };
+  const status = text('status', 20);
+  if (status && !['PENDING', 'APPROVED', 'REJECTED'].includes(status)) throw new Error('Invalid status');
+  return {
+    status: status as DealLostRequestStatus | undefined,
+    search: text('search', 100),
+    reason: text('reason', 500),
+    requestedById: text('requestedById', 36),
+    from: date('from'),
+    to: date('to', true),
+    page: integer('page', 1, 100000),
+    limit: integer('limit', 10, 100),
+  };
 }
 
 export function validateLostReview(input: unknown) {

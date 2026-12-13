@@ -28,7 +28,7 @@ import type { DealLeadOption } from "@/hooks/use-create-deal";
 import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { useActiveLeadSources } from "@/hooks/use-lead-sources";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { errorMessage, useProject, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects, useProject } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -62,7 +62,7 @@ export type PendingLeadDeal = {
 };
 
 /** Gaya kartu, input, dan judul sama dengan dialog Add Lead sebelumnya. */
-const CARD = "rounded-xl border border-[#D9E6FA] bg-white p-4 shadow-[0_2px_8px_rgba(44,95,180,0.04)]";
+export const CARD = "rounded-xl border border-[#D9E6FA] bg-white p-4 shadow-[0_2px_8px_rgba(44,95,180,0.04)]";
 const CONTROL = "border-[#C9D9F3]";
 const ICON = "pointer-events-none absolute bottom-2.5 left-3 z-10 size-4 text-[#5C78A9]";
 
@@ -77,10 +77,10 @@ const PHONE = /^\+?[0-9 ()-]{6,30}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_AGE = 120;
 
-const dataFields = (fields: FormField[]) =>
+export const dataFields = (fields: FormField[]) =>
   fields.filter((field): field is FormField & { key: string } => field.type !== "SECTION" && !!field.key);
 
-const isEmpty = (value: unknown) =>
+export const isEmpty = (value: unknown) =>
   value === undefined ||
   value === null ||
   (typeof value === "string" && !value.trim()) ||
@@ -89,7 +89,7 @@ const isEmpty = (value: unknown) =>
 const labelOf = (field: FormField) => `${field.label}${field.required ? " *" : ""}`;
 
 /** Aturan wajib dan format mengikuti template; backend tetap memvalidasi ulang. */
-function buildSchema(fields: FormField[]) {
+export function buildSchema(fields: FormField[]) {
   return z.record(z.string(), z.unknown()).superRefine((values, ctx) => {
     for (const field of dataFields(fields)) {
       const value = values[field.key];
@@ -158,7 +158,7 @@ function FieldError({ name }: { name: string }) {
   return error ? <ErrorText>{error.message?.toString()}</ErrorText> : null;
 }
 
-function HelpText({ field }: { field: FormField }) {
+export function HelpText({ field }: { field: FormField }) {
   return field.helpText ? <p className="mt-1 text-xs text-[#667085]">{field.helpText}</p> : null;
 }
 
@@ -203,7 +203,7 @@ function ChoiceGroup({ field, options, multiple }: { field: FormField & { key: s
 
 function ProjectField({ field }: { field: FormField & { key: string } }) {
   const { setValue } = useFormContext();
-  const projectsQuery = useProjects({ page: 1, limit: 100, isActive: true });
+  const projectsQuery = useAllProjects({ isActive: true });
   const options = (projectsQuery.data?.data ?? []).map((project) => ({ value: project.id, label: project.name }));
   return (
     <FormSelect
@@ -216,6 +216,10 @@ function ProjectField({ field }: { field: FormField & { key: string } }) {
       // Tipe rumah mengikuti project yang dipilih.
       onValueChange={() => setValue("interest_types", "")}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -241,11 +245,15 @@ function ProjectTypeField({ field }: { field: FormField & { key: string } }) {
       isLoading={!!projectId && projectQuery.isLoading}
       disabled={!projectId || options.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
 
-function SourceField({ field }: { field: FormField & { key: string } }) {
+function SourceField({ field, locked }: { field: FormField & { key: string }; locked?: boolean }) {
   const { setValue } = useFormContext();
   const { sources } = useActiveLeadSources();
   return (
@@ -254,10 +262,14 @@ function SourceField({ field }: { field: FormField & { key: string } }) {
       label={labelOf(field)}
       placeholder={sources.length ? field.placeholder || "Pilih sumber lead" : "Belum ada sumber lead aktif"}
       options={sources.map((source) => ({ value: source.id, label: source.name }))}
-      disabled={sources.length === 0}
+      disabled={locked || sources.length === 0}
       // Campaign mengikuti sumber yang dipilih.
       onValueChange={() => setValue("lead_campaign", "")}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -283,11 +295,15 @@ function CampaignField({ field }: { field: FormField & { key: string } }) {
       isLoading={!!sourceId && campaignsQuery.isLoading}
       disabled={!sourceId || campaigns.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
 
-function SalesField({ field, isOwner }: { field: FormField & { key: string }; isOwner: boolean }) {
+function SalesField({ field, isOwner, locked }: { field: FormField & { key: string }; isOwner: boolean; locked?: boolean }) {
   const { user } = useAuth();
   const { users } = useUsers();
   const people = isOwner ? users : user ? [user] : [];
@@ -297,8 +313,12 @@ function SalesField({ field, isOwner }: { field: FormField & { key: string }; is
       label={labelOf(field)}
       placeholder={field.placeholder || "Pilih sales"}
       options={people.map((sales) => ({ value: sales.id, label: sales.name || sales.email || "User" }))}
-      disabled={!isOwner || users.length === 0}
+      disabled={locked || !isOwner || users.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -315,6 +335,10 @@ function StageField({ field }: { field: FormField & { key: string } }) {
       isLoading={stagesQuery.isLoading}
       disabled={stages.length === 0}
       className={CONTROL}
+      searchable
+      filterOptionsBySearch
+      portalInsideDialog
+      searchPlaceholder="Cari..."
     />
   );
 }
@@ -342,7 +366,8 @@ function withIcon(field: FormField & { key: string }, control: ReactNode) {
 }
 
 /** Kontrol yang dapat diisi sesuai tipe field template. */
-function LeadFormControl({ field, isOwner }: { field: FormField & { key: string }; isOwner: boolean }) {
+/** `locked`: field hanya-baca (mis. Sumber & Sales Lead yang sudah menjadi Deal). */
+export function LeadFormControl({ field, isOwner, locked }: { field: FormField & { key: string }; isOwner: boolean; locked?: boolean }) {
   const label = labelOf(field);
   const placeholder = field.placeholder ?? undefined;
   const iconClass = cn(CONTROL, INPUT_ICONS[field.key] && "pl-9");
@@ -352,11 +377,11 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
     case "PROJECT_TYPE":
       return <ProjectTypeField field={field} />;
     case "LEAD_SOURCE":
-      return <SourceField field={field} />;
+      return <SourceField field={field} locked={locked} />;
     case "CAMPAIGN":
       return <CampaignField field={field} />;
     case "USER":
-      return <SalesField field={field} isOwner={isOwner} />;
+      return <SalesField field={field} isOwner={isOwner} locked={locked} />;
     case "STAGE":
       return <StageField field={field} />;
     case "LEAD_LABEL":
@@ -372,6 +397,10 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
             { value: "female", label: field.options?.[1] || "Perempuan" },
           ]}
           className={CONTROL}
+          searchable
+          filterOptionsBySearch
+          portalInsideDialog
+          searchPlaceholder="Cari..."
         />
       );
     case "SELECT":
@@ -382,6 +411,10 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
           placeholder={placeholder || "Pilih salah satu"}
           options={(field.options ?? []).map((option) => ({ value: option, label: option }))}
           className={CONTROL}
+          searchable
+          filterOptionsBySearch
+          portalInsideDialog
+          searchPlaceholder="Cari..."
         />
       );
     case "RADIO":
@@ -445,7 +478,7 @@ function LeadFormControl({ field, isOwner }: { field: FormField & { key: string 
 }
 
 /** Badan dialog + footer yang sama untuk state memuat, gagal, dan form. */
-function FormFrame({ children, footer }: { children: ReactNode; footer: ReactNode }) {
+export function FormFrame({ children, footer }: { children: ReactNode; footer: ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">{children}</div>
@@ -456,7 +489,7 @@ function FormFrame({ children, footer }: { children: ReactNode; footer: ReactNod
   );
 }
 
-function CancelButton({ onClick }: { onClick: () => void }) {
+export function CancelButton({ onClick }: { onClick: () => void }) {
   return (
     <Button type="button" variant="outline" className="border-[#C9D9F3]" onClick={onClick}>
       Cancel
@@ -464,7 +497,7 @@ function CancelButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function LoadingState() {
+export function LoadingState() {
   return (
     <div className="grid gap-3 lg:grid-cols-2" aria-busy="true" aria-label="Memuat form">
       {[0, 1, 2, 3].map((index) => (

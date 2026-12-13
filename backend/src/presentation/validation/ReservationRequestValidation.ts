@@ -21,6 +21,7 @@ export const validateReservationUpdate = (body: unknown) =>
     leadId: { type: 'string', max: 36 },
     price: { type: 'number', integer: true, min: 0, max: Number.MAX_SAFE_INTEGER },
     status: { type: 'string', values: ['ACTIVE', 'PAYMENT_PENDING', 'EXPIRED', 'CANCELLED', 'COMPLETED'] },
+    expiresAt: { type: 'date', nullable: true },
     notes: { type: 'string', nullable: true, allowEmpty: true, max: 10000 },
   }, { partial: true });
 

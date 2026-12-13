@@ -9,7 +9,7 @@ const pdf = {
 } as Express.Multer.File;
 const requirement = { name: 'Bukti Bayar', fileTypes: ['PDF'], isRequired: true, paymentMethods: null };
 
-function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[] } = {}) {
+function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[], won = false } = {}) {
   const source = { id: 'stage-1', name: 'Awal', position: sourcePosition };
   const target = { id: 'stage-2', name: 'Lanjutan', position: targetPosition, isWonStage: targetWon, evidences: [requirement] };
   const before = {
@@ -30,7 +30,7 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
     paymentMethod: 'CASH',
     dealEvidenceGrandfatheredStageIds: grandfathered,
     stage: source,
-    status: { isClosingStatus: false, isFailedStatus: false },
+    status: { isClosingStatus: won, isFailedStatus: false },
   };
   const tx = {
     lead: {
@@ -84,6 +84,27 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
 }
 
 describe('DealStageTransitionUseCase', () => {
+  it('rejects moving a Won Deal back to an earlier stage', async () => {
+    const { useCase, tx } = setup({ sourcePosition: 3, targetPosition: 1, targetWon: false, won: true });
+    await expect(useCase.transition(
+      'deal-1',
+      { tenantId: 'tenant-1', userId: 'user-1' },
+      { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] },
+      []
+    )).rejects.toThrow('Deal yang sudah Won tidak dapat dipindah ke fase sebelumnya');
+    expect(tx.lead.update).not.toHaveBeenCalled();
+  });
+
+  it('still lets a Won Deal move forward to a later stage', async () => {
+    const { useCase } = setup({ sourcePosition: 1, targetPosition: 2, targetWon: false, won: true, existing: ['Bukti Bayar'] });
+    await expect(useCase.transition(
+      'deal-1',
+      { tenantId: 'tenant-1', userId: 'user-1' },
+      { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] },
+      []
+    )).resolves.toMatchObject({ stageId: 'stage-2' });
+  });
+
   it('validates evidence and atomically marks an adjacent Won stage', async () => {
     const { useCase, tx, storage } = setup();
     await useCase.transition(
@@ -103,16 +124,15 @@ describe('DealStageTransitionUseCase', () => {
     expect(storage.remove).not.toHaveBeenCalled();
   });
 
-  it('rejects skipping a forward stage before storing files', async () => {
-    const { useCase, storage, prisma } = setup({ targetPosition: 2 });
+  it('allows skipping forward stages and only requires the target stage evidence', async () => {
+    const { useCase, storage } = setup({ targetPosition: 2 });
     await expect(useCase.transition(
       'deal-1',
       { tenantId: 'tenant-1', userId: 'user-1' },
       { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] },
       []
-    )).rejects.toThrow(/one stage/i);
+    )).rejects.toThrow(/^Required documents are missing: Bukti Bayar$/);
     expect(storage.upload).not.toHaveBeenCalled();
-    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('reuses evidence already completed for the destination stage', async () => {

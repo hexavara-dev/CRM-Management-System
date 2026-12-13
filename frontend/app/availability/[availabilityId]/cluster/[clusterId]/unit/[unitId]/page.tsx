@@ -10,7 +10,8 @@ import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
 import { AvailabilityEmptyState } from "@/components/availability/availability-empty-state";
 import { AvailabilityState } from "@/components/availability/availability-state";
-import { clusterPath } from "@/components/availability/routes";
+import { availabilityPath, clusterPath } from "@/components/availability/routes";
+import { hierarchyReturnUrl } from "@/components/availability/use-hierarchy-state";
 import { KprSimulationDialog } from "@/components/availability/unit/kpr-simulation-dialog";
 import { UnitNotesCard } from "@/components/availability/unit/notes-card";
 import { PricingCard } from "@/components/availability/unit/pricing-card";
@@ -36,6 +37,13 @@ export default function UnitDetailPage() {
     params.clusterId,
     params.unitId,
   );
+  // Kembali ke halaman hierarchy tempat unit dibuka (beserta filternya); fallback ke lokasi di URL.
+  const fallbackHref = clusterPath(params.availabilityId, params.clusterId);
+  const goBack = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    router.push(hierarchyReturnUrl(availabilityPath(params.availabilityId), fallbackHref));
+  };
 
   return (
     <SidebarProvider className="overflow-hidden bg-[#f8fafc]">
@@ -68,12 +76,7 @@ export default function UnitDetailPage() {
                   variant="outline"
                   className="h-10 rounded-xl px-4 text-sm font-medium shadow-none"
                 >
-                  <Link
-                    href={clusterPath(
-                      unit.data.projectCode,
-                      unit.data.clusterCode,
-                    )}
-                  >
+                  <Link href={fallbackHref} onClick={goBack}>
                     <ArrowLeft className="mr-1.5 size-4" />
                     Kembali ke Hierarchy
                   </Link>

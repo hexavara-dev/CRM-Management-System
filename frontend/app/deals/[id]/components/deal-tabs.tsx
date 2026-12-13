@@ -1,71 +1,67 @@
 "use client";
 
-import { ActivityTimelineTab } from "@/app/leads/[id]/components/tabs/activity-timeline-tab";
 import { AttachmentsTab } from "@/app/leads/[id]/components/tabs/attachments-tab";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { Activity, Attachment } from "@/lib/data";
-import { useState } from "react";
+import type { Attachment } from "@/lib/data";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback } from "react";
 
+const TABS = ["overview", "activities", "documents"] as const;
+
+/** Tab detail Deal; gaya dan perilaku sama dengan tab detail Lead (tab aktif tersimpan di URL). */
 export function DealTabs({
+  summary,
   overview,
   activities,
   attachments,
+  activityCount,
 }: {
+  /** Strip ringkasan di atas tab. */
+  summary?: React.ReactNode;
   /** Menerima fungsi untuk berpindah tab, mis. dari "Lihat Semua" Dokumen Penting. */
   overview: (openTab: (tab: string) => void) => React.ReactNode;
-  activities: Activity[];
+  /** Tab Aktivitas; menerima fungsi untuk berpindah tab. */
+  activities: (openTab: (tab: string) => void) => React.ReactNode;
   attachments: Attachment[];
+  activityCount: number;
 }) {
-  const [tab, setTab] = useState("overview");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const requested = searchParams.get("tab") ?? "";
+  const active = (TABS as readonly string[]).includes(requested) ? requested : "overview";
+  const openTab = useCallback(
+    (value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value === "overview") params.delete("tab");
+      else params.set("tab", value);
+      router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+
   return (
-    <Tabs
-      value={tab}
-      onValueChange={setTab}
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <div className="sticky top-0 z-10 border-b border-[#EAECF0] bg-white/95 px-4 backdrop-blur sm:px-6">
-        <TabsList
-          variant="line"
-          className="h-14 justify-start gap-6 bg-transparent"
-        >
-          <TabsTrigger value="overview" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
-            Ringkasan
-          </TabsTrigger>
-          <TabsTrigger value="activities" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
-            Aktivitas
-          </TabsTrigger>
-          <TabsTrigger value="documents" className="px-0 text-sm text-muted-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground">
-            Dokumen
-            {attachments.length > 0 && (
-              <Badge
-                variant="secondary"
-                className="ml-1.5 h-5 rounded-full px-1.5 text-[10px]"
-              >
-                {attachments.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
+    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#FAFBFC] p-4">
+      <div className="mx-auto flex min-h-full min-w-0 max-w-[1500px] flex-col space-y-3">
+        {summary}
+        <Tabs value={active} onValueChange={openTab} className="flex-1 space-y-3">
+          <TabsList variant="line" className="h-11 gap-6 border-b px-2">
+            <TabsTrigger value="overview" className="px-1">Ringkasan</TabsTrigger>
+            <TabsTrigger value="activities" className="px-1">
+              Aktivitas <Badge variant="secondary" className="ml-1 rounded-full px-1.5">{activityCount}</Badge>
+            </TabsTrigger>
+            <TabsTrigger value="documents" className="px-1">
+              Dokumen <Badge variant="secondary" className="ml-1 rounded-full px-1.5">{attachments.length}</Badge>
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="mt-0">{overview(openTab)}</TabsContent>
+          <TabsContent value="activities" className="mt-0">{activities(openTab)}</TabsContent>
+          <TabsContent value="documents" className="mt-0 flex-1 flex-col data-[state=active]:flex">
+            <AttachmentsTab attachments={attachments} entityLabel="deal" />
+          </TabsContent>
+        </Tabs>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[#F9FAFB]">
-        <TabsContent value="overview" className="m-0">
-          {overview(setTab)}
-        </TabsContent>
-        <TabsContent value="activities" className="m-0 p-6">
-          <ActivityTimelineTab
-            activities={activities}
-            attachments={attachments}
-            entityLabel="deal"
-          />
-        </TabsContent>
-        <TabsContent value="documents" className="m-0 p-6">
-          <AttachmentsTab
-            attachments={attachments}
-            entityLabel="deal"
-          />
-        </TabsContent>
-      </div>
-    </Tabs>
+    </div>
   );
 }

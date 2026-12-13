@@ -117,7 +117,7 @@ export function SearchableSelect({
           onChange={(event) => setQuery(event.target.value)}
           className="h-8 text-xs"
         />
-        <div className="mt-2 max-h-60 overflow-y-auto overscroll-contain">
+        <div className="scrollbar-styled mt-2 max-h-56 overflow-y-auto overscroll-contain">
           {clearable && (
             <button
               type="button"

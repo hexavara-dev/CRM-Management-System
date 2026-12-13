@@ -132,4 +132,18 @@ describe('mapHttpError', () => {
         'Spesifikasi ini tidak dapat dihapus karena masih digunakan oleh tipe unit. Nonaktifkan spesifikasi jika tidak ingin digunakan lagi.',
     });
   });
+
+  it.each([
+    ['Conflict: Unit berikut tidak dapat dihapus: A-01 (punya reservasi). Muat ulang halaman lalu coba lagi.', 409, 'Unit berikut tidak dapat dihapus: A-01 (punya reservasi). Muat ulang halaman lalu coba lagi.'],
+    ['Conflict: Unit sudah tidak tersedia. Pilih unit lain.', 409, 'Unit sudah tidak tersedia. Pilih unit lain.'],
+    ['Reservasi tidak ditemukan (not found).', 404, 'Reservasi tidak ditemukan.'],
+    ['Tanggal kedaluwarsa harus di masa depan (invalid).', 400, 'Tanggal kedaluwarsa harus di masa depan.'],
+    ['Harga dasar tidak boleh lebih rendah dari harga dasar resmi (A-01): minimal Rp 1.', 400, 'Harga dasar tidak boleh lebih rendah dari harga dasar resmi (A-01): minimal Rp 1.'],
+  ])('passes the user message through: %s', (message, status, error) => {
+    const response = { locals: {}, status: jest.fn(), json: jest.fn() };
+    response.status.mockReturnValue(response);
+    respondWithError(response as never, new Error(message));
+    expect(response.status).toHaveBeenCalledWith(status);
+    expect(response.json).toHaveBeenCalledWith({ error });
+  });
 });

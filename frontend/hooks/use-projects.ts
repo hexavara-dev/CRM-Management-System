@@ -120,6 +120,8 @@ export interface ProjectEditData extends ProjectDetail {
     status: string;
     /** Punya reservasi/deal: status mengikuti transaksi, tidak bisa ditandai terjual manual. */
     hasTransactions: boolean;
+    /** Alasan unit tidak boleh dihapus (reservasi, deal, riwayat harga, status), atau null. */
+    deleteBlocker: string | null;
     media: { id: string; fileUrl: string; isPrimary: boolean; sortOrder: number }[];
   }[];
 }
@@ -244,6 +246,26 @@ export const errorMessage = (error: unknown, fallback: string) => {
     rawMessage.replace(/\s*kode laporan:\s*[^.]+\.?/gi, "").trim() || fallback
   );
 };
+
+/** Semua proyek (semua halaman) untuk pilihan dropdown; bentuk respons sama dengan useProjects. */
+export function useAllProjects(filters: { isActive?: boolean } = {}) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["projects", user?.tenantId, "all", filters],
+    queryFn: async () => {
+      const params = { limit: 100, ...(filters.isActive === undefined ? {} : { isActive: filters.isActive }) };
+      const first = (await api.get<ProjectList>("/api/products", { params: { ...params, page: 1 } })).data;
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, first.meta.totalPages - 1) }, (_, index) =>
+          api.get<ProjectList>("/api/products", { params: { ...params, page: index + 2 } }).then((response) => response.data.data),
+        ),
+      );
+      return { ...first, data: [...first.data, ...rest.flat()] };
+    },
+    enabled: !!user,
+    retry: false,
+  });
+}
 
 export function useProjects(filters: ProjectFilters) {
   const { user } = useAuth();

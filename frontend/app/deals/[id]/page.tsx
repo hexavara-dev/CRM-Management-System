@@ -2,6 +2,7 @@
 
 import { AppSidebar } from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +21,7 @@ import { useDealDetailWorkflow } from "@/hooks/use-deal-detail-workflow";
 import { useDealDetail, useDealUnits, useDeals } from "@/hooks/use-deals";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import type { Activity, Attachment } from "@/lib/data";
 import type {
@@ -28,13 +29,23 @@ import type {
   DealActivity,
 } from "@/types/activity";
 import type { DealPaymentMethod, DealPaymentStatus, DealPaymentType } from "@/types/deal";
-import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { Check, Info, Loader2, ShieldCheck, Tag, TriangleAlert, X } from "lucide-react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DealHeader } from "./components/deal-header";
 import { DealOverview } from "./components/deal-overview";
+import { DealActivitiesTab } from "./components/deal-activities-tab";
+import { DealSummary } from "./components/deal-summary";
+import { LEAD_LABEL_ICONS } from "@/app/crm-configuration/leads-label/label-icons";
+import { activityColor, useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
 import { DealTabs } from "./components/deal-tabs";
+import { dealStageBlockReason } from "../components/deal-stage-rules";
+import { ActivityFormDialog, type ActivityFormValues } from "@/components/activity/activity-form-dialog";
+import api from "@/lib/api";
+import { apiErrorMessage } from "@/lib/api-error";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { applicableDealEvidences, DealStageEvidenceDialog, isDealEvidenceGrandfathered } from "../components/deal-stage-evidence-dialog";
 
 const inputClass = "h-9";
@@ -46,11 +57,12 @@ export default function DealDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const canApproveLost = hasPermission(user, "deals.approve");
   const { data: deal, isLoading, isError } = useDealDetail(params.id);
   const { updateDeal, isUpdating, transitionDealStage, isTransitioning } = useDeals({}, false);
   const stagesQuery = usePipelineStages("deal");
   const stages = stagesQuery.data ?? [];
-  const { data: projects } = useProjects({ page: 1, limit: 100 });
+  const { data: projects } = useAllProjects();
   const { users } = useUsers();
   const { data: banks = [] } = useFinancingBanks(true);
   const { createLeadActivity, isCreatingActivity } = useActivities();
@@ -74,8 +86,11 @@ export default function DealDetailPage() {
   const [selectedStageId, setSelectedStageId] = useState("");
   const [pendingEvidenceStage, setPendingEvidenceStage] = useState<PipelineStage | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
-  const [activityType, setActivityType] = useState("follow_up");
-  const [activityDescription, setActivityDescription] = useState("");
+  const activityTypes = useLeadActivityTypeCatalog();
+  // Nilai awal dialog aktivitas (mis. "Edit Catatan").
+  const [activitySeed, setActivitySeed] = useState<{ typeId?: string; description?: string }>({});
+  const [savingActivity, setSavingActivity] = useState(false);
+  const queryClient = useQueryClient();
 
   const editRequested = searchParams.get("edit") === "1";
   const editUnitsQuery = useDealUnits(editProjectId);
@@ -109,12 +124,19 @@ export default function DealDetailPage() {
       return {
         activities: [] as Activity[],
         attachments: [] as Attachment[],
+        latestNote: undefined as string | undefined,
       };
     const dealActivities = deal.activities ?? [];
     const activities: Activity[] = dealActivities.map(
       (activity: DealActivity) => ({
         id: activity.id,
         type: activity.activityType as Activity["type"],
+        display: (() => {
+          const configured = activityTypes.byId.get(activity.activityType);
+          if (!configured) return undefined;
+          const colors = activityColor(configured.color);
+          return { label: configured.name, Icon: LEAD_LABEL_ICONS[configured.icon] ?? Tag, color: colors.text, bg: colors.bg };
+        })(),
         description:
           activity.notes?.[0]?.content ||
           activity.tasks?.[0]?.title ||
@@ -122,9 +144,18 @@ export default function DealDetailPage() {
           activity.activityType.replaceAll("_", " "),
         entityType: "deal",
         entityId: deal.id,
-        createdAt: new Date(activity.createdAt),
+        // Tanggal pilihan user; aktivitas lama memakai waktu input.
+        createdAt: new Date(activity.activityDate ?? activity.createdAt),
       }),
     );
+    const latestNote = [...dealActivities]
+      .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
+      .find(
+        (activity) =>
+          (activity.activityType === "note" || /catatan|note/i.test(activityTypes.byId.get(activity.activityType)?.name ?? "")) &&
+          activity.notes?.[0]?.content,
+      )
+      ?.notes?.[0]?.content;
     const attachments: Attachment[] = (deal.attachments ?? []).map(
       (attachment: AttachmentRecord) => ({
         id: attachment.id,
@@ -143,14 +174,17 @@ export default function DealDetailPage() {
         dealActivityId: attachment.dealActivityId || undefined,
         activityLabel: attachment.leadActivityId
           ? `Riwayat Lead · ${
-              dealActivities.find((activity) => activity.id === attachment.leadActivityId)?.activityType.replaceAll("_", " ") ||
+              (() => {
+                const type = dealActivities.find((activity) => activity.id === attachment.leadActivityId)?.activityType;
+                return type ? activityTypes.byId.get(type)?.name ?? type.replaceAll("_", " ") : undefined;
+              })() ||
               "Aktivitas"
             }`
           : undefined,
       }),
     );
-    return { activities, attachments };
-  }, [deal]);
+    return { activities, attachments, latestNote };
+  }, [deal, activityTypes.byId]);
 
   if (isLoading || stagesQuery.isLoading) {
     return (
@@ -207,19 +241,23 @@ export default function DealDetailPage() {
     setEditDialogOpen(false);
   };
 
-  const saveStage = async () => {
-    if (!selectedStageId || !deal.stageId) return;
+  const saveStage = () => requestStage(selectedStageId);
+
+  const requestStage = async (targetStageId: string) => {
+    if (!targetStageId || !deal.stageId) return;
     const source = stages.find((stage) => stage.id === deal.stageId);
-    const target = stages.find((stage) => stage.id === selectedStageId);
+    const target = stages.find((stage) => stage.id === targetStageId);
     if (!source || !target || source.id === target.id) {
       setStageOpen(false);
       return;
     }
-    const forward = target.position > source.position;
-    if (forward && target.position !== source.position + 1) {
-      toast.error("Deal hanya dapat maju satu fase agar persyaratan setiap fase tidak terlewati.");
+    const blocked = dealStageBlockReason(deal, target, stages);
+    if (blocked) {
+      toast.error(blocked);
+      setStageOpen(false);
       return;
     }
+    const forward = target.position > source.position;
     if (forward && !isDealEvidenceGrandfathered(deal, target, stages) && applicableDealEvidences(target, deal).length > 0) {
       setStageOpen(false);
       setPendingEvidenceStage(target);
@@ -233,17 +271,47 @@ export default function DealDetailPage() {
     }
   };
 
-  const saveActivity = async () => {
-    if (!activityDescription.trim()) return;
-    await createLeadActivity({
-      dealId: deal.id,
-      activityType,
-      notes: {
-        create: { title: "Activity", content: activityDescription.trim() },
-      },
-    });
-    setActivityDescription("");
-    setActivityOpen(false);
+  /** Sama dengan alur detail Lead: simpan aktivitas, unggah evidence, lalu opsional pindah fase. */
+  const saveActivity = async (values: ActivityFormValues) => {
+    setSavingActivity(true);
+    const uploadedIds: string[] = [];
+    let createdId: string | undefined;
+    let uploading = false;
+    try {
+      const created = await createLeadActivity({
+        dealId: deal.id,
+        activityType: values.typeId,
+        activityDate: values.activityDate.toISOString(),
+        notes: { create: { title: values.typeName, content: values.description } },
+      });
+      createdId = created?.id;
+      uploading = true;
+      for (const file of values.files) {
+        const form = new FormData();
+        form.append("name", file.name);
+        if (createdId) form.append("activityId", createdId);
+        form.append("document", file);
+        const response = await api.post<{ attachment?: { id: string } }>(`/api/deal/${deal.id}/upload`, form);
+        if (response.data.attachment?.id) uploadedIds.push(response.data.attachment.id);
+      }
+      if (uploadedIds.length) {
+        await queryClient.invalidateQueries({ queryKey: ["deal", deal.id] });
+        toast.success(`${uploadedIds.length} dokumen ditambahkan ke tab Documents.`);
+      }
+      if (values.stageId && values.stageId !== deal.stageId) void requestStage(values.stageId);
+      return true;
+    } catch (error) {
+      if (uploading) {
+        // Upload gagal: batalkan aktivitas beserta evidence yang sempat terunggah.
+        await Promise.all(uploadedIds.map((id) => api.delete(`/api/attachment/${id}`).catch(() => undefined)));
+        if (createdId) await api.delete(`/api/dealactivity/${createdId}`).catch(() => undefined);
+        await queryClient.invalidateQueries({ queryKey: ["deal", deal.id] });
+        toast.error(apiErrorMessage(error, "Gagal mengunggah dokumen. Aktivitas dibatalkan."));
+      }
+      return false;
+    } finally {
+      setSavingActivity(false);
+    }
   };
 
   const submitLost = async () => {
@@ -303,13 +371,18 @@ export default function DealDetailPage() {
             if (!deal.status?.isFailedStatus) setLostOpen(true);
           }}
           onEdit={openEdit}
-          onAddActivity={() => setActivityOpen(true)}
+          onAddActivity={() => {
+            setActivitySeed({});
+            setActivityOpen(true);
+          }}
           onChangeStage={() => {
             setSelectedStageId(deal.stageId || "");
             setStageOpen(true);
           }}
         />
         <DealTabs
+          summary={<DealSummary deal={deal} stageName={stages.find((stage) => stage.id === deal.stageId)?.name} />}
+          activityCount={mapped.activities.length}
           overview={(openTab) => (
             <DealOverview
               deal={deal}
@@ -328,15 +401,39 @@ export default function DealDetailPage() {
               onOpenDocuments={() => openTab("documents")}
             />
           )}
-          activities={mapped.activities}
+          activities={(openTab) => (
+            <DealActivitiesTab
+              deal={deal}
+              stages={stages}
+              activities={mapped.activities}
+              attachments={mapped.attachments}
+              payments={workflow.payments}
+              latestNote={mapped.latestNote}
+              changingStage={isTransitioning}
+              onAddActivity={() => {
+                setActivitySeed({});
+                setActivityOpen(true);
+              }}
+              onEditNote={() => {
+                setActivitySeed({
+                  typeId: activityTypes.active.find((type) => /catatan|note/i.test(type.name))?.id,
+                  description: mapped.latestNote ?? "",
+                });
+                setActivityOpen(true);
+              }}
+              onChangeStage={(stageId) => void requestStage(stageId)}
+              onOpenOverview={() => openTab("overview")}
+            />
+          )}
           attachments={mapped.attachments}
         />
       </div>
 
       <Dialog open={lostOpen} onOpenChange={setLostOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
+        <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+          <DialogHeader className="shrink-0 border-b px-6 py-3">
+            <DialogTitle className="flex items-center gap-2.5 text-base text-[#102A56]">
+              {pendingLost ? <ShieldCheck className="size-5 text-[#1769FF]" /> : <TriangleAlert className="size-5 text-[#D92D20]" />}
               {pendingLost ? "Verifikasi Lost Deal" : "Ajukan Lost Deal"}
             </DialogTitle>
             <DialogDescription>
@@ -346,103 +443,101 @@ export default function DealDetailPage() {
             </DialogDescription>
           </DialogHeader>
           {pendingLost ? (
-            <div className="space-y-4 py-2">
-              <div className="rounded-lg bg-[#FFFAEB] p-3 text-sm">
-                <p className="font-semibold text-[#B54708]">
-                  {pendingLost.reason}
-                </p>
-                <p className="mt-1 whitespace-pre-wrap text-[#475467]">
-                  {pendingLost.chronology}
-                </p>
-                <p className="mt-2 text-xs text-[#667085]">
-                  Diajukan oleh{" "}
-                  {pendingLost.requestedBy.name ||
-                    pendingLost.requestedBy.email}
-                </p>
+            <>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                <div className="rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3">
+                  <p className="text-xs text-[#B54708]">Alasan Lost</p>
+                  <p className="text-sm font-semibold text-[#B54708]">{pendingLost.reason}</p>
+                  <p className="mt-2 text-xs text-[#667085]">Kronologi</p>
+                  <p className="whitespace-pre-wrap text-sm text-[#344054]">{pendingLost.chronology}</p>
+                  <p className="mt-3 border-t border-[#FEDF89] pt-2 text-xs text-[#667085]">
+                    Diajukan oleh <span className="font-medium text-[#344054]">{pendingLost.requestedBy.name || pendingLost.requestedBy.email}</span>
+                  </p>
+                </div>
+                <section>
+                  <label htmlFor="reviewNotes" className="mb-2 block text-xs font-semibold text-[#102A56]">
+                    Catatan Verifikasi <span className="font-normal text-[#667085]">(Opsional)</span>
+                  </label>
+                  <Textarea
+                    id="reviewNotes"
+                    rows={3}
+                    maxLength={500}
+                    value={reviewNotes}
+                    onChange={(event) => setReviewNotes(event.target.value)}
+                    placeholder="Catatan persetujuan atau penolakan..."
+                  />
+                  <p className="mt-1 text-right text-xs text-[#667085]">{reviewNotes.length} / 500</p>
+                </section>
+                {!canApproveLost ? (
+                  <p className="flex items-center gap-2 rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318]">
+                    <Info className="size-4 shrink-0" /> Anda tidak memiliki akses untuk memverifikasi Lost Deal.
+                  </p>
+                ) : pendingLost.requestedBy.id === user?.id ? (
+                  <p className="flex items-center gap-2 rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318]">
+                    <Info className="size-4 shrink-0" /> Pengaju tidak dapat memverifikasi pengajuannya sendiri.
+                  </p>
+                ) : null}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="reviewNotes">Catatan verifikasi</Label>
-                <Textarea
-                  id="reviewNotes"
-                  value={reviewNotes}
-                  onChange={(event) => setReviewNotes(event.target.value)}
-                  placeholder="Catatan persetujuan atau penolakan (opsional)"
-                />
-              </div>
-              {pendingLost.requestedBy.id === user?.id && (
-                <p className="text-xs text-[#B42318]">
-                  Pengaju tidak dapat memverifikasi pengajuannya sendiri.
-                </p>
-              )}
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => reviewLost("reject")}
-                  disabled={
-                    workflow.isReviewingLost ||
-                    pendingLost.requestedBy.id === user?.id
-                  }
-                >
-                  Tolak
+              <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
+                <Button variant="outline" onClick={() => setLostOpen(false)} disabled={workflow.isReviewingLost}>
+                  Tutup
                 </Button>
-                <Button
-                  onClick={() => reviewLost("approve")}
-                  disabled={
-                    workflow.isReviewingLost ||
-                    pendingLost.requestedBy.id === user?.id
-                  }
-                >
-                  Setujui Lost
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="text-[#B42318] hover:text-[#B42318]" onClick={() => reviewLost("reject")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
+                    <X className="size-4" /> Tolak
+                  </Button>
+                  <Button variant="destructive" onClick={() => reviewLost("approve")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
+                    {workflow.isReviewingLost ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                    Setujui Lost
+                  </Button>
+                </div>
               </DialogFooter>
-            </div>
+            </>
           ) : (
-            <div className="space-y-4 py-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="lostReason">Alasan Lost</Label>
-                <select
-                  id="lostReason"
-                  className={selectClass}
-                  value={lostReason}
-                  onChange={(event) => setLostReason(event.target.value)}
-                >
-                  <option value="">Pilih alasan</option>
-                  <option value="Harga tidak sesuai">Harga tidak sesuai</option>
-                  <option value="Pembiayaan ditolak">Pembiayaan ditolak</option>
-                  <option value="Memilih kompetitor">Memilih kompetitor</option>
-                  <option value="Tidak dapat dihubungi">
-                    Tidak dapat dihubungi
-                  </option>
-                  <option value="Lainnya">Lainnya</option>
-                </select>
+            <>
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                <section>
+                  <p className="mb-2 text-xs font-semibold text-[#102A56]">
+                    Alasan Lost <span className="text-red-500">*</span>
+                  </p>
+                  <SearchableSelect
+                    value={lostReason || undefined}
+                    onChange={(next) => setLostReason(next ?? "")}
+                    placeholder="Pilih alasan"
+                    searchPlaceholder="Cari alasan..."
+                    options={["Harga tidak sesuai", "Pembiayaan ditolak", "Memilih kompetitor", "Tidak dapat dihubungi", "Lainnya"].map((reason) => ({ value: reason, label: reason }))}
+                    triggerClassName="h-10 w-full rounded-lg bg-white text-sm"
+                  />
+                </section>
+                <section>
+                  <label htmlFor="chronology" className="mb-2 block text-xs font-semibold text-[#102A56]">
+                    Keterangan / Kronologi <span className="text-red-500">*</span>
+                  </label>
+                  <Textarea
+                    id="chronology"
+                    rows={5}
+                    maxLength={1000}
+                    value={chronology}
+                    onChange={(event) => setChronology(event.target.value)}
+                    placeholder="Jelaskan kronologi pengajuan Lost..."
+                  />
+                  <p className="mt-1 text-right text-xs text-[#667085]">{chronology.length} / 1000</p>
+                </section>
+                <p className="flex items-start gap-2 rounded-lg bg-[#F6F8FC] px-3 py-2 text-xs text-[#667085]">
+                  <Info className="mt-0.5 size-4 shrink-0 text-[#1769FF]" />
+                  Setelah diajukan, Deal tetap aktif sampai pengajuan disetujui oleh user yang berwenang.
+                </p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="chronology">Keterangan / Kronologi</Label>
-                <Textarea
-                  id="chronology"
-                  value={chronology}
-                  onChange={(event) => setChronology(event.target.value)}
-                  placeholder="Jelaskan kronologi pengajuan Lost..."
-                  rows={5}
-                />
-              </div>
-              <DialogFooter>
+              <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
                 <Button variant="outline" onClick={() => setLostOpen(false)}>
                   Batal
                 </Button>
-                <Button
-                  variant="destructive"
-                  onClick={submitLost}
-                  disabled={
-                    !lostReason ||
-                    !chronology.trim() ||
-                    workflow.isRequestingLost
-                  }
-                >
+                <Button variant="destructive" onClick={submitLost} disabled={!lostReason || !chronology.trim() || workflow.isRequestingLost}>
+                  {workflow.isRequestingLost ? <Loader2 className="size-4 animate-spin" /> : <TriangleAlert className="size-4" />}
                   Ajukan Verifikasi
                 </Button>
               </DialogFooter>
-            </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
@@ -625,6 +720,7 @@ export default function DealDetailPage() {
             >
               <option value="">Pilih fase</option>
               {[...stages]
+                .filter((stage) => !dealStageBlockReason(deal, stage, stages))
                 .sort((a, b) => a.position - b.position)
                 .map((stage) => (
                   <option key={stage.id} value={stage.id}>
@@ -673,60 +769,31 @@ export default function DealDetailPage() {
         />
       )}
 
-      <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Tambah Activity</DialogTitle>
-            <DialogDescription>
-              Catat interaksi atau tindak lanjut pada Deal.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Jenis Activity</Label>
-              <select
-                className={selectClass}
-                value={activityType}
-                onChange={(event) => setActivityType(event.target.value)}
-              >
-                <option value="follow_up">Follow Up</option>
-                <option value="call">Call</option>
-                <option value="meeting">Meeting</option>
-                <option value="note">Catatan</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="activityDescription">Keterangan</Label>
-              <Textarea
-                id="activityDescription"
-                value={activityDescription}
-                onChange={(event) => setActivityDescription(event.target.value)}
-                rows={4}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setActivityOpen(false)}>
-              Batal
-            </Button>
-            <Button
-              onClick={saveActivity}
-              disabled={!activityDescription.trim() || isCreatingActivity}
-            >
-              Tambah Activity
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ActivityFormDialog
+        open={activityOpen}
+        onOpenChange={setActivityOpen}
+        subtitle="Catat interaksi atau perkembangan terbaru pada Deal."
+        stageLabel="Ubah Fase Deal"
+        stageHint="Opsional. Pilih fase tujuan bila aktivitas ini membuat Deal pindah fase. Fase yang memerlukan dokumen akan meminta bukti diunggah terlebih dahulu."
+        stageOptions={[...stages]
+          .filter((stage) => stage.isActive && !dealStageBlockReason(deal, stage, stages))
+          .sort((a, b) => a.position - b.position)
+          .map((stage) => ({ value: stage.id, label: stage.name }))}
+        currentStageName={stages.find((stage) => stage.id === deal.stageId)?.name}
+        initialTypeId={activitySeed.typeId}
+        initialDescription={activitySeed.description}
+        saving={savingActivity || isCreatingActivity}
+        onSubmit={saveActivity}
+      />
     </PageShell>
   );
 }
 
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
-    <SidebarProvider>
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="min-w-0">{children}</SidebarInset>
+      <SidebarInset className="min-w-0 lg:min-h-0">{children}</SidebarInset>
     </SidebarProvider>
   );
 }

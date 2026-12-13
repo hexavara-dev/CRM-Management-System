@@ -2,7 +2,7 @@
 
 import { BriefcaseBusiness, CalendarDays, House, Layers3, MapPin, Tag } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { AppSidebar } from "@/components/Sidebar";
@@ -19,21 +19,29 @@ import { ClusterUnitList } from "@/components/availability/cluster/unit-list";
 import { ClusterAvailabilityOverview } from "@/components/availability/detail/cluster-overview";
 import { clusterPath } from "@/components/availability/routes";
 import { SimplePagination } from "@/components/availability/simple-pagination";
+import { useHierarchyState } from "@/components/availability/use-hierarchy-state";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useClusterAvailability } from "@/hooks/use-availability";
 import { errorMessage } from "@/hooks/use-projects";
 
 const UNIT_PAGE_SIZE = 12;
+/** Filter daftar unit yang disimpan di URL agar kembali dari detail unit membuka posisi yang sama. */
+const FILTER_DEFAULTS = { block: "all", q: "", view: "grid", page: "1" };
 
 export default function ClusterDetailPage() {
   const params = useParams<{
     availabilityId: string;
     clusterId: string;
   }>();
-  const [block, setBlock] = useState<BlockFilter>("all");
-  const [search, setSearch] = useState("");
-  const [view, setView] = useState<ClusterView>("grid");
-  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useHierarchyState(FILTER_DEFAULTS);
+  const block = filters.block as BlockFilter;
+  const search = filters.q;
+  const view = (filters.view === "list" ? "list" : "grid") as ClusterView;
+  const page = Math.max(1, Number(filters.page) || 1);
+  const setBlock = (value: BlockFilter) => setFilters({ block: value });
+  const setSearch = (value: string) => setFilters({ q: value });
+  const setView = (value: ClusterView) => setFilters({ view: value });
+  const setPage = (value: number) => setFilters({ page: String(value) });
   const router = useRouter();
   const availability = useClusterAvailability(
     params.availabilityId,

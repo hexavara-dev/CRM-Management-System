@@ -72,6 +72,7 @@ function toWizardInitial(project: ProjectEditData): WizardInitial {
       typeVariantName: typeVariantById.get(unit.typeVariantId)?.name ?? "",
       status: unit.status.charAt(0) + unit.status.slice(1).toLowerCase(),
       locked: unit.hasTransactions,
+      deleteBlocker: unit.deleteBlocker,
     })),
     facilityAttributeIds: project.facilities.map((facility) => facility.id),
     media: project.media

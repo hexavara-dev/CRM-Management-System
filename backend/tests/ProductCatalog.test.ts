@@ -406,6 +406,26 @@ describe('ProductMediaUseCase', () => {
     );
     expect(storage.upload).not.toHaveBeenCalled();
   });
+
+  it('promotes the next photo of the same group when the primary photo is deleted', async () => {
+    const media = { id: 'm-1', productId: 'p-1', variantId: 'v-1', typeVariantId: null, unitId: null, mediaType: 'IMAGE', isPrimary: true, fileUrl: 'https://x/a.jpg' };
+    const tx = { productMedia: { delete: fn(), findFirst: fn({ id: 'm-2' }), update: fn() } };
+    const db = {
+      productMedia: { findFirst: fn(media) },
+      $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
+    };
+    const storage = { getFilePathFromPublicUrl: jest.fn(() => 'a.jpg'), remove: fn() };
+    await new ProductMediaUseCase(db as never, storage as never).remove('m-1', 't-1');
+    expect(tx.productMedia.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 't-1', productId: 'p-1', variantId: 'v-1', mediaType: 'IMAGE' }),
+    }));
+    expect(tx.productMedia.update).toHaveBeenCalledWith({ where: { id: 'm-2' }, data: { isPrimary: true } });
+
+    tx.productMedia.update.mockClear();
+    db.productMedia.findFirst.mockResolvedValue({ ...media, isPrimary: false });
+    await new ProductMediaUseCase(db as never, storage as never).remove('m-1', 't-1');
+    expect(tx.productMedia.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('category request validation', () => {

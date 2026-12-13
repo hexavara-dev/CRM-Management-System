@@ -1,17 +1,31 @@
+import { formatViewingTimeRange, getViewingProjectName, getViewingSalesName } from "@/lib/viewing-display";
+import { WhatsAppLink } from "@/components/ui/whatsapp-link";
 import { Badge } from "@/components/ui/badge";
 import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import type { Lead } from "@/types/lead";
 import { useState } from "react";
 import {
-  Check,
+  BadgeInfo,
+  Building2,
+  Cake,
   CalendarDays,
-  ClipboardList,
   FileText,
+  Flag,
+  Gauge,
+  Home,
   ImageOff,
-  Info,
+  KeyRound,
+  Link2,
+  Mail,
   MapPin,
+  Megaphone,
+  Phone,
+  Tag,
+  TrendingUp,
   UserRound,
+  UsersRound,
 } from "lucide-react";
+import { InfoRow, SectionCard, SoftBadge, StageProgress } from "@/components/detail/detail-card";
 
 const date = (value?: string) =>
   value
@@ -49,33 +63,6 @@ const PRIORITY = {
   HIGH: { label: "Tinggi", color: "#D92D20" },
 } as const;
 
-function Field({
-  label,
-  value,
-  compact = false,
-}: {
-  label: string;
-  value?: React.ReactNode;
-  compact?: boolean;
-}) {
-  return (
-    <div
-      className={
-        compact
-          ? "grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2 text-[11px] leading-4"
-          : "grid grid-cols-[88px_minmax(0,1fr)] items-start gap-2 text-xs"
-      }
-    >
-      <dt className={compact ? "text-[#667085]" : "text-[11px] text-[#667085]"}>
-        {label}
-      </dt>
-      <dd className="min-w-0 break-words font-medium text-[#101828]">
-        {value || "-"}
-      </dd>
-    </div>
-  );
-}
-
 /** Foto tipe rumah; bila tidak ada atau gagal dimuat tampil placeholder broken. */
 function SurveyTypeImage({ src, alt }: { src?: string; alt: string }) {
   const [failed, setFailed] = useState(false);
@@ -87,7 +74,7 @@ function SurveyTypeImage({ src, alt }: { src?: string; alt: string }) {
         className="flex h-[110px] w-[160px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#D0D5DD] bg-[#F9FAFB] text-[#98A2B3]"
       >
         <ImageOff className="size-6" />
-        <span className="text-[10px]">Gambar tipe tidak tersedia</span>
+        <span className="text-xs">Gambar tipe tidak tersedia</span>
       </div>
     );
   }
@@ -98,34 +85,6 @@ function SurveyTypeImage({ src, alt }: { src?: string; alt: string }) {
       onError={() => setFailed(true)}
       className="h-[110px] w-[160px] shrink-0 rounded-md object-cover"
     />
-  );
-}
-
-function Card({
-  title,
-  icon: Icon,
-  children,
-  className = "",
-  compact = false,
-}: {
-  title: string;
-  icon: typeof Info;
-  children: React.ReactNode;
-  className?: string;
-  compact?: boolean;
-}) {
-  return (
-    <section
-      className={`rounded-lg border border-[#E4E7EC] bg-white ${compact ? "p-3" : "p-4"} ${className}`}
-    >
-      <h2
-        className={`${compact ? "mb-3" : "mb-4"} flex items-center gap-2 text-sm font-bold text-[#101828]`}
-      >
-        <Icon className="size-4 text-[#0B63F6]" />
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -188,67 +147,17 @@ function LeadStageProgress({
   const currentStage = currentIndex >= 0 ? ordered[currentIndex] : undefined;
   const message = stageMessage(currentStage);
 
-  if (ordered.length === 0) {
-    return (
-      <p className="rounded-md border border-dashed border-[#D0D5DD] px-3 py-5 text-center text-xs text-[#667085]">
-        Belum ada konfigurasi Pipeline Leads yang aktif.
-      </p>
-    );
-  }
-
   return (
-    <div>
-      <div className="flex w-full items-start px-1 pt-0.5">
-        {ordered.map((stage, index) => {
-          const completed = currentIndex >= 0 && index < currentIndex;
-          const current = index === currentIndex;
-          const reached = completed || current;
-          const changedAt = stageChangedAt(lead, stage, index);
-
-          return (
-            <div key={stage.id} className="relative min-w-0 flex-1 text-center">
-              {index > 0 && (
-                <span
-                  className={`absolute top-[7px] right-1/2 h-[2px] w-full ${reached ? "bg-[#22B573]" : "bg-[#D9E2F2]"}`}
-                />
-              )}
-              <span
-                className={`relative z-10 mx-auto flex size-4 items-center justify-center rounded-full border-2 bg-white ${
-                  completed
-                    ? "border-[#16A34A] bg-[#16A34A] text-white"
-                    : current
-                      ? "border-[#1769FF] text-[#1769FF] ring-2 ring-[#D9E8FF]"
-                      : "border-[#C9D4E8]"
-                }`}
-              >
-                {completed ? (
-                  <Check className="size-2.5" strokeWidth={3.5} />
-                ) : current ? (
-                  <span className="size-1.5 rounded-full bg-[#1769FF]" />
-                ) : null}
-              </span>
-              <p
-                className={`mt-1.5 px-0.5 break-words text-[11px] font-semibold leading-4 ${current ? "text-[#1769FF]" : "text-[#101828]"}`}
-                title={stage.name}
-              >
-                {stage.name}
-              </p>
-              <p className="h-4 truncate px-1 text-[10px] leading-4 text-[#475467]">
-                {changedAt ? date(changedAt) : ""}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="mt-3 flex items-start gap-2 rounded-md bg-[#EAF4FF] px-3 py-2 text-[#102A56]">
-        <Info className="mt-0.5 size-4 shrink-0 text-[#1769FF]" />
-        <div className="min-w-0 text-xs leading-4">
-          <p className="font-semibold">{message.title}</p>
-          <p>{message.detail}</p>
-        </div>
-      </div>
-    </div>
+    <StageProgress
+      stages={ordered}
+      currentIndex={currentIndex}
+      dateOf={(stage, index) => {
+        const changedAt = stageChangedAt(lead, stage as PipelineStage, index);
+        return changedAt ? date(changedAt) : undefined;
+      }}
+      info={message}
+      emptyText="Belum ada konfigurasi Pipeline Leads yang aktif."
+    />
   );
 }
 
@@ -290,170 +199,107 @@ export function OverviewTab({
   const priority = PRIORITY[lead.priority ?? "MEDIUM"];
   const customRows = customFieldRows(lead);
 
+  const customerName = `${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim();
+  const gender =
+    lead.customer.gender === "male" ? "Laki-laki" : lead.customer.gender === "female" ? "Perempuan" : undefined;
+
   return (
     <div className="grid items-start gap-3 xl:grid-cols-2">
       <div className="min-w-0 space-y-3">
-        <Card title="Informasi Lead" icon={Info}>
-          <div className="grid min-w-0 gap-y-3 md:grid-cols-2 md:divide-x md:divide-[#EAECF0]">
-            <dl className="min-w-0 space-y-3 md:pr-6">
-              <Field
-                label="Fase Leads"
-                value={
-                  lead.stage ? (
-                    <Badge colorHex={lead.stage.color}>{lead.stage.name}</Badge>
-                  ) : (
-                    "-"
-                  )
-                }
-              />
-              <Field label="Sumber Lead" value={lead.source?.name} />
-              <Field label="Tanggal Lead" value={date(lead.createdAt)} />
-              <Field label="Assigned Sales" value={lead.assignedUser?.name} />
-              <Field label="Campaign" value={lead.campaign?.name} />
-            </dl>
-            <dl className="min-w-0 space-y-3 md:pl-6">
-              <Field
-                label="Interest Project"
-                value={lead.project?.name ?? lead.location?.name}
-              />
-              <Field label="Tipe Rumah" value={lead.productVariant?.name} />
-              <Field label="Rentang Budget" value={money(lead.budget)} />
-              <Field
-                label="Prioritas"
-                value={
-                  <Badge colorHex={priority.color}>{priority.label}</Badge>
-                }
-              />
-            </dl>
+        <SectionCard title="Informasi Lead" icon={BadgeInfo}>
+          <div className="grid grid-cols-1 sm:grid-cols-2">
+            <div className="flex flex-col gap-1 sm:pr-6">
+              <InfoRow label="Fase Leads" icon={Flag}>
+                {lead.stage ? <Badge colorHex={lead.stage.color}>{lead.stage.name}</Badge> : null}
+              </InfoRow>
+              <InfoRow label="Sumber Lead" icon={Link2}>{lead.source?.name}</InfoRow>
+              <InfoRow label="Tanggal Lead" icon={CalendarDays}>{date(lead.createdAt)}</InfoRow>
+              <InfoRow label="Assigned Sales" icon={UserRound}>{lead.assignedUser?.name}</InfoRow>
+              <InfoRow label="Campaign" icon={Megaphone}>{lead.campaign?.name}</InfoRow>
+            </div>
+            <div className="flex flex-col gap-1 sm:border-l sm:border-[#EAECF0] sm:pl-6">
+              <InfoRow label="Interest Project" icon={Building2}>
+                {lead.project?.name || lead.location?.name ? (
+                  <SoftBadge tone="green">{lead.project?.name ?? lead.location?.name}</SoftBadge>
+                ) : null}
+              </InfoRow>
+              <InfoRow label="Tipe Rumah" icon={Home}>{lead.productVariant?.name}</InfoRow>
+              <InfoRow label="Rentang Budget" icon={Tag}>{lead.budget != null ? money(lead.budget) : null}</InfoRow>
+              <InfoRow label="Prioritas" icon={Gauge}>
+                <Badge colorHex={priority.color}>{priority.label}</Badge>
+              </InfoRow>
+            </div>
           </div>
-        </Card>
+        </SectionCard>
 
-        <Card title="Informasi Customer" icon={UserRound}>
-          <dl className="grid gap-3 md:grid-cols-2">
-            <Field
-              label="Nama"
-              value={`${lead.customer.firstName} ${lead.customer.lastName || ""}`.trim()}
-            />
-            <Field label="Nomor HP" value={lead.customer.phoneNumber} />
-            <Field label="Email" value={lead.customer.email} />
-            <Field
-              label="Umur"
-              value={
-                lead.customer.age != null
-                  ? `${lead.customer.age} tahun`
-                  : undefined
-              }
-            />
-            <Field
-              label="Jenis Kelamin"
-              value={
-                lead.customer.gender === "male"
-                  ? "Laki-laki"
-                  : lead.customer.gender === "female"
-                    ? "Perempuan"
-                    : undefined
-              }
-            />
-            <Field
-              label="Alamat"
-              value={
-                lead.customer.location || lead.customer.organization?.location
-              }
-            />
-          </dl>
-        </Card>
+        <SectionCard title="Informasi Customer" icon={UserRound}>
+          <div className="grid grid-cols-1 sm:grid-cols-2">
+            <div className="flex flex-col gap-1 sm:pr-6">
+              <InfoRow label="Nama" icon={UserRound}>{customerName}</InfoRow>
+              <InfoRow label="No. HP" icon={Phone}>
+                {lead.customer.phoneNumber ? <WhatsAppLink phone={lead.customer.phoneNumber} /> : null}
+              </InfoRow>
+              <InfoRow label="Email" icon={Mail}>{lead.customer.email}</InfoRow>
+            </div>
+            <div className="flex flex-col gap-1 sm:border-l sm:border-[#EAECF0] sm:pl-6">
+              <InfoRow label="Umur" icon={Cake}>{lead.customer.age != null ? `${lead.customer.age} tahun` : null}</InfoRow>
+              <InfoRow label="Jenis Kelamin" icon={UsersRound}>{gender}</InfoRow>
+              <InfoRow label="Alamat" icon={MapPin}>{lead.customer.location || lead.customer.organization?.location}</InfoRow>
+            </div>
+          </div>
+        </SectionCard>
 
         {customRows.length > 0 && (
-          <Card title="Informasi Tambahan" icon={FileText}>
-            <dl className="grid gap-3 md:grid-cols-2">
+          <SectionCard title="Informasi Tambahan" icon={FileText}>
+            <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
               {customRows.map((row) => (
-                <Field key={row.key} label={row.label} value={row.value} />
+                <InfoRow key={row.key} label={row.label}>{row.value}</InfoRow>
               ))}
-            </dl>
-          </Card>
+            </div>
+          </SectionCard>
         )}
       </div>
 
       <div className="min-w-0 space-y-3">
-        <Card title="Tahap Lead" icon={ClipboardList} compact>
+        <SectionCard title="Tahap Lead" icon={TrendingUp}>
           <LeadStageProgress lead={lead} stages={stages} />
-        </Card>
+        </SectionCard>
+
         {surveyViewing && (
-          <section className="rounded-lg border border-[#E4E7EC] bg-white p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <MapPin className="size-4 text-[#1769FF]" />
-              <h3 className="text-sm font-semibold text-[#102A56]">
-                Informasi Survey
-              </h3>
+          <SectionCard title="Informasi Survey" icon={MapPin}>
+            <div className="flex items-start gap-5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <InfoRow label="Status Survey" icon={BadgeInfo}>
+                  <SoftBadge tone="green">{surveyViewing.status?.name || "Rencana Survey"}</SoftBadge>
+                </InfoRow>
+                <InfoRow label="Jadwal" icon={CalendarDays}>
+                  {date(surveyViewing.scheduledAt)} · {formatViewingTimeRange(surveyViewing)}
+                </InfoRow>
+                <InfoRow label="Project" icon={Building2}>{getViewingProjectName(surveyViewing)}</InfoRow>
+                <InfoRow label="Unit" icon={KeyRound}>
+                  {surveyViewing.unit ? `${surveyViewing.unit.code}${surveyViewing.unit.name ? ` - ${surveyViewing.unit.name}` : ""}` : null}
+                </InfoRow>
+                <InfoRow label="Sales" icon={UserRound}>{getViewingSalesName(surveyViewing)}</InfoRow>
+              </div>
+              <SurveyTypeImage src={typeImageUrl} alt={lead.productVariant?.name ?? "Tipe"} />
             </div>
-            <div className="flex items-stretch gap-4">
-              <dl className="min-w-0 flex-1 text-xs">
-                {[
-                  {
-                    label: "Status Survey",
-                    value: (
-                      <span className="inline-flex rounded-md bg-[#DDF8E4] px-2 py-0.5 text-[11px] font-semibold text-[#16803A]">
-                        {surveyViewing.status?.name || "Rencana Survey"}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: "Tanggal Rencana",
-                    value: (
-                      <span className="inline-flex items-center gap-2">
-                        <CalendarDays className="size-4 text-[#1769FF]" />
-                        {date(surveyViewing.scheduledAt)}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: "Lokasi Survey",
-                    value: surveyViewing.location?.name ?? "-",
-                  },
-                  {
-                    label: "Unit Survey",
-                    value: surveyViewing.slot?.label ?? "-",
-                  },
-                ].map((row) => (
-                  <div
-                    key={row.label}
-                    className="grid grid-cols-[120px_1fr] items-center gap-2 border-b border-dashed border-[#E4E7EC] py-2 last:border-b-0"
-                  >
-                    <dt className="text-[#344054]">{row.label}</dt>
-                    <dd className="min-w-0 text-[#101828]">{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <SurveyTypeImage
-                src={typeImageUrl}
-                alt={lead.productVariant?.name ?? "Tipe"}
-              />
-            </div>
-          </section>
+          </SectionCard>
         )}
 
-        <Card title="Catatan Terakhir" icon={FileText} compact>
+        <SectionCard title="Catatan Terakhir" icon={FileText}>
           {latestNote ? (
-            <div className="flex items-start gap-2 rounded-md bg-[#FFF7DF] px-3 py-2 text-xs leading-4">
-              <FileText className="mt-0.5 size-4 shrink-0 text-[#F59E0B]" />
-              <p className="min-w-0 flex-1 text-[#344054]">
-                {latestNote.content}
-              </p>
-              <p className="shrink-0 text-right text-[10px] font-semibold text-[#344054]">
+            <div className="flex items-start gap-3 rounded-lg border border-[#EAECF0] p-3 text-sm leading-6">
+              <FileText className="mt-0.5 size-4 shrink-0 text-[#F79009]" />
+              <p className="min-w-0 flex-1 whitespace-pre-line text-[#344054]">{latestNote.content}</p>
+              <p className="shrink-0 text-right text-xs text-[#667085]">
                 {date(latestNoteActivity?.createdAt)}
-                {latestNoteActivity?.actorId && (
-                  <span className="block font-medium text-[#1769FF]">
-                    Aktivitas Lead
-                  </span>
-                )}
+                {latestNoteActivity?.actorId && <span className="block font-medium text-[#1570EF]">Aktivitas Lead</span>}
               </p>
             </div>
           ) : (
-            <div className="flex min-h-12 items-center justify-center rounded-md border border-dashed border-[#E8DFCA] bg-[#FFFCF5] px-3 text-center text-xs text-[#667085]">
-              Belum ada catatan.
-            </div>
+            <p className="py-5 text-center text-xs text-[#667085]">Belum ada catatan.</p>
           )}
-        </Card>
+        </SectionCard>
       </div>
     </div>
   );

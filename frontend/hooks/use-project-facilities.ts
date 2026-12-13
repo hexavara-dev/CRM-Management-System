@@ -35,6 +35,24 @@ export type ProjectFacilityPayload = {
 
 const KEY = "project-facilities";
 
+/** Semua fasilitas (semua halaman) untuk pilihan di wizard proyek. */
+export function useAllProjectFacilities() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: [KEY, user?.tenantId, "all"],
+    queryFn: async () => {
+      const get = async (page: number) =>
+        (await api.get<ProjectFacilityList>("/api/project-facilities", { params: { page, limit: 100 } })).data;
+      const first = await get(1);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, first.meta.totalPages - 1) }, (_, index) => get(index + 2)),
+      );
+      return { ...first, data: [...first.data, ...rest.flatMap((page) => page.data)] };
+    },
+    enabled: !!user,
+  });
+}
+
 export function useProjectFacilityList(filters: ProjectFacilityFilters) {
   const { user } = useAuth();
   return useQuery({

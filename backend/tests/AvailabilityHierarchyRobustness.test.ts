@@ -103,7 +103,7 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
         ] as never),
       },
       productCategory: { findMany: jest.fn().mockResolvedValue([root] as never) },
-      productUnit: { groupBy },
+      productUnit: { groupBy, findMany: jest.fn().mockResolvedValue([]) },
       reservation: { findMany: jest.fn().mockResolvedValue([]) },
     } as never);
 
@@ -288,5 +288,22 @@ describe('Availability hierarchy robustness for inconsistent persisted data', ()
       ignoredUnitCount: 0,
       skippedCycleEdges: 1,
     });
+  });
+
+  it('shows the project price range from Pricing selling prices of unsold units', async () => {
+    const groupBy = jest.fn().mockResolvedValue([] as never);
+    const unit = (id: string, status: string, typeVariantId = 'tv-1') => ({
+      id, status, categoryId: 'block-a', typeVariantId, variant: { productId: project.id }, typeVariant: { basePrice: 400_000_000n, priceAdditions: [] },
+    });
+    const useCase = new AvailabilityUseCase({
+      product: { findMany: jest.fn().mockResolvedValue([{ ...project, variants: [{ id: 'variant-1', typeVariants: [{ stock: 3, currentPrice: 1n }] }] }] as never) },
+      productCategory: { findMany: jest.fn().mockResolvedValue([root] as never) },
+      productUnit: { groupBy, findMany: jest.fn().mockResolvedValue([unit('u-1', 'AVAILABLE'), unit('u-2', 'AVAILABLE'), unit('u-3', 'SOLD')] as never) },
+      reservation: { findMany: jest.fn().mockResolvedValue([]) },
+      productVariantPriceLog: { findMany: jest.fn().mockResolvedValue([{ id: 'l', typeVariantId: 'tv-1', categoryId: null, adjustmentPrice: 20_000_000n, effectiveStart: new Date('2020-01-01'), endDate: null, reason: '' }] as never) },
+      unitPriceAdjustment: { findMany: jest.fn().mockResolvedValue([{ unitId: 'u-2', amount: 30_000_000n, effectiveDate: new Date('2020-01-01'), approvedAt: null }] as never) },
+    } as never);
+    const result = await useCase.overview('tenant-1');
+    expect(result.projects[0]).toEqual(expect.objectContaining({ minPrice: 420_000_000, maxPrice: 450_000_000 }));
   });
 });

@@ -137,9 +137,9 @@ export function ActivityTimelineTab({
       ) : (
         <div className="relative space-y-3 pl-8 before:absolute before:inset-y-2 before:left-3.5 before:w-px before:bg-border">
           {visibleActivities.map((activity, index) => {
-            const Icon = activityTypeIcons[activity.type as keyof typeof activityTypeIcons] || Timer;
+            const Icon = activity.display?.Icon ?? (activityTypeIcons[activity.type as keyof typeof activityTypeIcons] || Timer);
             const color = activityTypeColors[activity.type as keyof typeof activityTypeColors] || "bg-slate-100 text-slate-600";
-            const label = activityTypeLabels[activity.type] || activity.type.replaceAll("_", " ");
+            const label = activity.display?.label ?? (activityTypeLabels[activity.type] || activity.type.replaceAll("_", " "));
             const description = activity.description
               .replace(/^Lead converted to deal:/i, "Lead dikonversi menjadi Deal:")
               .replace(/^Deal dibuat dari Lead\.?$/i, "Lead dikonversi menjadi Deal.");
@@ -155,6 +155,7 @@ export function ActivityTimelineTab({
                     "absolute -left-8 top-3 z-10 flex size-7 items-center justify-center rounded-full border-4 border-[#F8FAFC]",
                     color,
                   )}
+                  style={activity.display ? { color: activity.display.color, backgroundColor: activity.display.bg } : undefined}
                 >
                   <Icon className="size-3.5" />
                 </div>

@@ -21,7 +21,6 @@ const grandfatheredForStage = (
 function assertDirection(source: { id: string; position: number }, target: { id: string; position: number }) {
   if (source.id === target.id) throw new Error('Lead is already in the selected stage');
   const forward = target.position > source.position;
-  if (forward && target.position !== source.position + 1) throw new Error('Lead can only move forward one pipeline stage at a time');
   return forward;
 }
 
@@ -63,14 +62,14 @@ export class LeadStageTransitionUseCase {
       lead: { connect: { id: lead.id } },
       surveyStage: { connect: { id: surveyStageId } },
       scheduledAt: input.scheduledAt,
-      durationMinutes: input.durationMinutes,
+      durationMinutes: input.durationMinutes ?? null,
     };
     const updateData: Prisma.ViewingUpdateInput = {
       customer: { connect: { id: customer.id } },
       unit: { connect: { id: unit.id } },
       status: { connect: { id: status.id } },
       scheduledAt: input.scheduledAt,
-      durationMinutes: input.durationMinutes,
+      durationMinutes: input.durationMinutes ?? null,
       actor: actor ? { connect: { id: actor.id } } : { disconnect: true },
     };
     if (actor) createData.actor = { connect: { id: actor.id } };

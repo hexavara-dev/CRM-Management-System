@@ -18,7 +18,7 @@ const viewingRules: Record<string, FieldRule> = {
   statusId: { type: 'string', max: 36, nullable: true, allowEmpty: true },
   unitId: { type: 'string', required: true, max: 36 },
   scheduledAt: { type: 'date', required: true },
-  durationMinutes: { type: 'number', required: true, integer: true, min: 15, max: 480 },
+  durationMinutes: { type: 'number', integer: true, min: 15, max: 480, nullable: true },
   name: { type: 'string', max: 150, nullable: true, allowEmpty: true },
   email: { type: 'string', max: 255, nullable: true, allowEmpty: true },
   notes: { type: 'string', max: 10000, nullable: true, allowEmpty: true },
@@ -34,7 +34,7 @@ export type LeadSurveyStageTransitionInput = {
     statusId?: string | null;
     unitId: string;
     scheduledAt: Date;
-    durationMinutes: number;
+    durationMinutes?: number | null;
     name?: string | null;
     email?: string | null;
     notes?: string | null;

@@ -136,8 +136,25 @@ export function PriceAdditionsDialog({ unit }: { unit: UnitDetail }) {
                     </td>
                     <td className={`${CELL} text-[#667085]`}>-</td>
                   </tr>
+                  {unit.adjustedBasePrice !== unit.basePrice && (
+                    <tr className="border-t border-[#EAECF0]">
+                      <td className={`${CELL} font-medium text-[#101828]`}>
+                        Penyesuaian Harga
+                      </td>
+                      <td className={CELL}>Nominal</td>
+                      <td className={`${CELL} text-right`}>
+                        {formatRupiah(unit.adjustedBasePrice - unit.basePrice)}
+                      </td>
+                      <td className={`${CELL} text-right font-medium`}>
+                        {formatRupiah(unit.adjustedBasePrice - unit.basePrice)}
+                      </td>
+                      <td className={`${CELL} text-[#667085]`}>
+                        Dari Pricing Management
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
-                <TotalRow label="Total Harga Dasar" value={unit.basePrice} />
+                <TotalRow label="Total Harga Dasar" value={unit.adjustedBasePrice} />
               </table>
             </Section>
 

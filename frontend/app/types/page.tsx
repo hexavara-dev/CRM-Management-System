@@ -312,14 +312,14 @@ export default function TypesPage() {
   };
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader
           title="Types"
           breadcrumbs={["Product Management", "Types"]}
         />
-        <main className="space-y-4 p-4">
+        <main className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <div className="flex justify-end">
             <div className="flex items-center gap-2">
               <DropdownMenu>
@@ -391,7 +391,7 @@ export default function TypesPage() {
             </div>
           )}
 
-          <section className="overflow-hidden rounded-xl border border-[#E4EAF2] bg-white">
+          <section className="overflow-hidden rounded-xl border border-[#E4EAF2] bg-white lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="grid gap-3 border-b border-[#E4EAF2] bg-[#FCFDFF] p-4 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(240px,1.6fr)]">
               <div className="space-y-1.5 text-xs font-semibold text-[#344054]">
                 <span>Product</span>
@@ -456,7 +456,7 @@ export default function TypesPage() {
                 {errorMessage(error, "Gagal memuat data tipe.")}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="flex flex-col overflow-hidden lg:min-h-0 lg:flex-1 [&>div]:min-h-0 [&>div]:flex-1">
                 <Table className="min-w-[1080px] text-sm">
                   <TableHeader>
                     <TableRow className="bg-[#F5F8FC] hover:bg-[#F5F8FC]">

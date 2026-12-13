@@ -263,6 +263,19 @@ async function saveSpecifications(
 const MANUAL_STATUSES = ['AVAILABLE', 'SOLD', 'BLOCKED'] as const;
 const isManualStatus = (status: string): status is (typeof MANUAL_STATUSES)[number] => (MANUAL_STATUSES as readonly string[]).includes(status);
 
+const UNIT_DELETE_COUNT = {
+  select: { reservations: true, priceAdjustments: true, deals: { where: { isDeal: true } } },
+} as const;
+
+/** Alasan unit tidak boleh dihapus dari wizard, atau null bila boleh. */
+function unitDeleteBlocker(unit: { status: string; _count: { reservations: number; priceAdjustments: number; deals: number } }) {
+  if (unit._count.reservations) return 'punya reservasi';
+  if (unit._count.deals) return 'punya deal';
+  if (unit._count.priceAdjustments) return 'punya riwayat harga';
+  if (!isManualStatus(unit.status)) return `berstatus ${unit.status}`;
+  return null;
+}
+
 export class ProductUseCase {
   constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
 
@@ -521,11 +534,21 @@ export class ProductUseCase {
       select: { id: true, categoryId: true, variantId: true, typeVariantId: true, code: true, status: true, media: { select: { id: true, fileUrl: true, isPrimary: true, sortOrder: true } },
         _count: { select: { reservations: true, deals: true } } },
     });
+    const blockers = await this.prisma.productUnit.findMany({
+      where: { tenantId, variant: { productId: id, tenantId } },
+      select: { id: true, status: true, _count: UNIT_DELETE_COUNT },
+    });
+    const blockerOf = new Map(blockers.map((unit) => [unit.id, unitDeleteBlocker(unit)]));
     return {
       ...product,
       locations,
       // hasTransactions: status unit mengikuti reservasi/deal dan tidak bisa ditandai terjual manual.
-      units: units.map(({ _count, ...unit }) => ({ ...unit, hasTransactions: _count.reservations + _count.deals > 0 })),
+      units: units.map(({ _count, ...unit }) => ({
+        ...unit,
+        hasTransactions: _count.reservations + _count.deals > 0,
+        /** Alasan unit tidak boleh dihapus, atau null. */
+        deleteBlocker: blockerOf.get(unit.id) ?? null,
+      })),
     };
   }
 
@@ -1087,12 +1110,19 @@ export class ProductUseCase {
     const removedUnits = oldUnits.filter((row) => !keptUnitIds.has(row.id));
     if (removedUnits.length) {
       const ids = removedUnits.map((row) => row.id);
-      // Unit yang ditandai terjual manual boleh dihapus; terjual lewat reservasi/deal tertahan oleh hitungan di bawah.
-      if (removedUnits.some((row) => !isManualStatus(row.status)) ||
-        await tx.reservation.count({ where: { tenantId, unitId: { in: ids } } }) ||
-        await tx.unitPriceAdjustment.count({ where: { tenantId, unitId: { in: ids } } }) ||
-        await tx.lead.count({ where: { tenantId, isDeal: true, unitId: { in: ids } } })) {
-        throw new Error('Conflict: units with reservations, deals, pricing history or non-available status must remain');
+      // Unit yang ditandai terjual manual boleh dihapus; terjual lewat reservasi/deal tertahan.
+      const checked = await tx.productUnit.findMany({
+        where: { tenantId, id: { in: ids } },
+        select: { code: true, status: true, _count: UNIT_DELETE_COUNT },
+      });
+      const blocked = checked.flatMap((unit) => {
+        const reason = unitDeleteBlocker(unit);
+        return reason ? [`${unit.code} (${reason})`] : [];
+      });
+      if (blocked.length) {
+        throw new Error(
+          `Conflict: Unit berikut tidak dapat dihapus: ${blocked.slice(0, 5).join(', ')}${blocked.length > 5 ? `, dan ${blocked.length - 5} lainnya` : ''}. Muat ulang halaman lalu coba lagi.`
+        );
       }
       await collectUrls({ unitId: { in: ids } });
       await tx.productUnit.deleteMany({ where: { tenantId, id: { in: ids } } });

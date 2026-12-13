@@ -81,6 +81,7 @@ export interface DealActivity {
   customerId?: string;
   actorId?: string;
   activityType: "call" | "task" | "note" | "registration" | string;
+  activityDate?: string | null;
   createdAt: string;
   notes?: Note[];
   tasks?: Task[];

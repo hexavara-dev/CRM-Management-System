@@ -41,6 +41,10 @@ export class LeadFormTemplateController {
     res.json(await this.templates.get(id(req), tenantId));
   });
 
+  versions = handle(async (req, res, { tenantId }) => {
+    res.json(await this.templates.versions(id(req), tenantId));
+  });
+
   create = handle(async (req, res, actor) => {
     res.status(201).json(await this.templates.create(actor, validateFormTemplateCreate(req.body)));
   });

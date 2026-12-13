@@ -41,7 +41,7 @@ const GENERIC_CREATE_FIELDS: Record<string, readonly string[]> = {
     'snapshotData',
   ],
   leadactivity: ['leadId', 'customerId', 'activityType', 'activityDate', 'callLogs', 'tasks', 'notes'],
-  dealactivity: ['dealId', 'customerId', 'activityType', 'callLogs', 'tasks', 'notes'],
+  dealactivity: ['dealId', 'customerId', 'activityType', 'activityDate', 'callLogs', 'tasks', 'notes'],
 };
 
 const GENERIC_UPDATE_FIELDS: Record<string, readonly string[]> = {
@@ -170,7 +170,7 @@ export class GenericUseCases {
       if (suppliedFields.length === 0) throw new Error('No supported fields to update');
     }
 
-    if (modelName === 'leadactivity' && payload.activityDate !== undefined && payload.activityDate !== null) {
+    if ((modelName === 'leadactivity' || modelName === 'dealactivity') && payload.activityDate !== undefined && payload.activityDate !== null) {
       if (typeof payload.activityDate !== 'string' || Number.isNaN(Date.parse(payload.activityDate))) {
         throw new Error('Invalid activityDate');
       }
@@ -249,13 +249,27 @@ export class GenericUseCases {
                 select: { id: true },
               })
             : await this.prisma.lead.findFirst({
-                where: { tenantId, isDeal: true, OR: [{ id: parentId }, { legacyDealId: parentId }] },
+                where: { tenantId, isDeal: true, isDeleted: false, OR: [{ id: parentId }, { legacyDealId: parentId }] },
                 select: { id: true },
               });
         if (!parent) {
           throw new Error(modelName === 'leadactivity' ? 'Lead not found' : 'Deal not found');
         }
         if (modelName === 'dealactivity') payload.dealId = parent.id;
+
+        // Jenis aktivitas buatan user (Lead maupun Deal) wajib berasal dari konfigurasi Leads Activity
+        // yang aktif di tenant ini; disimpan sebagai ID. Aktivitas sistem tidak lewat route ini.
+        {
+          const typeId = payload.activityType;
+          const activityType =
+            typeof typeId === 'string' && typeId
+              ? await this.prisma.leadActivityType.findFirst({
+                  where: { id: typeId, tenantId, isActive: true },
+                  select: { id: true },
+                })
+              : null;
+          if (!activityType) throw new Error('Invalid activity type');
+        }
 
         if (payload.customerId) {
           const customer = await this.prisma.customer.findFirst({

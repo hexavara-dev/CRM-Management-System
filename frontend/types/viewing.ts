@@ -18,7 +18,7 @@ export interface Viewing {
   name?: string | null;
   email?: string | null;
   scheduledAt: string;
-  durationMinutes?: number;
+  durationMinutes?: number | null;
   notes?: string | null;
   createdAt: string;
   customer?: Customer | null;
