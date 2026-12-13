@@ -43,6 +43,8 @@ export function useDealDetailWorkflow(dealId: string) {
     client.invalidateQueries({ queryKey: ["deal-lost-requests", dealId] });
     client.invalidateQueries({ queryKey: ["deal-lost-requests-list"] });
     client.invalidateQueries({ queryKey: ["lead-archive"] });
+    // Laporan Finance (Laba Rugi) memakai pembayaran & status deal.
+    client.invalidateQueries({ queryKey: ["finance-ledger"] });
   };
 
   const addPayment = useMutation({

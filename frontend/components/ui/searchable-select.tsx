@@ -27,6 +27,7 @@ export function SearchableSelect({
   invalid,
   className,
   triggerClassName,
+  label,
   searchPlaceholder = "Ketik untuk mencari...",
   icon: Icon,
 }: {
@@ -46,6 +47,8 @@ export function SearchableSelect({
   className?: string;
   /** Kelas tombol pemicu (tinggi/ukuran teks). */
   triggerClassName?: string;
+  /** Label kecil di atas nilai terpilih (gaya kotak filter); panel tetap selebar tombol. */
+  label?: string;
   searchPlaceholder?: string;
   /** Ikon di kiri teks tombol. */
   icon?: LucideIcon;
@@ -81,7 +84,7 @@ export function SearchableSelect({
             id={id}
             type="button"
             disabled={disabled}
-            aria-label={placeholder}
+            aria-label={label ?? placeholder}
             aria-invalid={invalid || undefined}
             className={cn(
               "flex h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
@@ -91,7 +94,14 @@ export function SearchableSelect({
             )}
           >
             {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-            <span className={cn("truncate", Icon && "flex-1 text-left")}>{disabled && disabledHint ? disabledHint : (selected?.label ?? placeholder)}</span>
+            {label ? (
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block text-[11px] leading-4 font-normal text-ink-muted">{label}</span>
+                <span className="block truncate">{disabled && disabledHint ? disabledHint : (selected?.label ?? placeholder)}</span>
+              </span>
+            ) : (
+              <span className={cn("truncate", Icon && "flex-1 text-left")}>{disabled && disabledHint ? disabledHint : (selected?.label ?? placeholder)}</span>
+            )}
             <ChevronDown className="size-4 shrink-0 opacity-50" />
           </button>
         </PopoverTrigger>

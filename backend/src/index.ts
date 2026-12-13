@@ -53,6 +53,12 @@ import { FinanceExpenseCategoryController } from './presentation/controllers/Fin
 import { FinanceExpenseCategoryUseCase } from './usecases/finance/FinanceExpenseCategoryUseCase.js';
 import { FinanceTransactionController } from './presentation/controllers/FinanceTransactionController.js';
 import { FinanceTransactionUseCase } from './usecases/finance/FinanceTransactionUseCase.js';
+import { FinanceLedgerController } from './presentation/controllers/FinanceLedgerController.js';
+import { FinanceLedgerUseCase } from './usecases/finance/FinanceLedgerUseCase.js';
+import { FinanceCashBankReportController } from './presentation/controllers/FinanceCashBankReportController.js';
+import { FinanceCashBankReportUseCase } from './usecases/finance/FinanceCashBankReportUseCase.js';
+import { FinanceProfitLossReportController } from './presentation/controllers/FinanceProfitLossReportController.js';
+import { FinanceProfitLossReportUseCase } from './usecases/finance/FinanceProfitLossReportUseCase.js';
 import { FinanceOptionsController } from './presentation/controllers/FinanceOptionsController.js';
 import { FinanceOptionsUseCase } from './usecases/finance/FinanceOptionsUseCase.js';
 import { MAX_FINANCE_ATTACHMENTS } from './presentation/validation/financeTransaction.js';
@@ -552,6 +558,12 @@ app.put(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.ma
 app.delete(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.remove);
 app.post(`${FINANCE_TRX}/:id/confirm`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.confirm);
 app.post(`${FINANCE_TRX}/:id/reject`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.reject);
+const financeLedger = new FinanceLedgerController(new FinanceLedgerUseCase(prisma));
+app.get('/api/cost/finance/ledger', authMiddleware, requirePermission('cost.finance.view'), financeLedger.ledger);
+const financeCashBankReport = new FinanceCashBankReportController(new FinanceCashBankReportUseCase(prisma));
+app.get('/api/cost/finance/reports/cash-bank', authMiddleware, requirePermission('cost.finance.view'), financeCashBankReport.report);
+const financeProfitLossReport = new FinanceProfitLossReportController(new FinanceProfitLossReportUseCase(prisma));
+app.get('/api/cost/finance/reports/profit-loss', authMiddleware, requirePermission('cost.finance.view'), financeProfitLossReport.report);
 
 const costDashboard = new CostDashboardController(new CostDashboardUseCase(prisma));
 app.get('/api/cost/dashboard', authMiddleware, requirePermission('cost.projects.view'), costDashboard.overview);

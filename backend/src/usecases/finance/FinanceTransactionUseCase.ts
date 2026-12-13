@@ -34,6 +34,7 @@ export type FinanceTransactionFilters = {
   status?: FinanceTransactionStatus | undefined;
   source?: FinanceTransactionSource | undefined;
   accountId?: string | undefined;
+  categoryId?: string | undefined;
   /** project = hanya transaksi proyek, company = hanya non-project. */
   scope?: 'project' | 'company' | undefined;
   from?: Date | undefined;
@@ -267,6 +268,7 @@ export class FinanceTransactionUseCase {
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.source ? { source: filters.source } : {}),
+      ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters.accountId ? { OR: [{ accountId: filters.accountId }, { targetAccountId: filters.accountId }] } : {}),
       ...(filters.scope === 'project' ? { projectId: { not: null } } : filters.scope === 'company' ? { projectId: null } : {}),
       ...(search

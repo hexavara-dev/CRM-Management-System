@@ -95,6 +95,7 @@ export function useCostInMutations(projectId: string) {
     queryClient.setQueryData(key(user?.tenantId, projectId), overview);
     queryClient.invalidateQueries({ queryKey: ["cost-termins", user?.tenantId, projectId] });
     queryClient.invalidateQueries({ queryKey: ["finance-transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["finance-ledger"] });
     queryClient.invalidateQueries({ queryKey: ["finance-accounts"] });
   };
 

@@ -31,6 +31,9 @@ import {
 import {
   Archive,
   Bell,
+  BookOpen,
+  FileBarChart,
+  TrendingUp,
   CalendarDays,
   Columns3,
   GitBranch,
@@ -323,15 +326,18 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
         { title: "Dashboard", url: "/cost", icon: HardHat, visible: hasCostAccess },
         { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
         {
-          // Menu Finance lain (Transaksi Kas & Bank, Buku Besar, Laporan Keuangan) ditambahkan per tahap.
+          // Laporan keuangan lain (Laba Sales, Piutang, Hutang) ditambahkan per tahap.
           title: "Finance",
           url: "/cost/finance",
           icon: CircleDollarSign,
           visible: can("cost.finance.view"),
           children: [
             { title: "Transaksi Kas & Bank", url: "/cost/finance/transactions", icon: ArrowLeftRight },
+            { title: "Buku Besar", url: "/cost/finance/ledger", icon: BookOpen },
             { title: "Rekening Kas & Bank", url: "/cost/finance/accounts", icon: Landmark, section: "Master Data" },
             { title: "Kategori Pengeluaran", url: "/cost/finance/expense-categories", icon: Tags, section: "Master Data" },
+            { title: "Laporan Laba Rugi", url: "/cost/finance/reports/profit-loss", icon: TrendingUp, section: "Laporan Keuangan" },
+            { title: "Laporan Kas & Bank", url: "/cost/finance/reports/cash-bank", icon: FileBarChart, section: "Laporan Keuangan" },
           ],
         },
         { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },

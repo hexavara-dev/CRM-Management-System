@@ -151,6 +151,7 @@ export function useCostOutMutations(projectId: string) {
     queryClient.invalidateQueries({ queryKey: listKey(user?.tenantId, projectId) });
     queryClient.invalidateQueries({ queryKey: approvalsKey(user?.tenantId) });
     queryClient.invalidateQueries({ queryKey: ["finance-transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["finance-ledger"] });
     queryClient.invalidateQueries({ queryKey: ["finance-accounts"] });
   };
   const failed = (fallback: string) => (error: unknown) => {

@@ -4,13 +4,13 @@ import type { FinanceTransactionFile, FinanceTransactionFilters, FinanceTransact
 import { COST_IN_PROOF_TYPES, todayInJakarta } from './costIn.js';
 
 export const FINANCE_TRANSACTION_TYPES: readonly FinanceTransactionType[] = ['INCOME', 'EXPENSE', 'TRANSFER'];
-const STATUSES: readonly FinanceTransactionStatus[] = ['PENDING', 'CONFIRMED', 'REJECTED'];
+export const FINANCE_TRANSACTION_STATUSES: readonly FinanceTransactionStatus[] = ['PENDING', 'CONFIRMED', 'REJECTED'];
 const SOURCES: readonly FinanceTransactionSource[] = ['MANUAL', 'COST_IN', 'COST_OUT'];
 export const MAX_FINANCE_ATTACHMENTS = 5;
 const MAX_MONEY = 999_999_999_999_999;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function parseDate(value: string, field: string) {
+export function parseDate(value: string, field: string) {
   const date = value.trim();
   const parsed = new Date(`${date}T00:00:00Z`);
   if (!DATE_PATTERN.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
@@ -70,7 +70,7 @@ export function validateFinanceTransactionReject(input: unknown): string {
   return reason;
 }
 
-function pick<T extends string>(value: unknown, values: readonly T[], field: string): T | undefined {
+export function pick<T extends string>(value: unknown, values: readonly T[], field: string): T | undefined {
   if (value === undefined || value === '') return undefined;
   if (typeof value !== 'string' || !values.includes(value as T)) throw new Error(`${field} must be one of: ${values.join(', ')}`);
   return value as T;
@@ -83,13 +83,17 @@ export function validateFinanceTransactionQuery(query: Record<string, unknown>):
     limit,
     search: parseSearch(query),
     type: pick(query.type, FINANCE_TRANSACTION_TYPES, 'type'),
-    status: pick(query.status, STATUSES, 'status'),
+    status: pick(query.status, FINANCE_TRANSACTION_STATUSES, 'status'),
     source: pick(query.source, SOURCES, 'source'),
     scope: pick(query.scope, ['project', 'company'] as const, 'scope'),
   };
   if (typeof query.accountId === 'string' && query.accountId) {
     if (query.accountId.length > 36) throw new Error('Invalid accountId');
     filters.accountId = query.accountId;
+  }
+  if (typeof query.categoryId === 'string' && query.categoryId) {
+    if (query.categoryId.length > 36) throw new Error('Invalid categoryId');
+    filters.categoryId = query.categoryId;
   }
   if (typeof query.from === 'string' && query.from) filters.from = parseDate(query.from, 'from');
   if (typeof query.to === 'string' && query.to) filters.to = parseDate(query.to, 'to');

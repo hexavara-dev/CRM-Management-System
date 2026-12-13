@@ -49,6 +49,7 @@ export interface FinanceTransactionFilters {
   source?: FinanceTransactionSource;
   scope?: "project" | "company";
   accountId?: string;
+  categoryId?: string;
   from?: string;
   to?: string;
 }
@@ -100,6 +101,7 @@ export function useFinanceTransactionMutations() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: key(user?.tenantId) });
     queryClient.invalidateQueries({ queryKey: ["finance-accounts", user?.tenantId] });
+    queryClient.invalidateQueries({ queryKey: ["finance-ledger", user?.tenantId] });
   };
 
   const save = useMutation({
