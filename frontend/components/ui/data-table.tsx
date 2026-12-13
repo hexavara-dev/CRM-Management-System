@@ -34,7 +34,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { Pagination } from "@/types/api";
-import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 type ServerPaginationOptions = {
   meta: Pagination;
@@ -158,7 +159,8 @@ export function DataTable<TData, TValue>({
           )}
         </div>
       )}
-      <div className={cn("overflow-auto rounded-lg border border-[#E4E7EC] bg-white", tableContainerClassName)}>
+      {/* Scroller tabel mengisi kotak agar scrollbar horizontal selalu tepat di atas pagination. */}
+      <div className={cn("flex flex-col overflow-hidden rounded-lg border border-[#E4E7EC] bg-white [&>div]:min-h-0 [&>div]:flex-1", tableContainerClassName)}>
         <Table className={useColumnSizing ? "table-fixed" : undefined} style={useColumnSizing ? (fillAvailableWidth ? { width: "100%", minWidth: table.getTotalSize() } : { width: table.getTotalSize() }) : undefined}>
           <TableHeader className={tableHeaderClassName}>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -220,7 +222,7 @@ export function DataTable<TData, TValue>({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No results.
+                  Tidak ada data.
                 </TableCell>
               </TableRow>
             )}
@@ -228,111 +230,26 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
       {useServerPagination && serverPagination ? (
-        <div className="flex items-center justify-between px-2">
-          <div className="text-sm text-muted-foreground">
-            Showing {data.length} of {serverPagination.meta.total} rows.
-          </div>
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-medium">Rows per page</p>
-              <select
-                className="h-8 w-17.5 rounded-md border border-input bg-transparent px-2 py-1 text-sm outline-none"
-                value={serverPagination.limit}
-                onChange={(e) =>
-                  serverPagination.onLimitChange(Number(e.target.value))
-                }
-              >
-                {[10, 20, 30, 40, 50].map((pageSize) => (
-                  <option key={pageSize} value={pageSize}>
-                    {pageSize}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="text-sm font-medium">
-              Page {serverPagination.page} of {serverPagination.meta.totalPages}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() =>
-                  serverPagination.onPageChange(serverPagination.page - 1)
-                }
-                disabled={
-                  Boolean(serverPagination.isLoading) ||
-                  serverPagination.page <= 1
-                }
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() =>
-                  serverPagination.onPageChange(serverPagination.page + 1)
-                }
-                disabled={
-                  Boolean(serverPagination.isLoading) ||
-                  serverPagination.page >= serverPagination.meta.totalPages
-                }
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
+        <TablePagination
+          page={serverPagination.page}
+          limit={serverPagination.limit}
+          total={serverPagination.meta.total}
+          totalPages={serverPagination.meta.totalPages}
+          rowCount={data.length}
+          disabled={Boolean(serverPagination.isLoading)}
+          onPageChange={serverPagination.onPageChange}
+          onLimitChange={serverPagination.onLimitChange}
+        />
       ) : (
-        <div className="flex items-center justify-between px-2">
-          <div className="flex-1 text-sm text-muted-foreground">
-            {table.getFilteredSelectedRowModel().rows.length} of{" "}
-            {table.getFilteredRowModel().rows.length} row(s) selected.
-          </div>
-          <div className="flex items-center space-x-6 lg:space-x-8">
-            <div className="flex items-center space-x-2">
-              <p className="text-sm font-medium">Rows per page</p>
-              <select
-                className="h-8 w-17.5 rounded-md border border-input bg-transparent px-2 py-1 text-sm outline-none"
-                value={table.getState().pagination.pageSize}
-                onChange={(e) => {
-                  table.setPageSize(Number(e.target.value));
-                }}
-              >
-                {[10, 20, 30, 40, 50].map((pageSize) => (
-                  <option key={pageSize} value={pageSize}>
-                    {pageSize}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex w-25 items-center justify-center text-sm font-medium">
-              Page {table.getState().pagination.pageIndex + 1} of{" "}
-              {table.getPageCount()}
-            </div>
-            <div className="flex items-center space-x-2">
-              <Button
-                variant="outline"
-                className="h-8 w-8 p-0"
-                onClick={() => table.previousPage()}
-                disabled={!table.getCanPreviousPage()}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                className="h-8 w-8 p-0"
-                onClick={() => table.nextPage()}
-                disabled={!table.getCanNextPage()}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
+        <TablePagination
+          page={table.getState().pagination.pageIndex + 1}
+          limit={table.getState().pagination.pageSize}
+          total={table.getFilteredRowModel().rows.length}
+          totalPages={table.getPageCount()}
+          rowCount={table.getRowModel().rows.length}
+          onPageChange={(page) => table.setPageIndex(page - 1)}
+          onLimitChange={(limit) => table.setPageSize(limit)}
+        />
       )}
     </div>
   );

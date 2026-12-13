@@ -7,13 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { cn } from "@/lib/utils";
 import {
   Calendar as CalendarIcon,
@@ -38,9 +32,7 @@ type FilterSelectProps = {
   ariaLabel: string;
 };
 
-/** Lebar filter dropdown: penuh di layar kecil; di ≥ sm mengecil/membesar bersama (maks 176px) supaya satu baris. */
-const FILTER_WIDTH = "w-full sm:w-auto sm:min-w-0 sm:max-w-44 sm:flex-1 sm:basis-0";
-
+/** Dropdown filter yang dapat dicari; "Semua" = ALL_FILTER_VALUE. Sama dengan filter Leads/Deals. */
 function FilterSelect({
   value,
   onChange,
@@ -51,33 +43,22 @@ function FilterSelect({
   ariaLabel,
 }: FilterSelectProps) {
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        aria-label={ariaLabel}
-        className={cn("h-9 bg-white text-xs", className)}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL_FILTER_VALUE}>{allLabel}</SelectItem>
-        {isLoading ? (
-          <div className="px-2 py-1.5 text-sm text-muted-foreground">
-            Memuat...
-          </div>
-        ) : options.length === 0 ? (
-          <div className="px-2 py-1.5 text-sm text-muted-foreground">
-            Tidak ada data
-          </div>
-        ) : (
-          options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))
-        )}
-      </SelectContent>
-    </Select>
+    <div className={cn("min-w-0", className)} aria-label={ariaLabel}>
+      <SearchableSelect
+        value={value === ALL_FILTER_VALUE ? undefined : value}
+        onChange={(next) => onChange(next ?? ALL_FILTER_VALUE)}
+        placeholder={allLabel}
+        options={options}
+        loading={isLoading}
+        searchPlaceholder="Cari..."
+        triggerClassName="h-9 w-full bg-white text-sm"
+      />
+    </div>
   );
+}
+
+function FilterLabel({ children, hidden }: { children: string; hidden?: boolean }) {
+  return <p className={cn("mb-1 block text-xs font-medium text-foreground", hidden && "invisible")}>{children}</p>;
 }
 
 const MONTH_FORMATTER = new Intl.DateTimeFormat("id-ID", {
@@ -115,7 +96,7 @@ function MonthPicker({
           type="button"
           variant="outline"
           aria-label="Pilih bulan"
-          className="h-10 min-w-40 justify-between bg-white font-medium capitalize"
+          className="h-9 w-full min-w-40 justify-between bg-white text-sm font-normal capitalize"
         >
           <span className="flex items-center gap-2">
             <CalendarIcon className="h-4 w-4" />
@@ -224,93 +205,62 @@ export function ViewingsToolbar({
   };
 
   return (
-    // Filter di kiri dan kontrol bulan di kanan selalu satu baris; hanya filter kiri yang boleh wrap sendiri.
-    <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
-      {/* ≥ sm: filter berbagi lebar yang tersedia (mengecil bersama) agar tetap satu baris. */}
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
-      <div className="relative w-full sm:w-auto sm:min-w-0 sm:max-w-60 sm:flex-[1.3] sm:basis-0">
-        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={
-            isCalendar
-              ? "Search customer, sales, atau lokasi..."
-              : "Cari nama customer atau no. telepon..."
-          }
-          className="h-9 bg-white pl-9 text-xs"
-          aria-label="Cari visit"
-          maxLength={100}
-        />
-      </div>
-
-      {!isCalendar ? (
-        <MonthPicker month={month} onChange={onMonthChange} />
-      ) : null}
-
-      <FilterSelect
-        ariaLabel="Filter sales"
-        value={salesId}
-        onChange={onSalesChange}
-        allLabel="Semua Sales"
-        options={salesOptions}
-        isLoading={isSalesLoading}
-        className={FILTER_WIDTH}
-      />
-      <FilterSelect
-        ariaLabel="Filter project"
-        value={projectId}
-        onChange={onProjectChange}
-        allLabel={isCalendar ? "Semua Project/Lokasi" : "Semua Project"}
-        options={projectOptions}
-        isLoading={isProjectLoading}
-        className={FILTER_WIDTH}
-      />
-      <FilterSelect
-        ariaLabel="Filter status"
-        value={statusId}
-        onChange={onStatusChange}
-        allLabel={isCalendar ? "Status: Semua" : "Semua Status"}
-        options={statusOptions}
-        isLoading={isStatusLoading}
-        className={FILTER_WIDTH}
-      />
+    // Filter berlabel dalam grid (sama dengan Leads/Deals); navigasi bulan kalender di kanan.
+    <div className="flex flex-col gap-2 xl:flex-row xl:items-end">
+      <div
+        className={cn(
+          "grid min-w-0 flex-1 items-start gap-2 sm:grid-cols-2 lg:grid-cols-4 [&>div]:min-w-0",
+          isCalendar
+            ? "xl:grid-cols-[minmax(220px,1.6fr)_repeat(3,minmax(140px,1fr))]"
+            : "xl:grid-cols-[minmax(220px,1.6fr)_auto_repeat(3,minmax(140px,1fr))]",
+        )}
+      >
+        <div>
+          <FilterLabel hidden>Pencarian</FilterLabel>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder={isCalendar ? "Cari customer, sales, atau lokasi..." : "Cari nama customer atau no. telepon..."}
+              className="h-9 bg-white pl-9 text-sm"
+              aria-label="Cari visit"
+              maxLength={100}
+            />
+          </div>
+        </div>
+        {!isCalendar ? (
+          <div>
+            <FilterLabel>Bulan</FilterLabel>
+            <MonthPicker month={month} onChange={onMonthChange} />
+          </div>
+        ) : null}
+        <div>
+          <FilterLabel>Sales</FilterLabel>
+          <FilterSelect ariaLabel="Filter sales" value={salesId} onChange={onSalesChange} allLabel="Semua Sales" options={salesOptions} isLoading={isSalesLoading} />
+        </div>
+        <div>
+          <FilterLabel>Project</FilterLabel>
+          <FilterSelect ariaLabel="Filter project" value={projectId} onChange={onProjectChange} allLabel="Semua Project" options={projectOptions} isLoading={isProjectLoading} />
+        </div>
+        <div>
+          <FilterLabel>Status</FilterLabel>
+          <FilterSelect ariaLabel="Filter status" value={statusId} onChange={onStatusChange} allLabel="Semua Status" options={statusOptions} isLoading={isStatusLoading} />
+        </div>
       </div>
 
       {isCalendar ? (
         <div className="flex shrink-0 items-center gap-2">
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 bg-white"
-              onClick={() => shiftMonth(-1)}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="min-w-28 text-center text-sm font-medium capitalize">
-              {formatMonthLabel(month)}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 bg-white"
-              onClick={() => shiftMonth(1)}
-              aria-label="Bulan berikutnya"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-9 bg-white text-xs"
-              onClick={goToToday}
-            >
-              Today
-            </Button>
+          <Button type="button" variant="outline" size="icon" className="h-9 w-9 bg-white" onClick={() => shiftMonth(-1)} aria-label="Bulan sebelumnya">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="min-w-28 text-center text-sm font-medium capitalize">{formatMonthLabel(month)}</span>
+          <Button type="button" variant="outline" size="icon" className="h-9 w-9 bg-white" onClick={() => shiftMonth(1)} aria-label="Bulan berikutnya">
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button type="button" variant="outline" className="h-9 bg-white text-sm" onClick={goToToday}>
+            Hari Ini
+          </Button>
         </div>
       ) : null}
     </div>

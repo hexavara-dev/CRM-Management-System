@@ -177,7 +177,8 @@ const uploadUseCases = new UploadUseCases(
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
   new PrismaGenericRepository((prisma as any).lead, 'lead'),
   undefined,
-  new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity')
+  new PrismaGenericRepository((prisma as any).leadActivity, 'leadActivity'),
+  new PrismaGenericRepository((prisma as any).dealActivity, 'dealActivity')
 );
 const uploadController = new UploadController(uploadUseCases);
 
@@ -187,7 +188,7 @@ app.post('/api/customer/:id/upload', authMiddleware, upload.single('document'), 
 app.post('/api/lead/:id/upload', authMiddleware, requirePermission('leads.update'), upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'lead')
 );
-app.post('/api/deal/:id/upload', authMiddleware, upload.single('document'), (req, res) =>
+app.post('/api/deal/:id/upload', authMiddleware, requirePermission('deals.update'), upload.single('document'), (req, res) =>
   uploadController.uploadAttachment(req, res, 'deal')
 );
 app.delete('/api/attachment/:id', authMiddleware, requirePermission('leads.update'), (req, res) =>
@@ -226,6 +227,8 @@ const models = [
 
 // Pre-instantiate repositories to handle cross-dependencies
 const repositories: Record<string, PrismaGenericRepository<any>> = {};
+const SETTINGS_MODELS = ['stage', 'status', 'source', 'location'];
+
 models.forEach((modelName) => {
   const delegate = (prisma as any)[modelName];
   if (delegate) {
@@ -334,7 +337,8 @@ const dealCrudController = new DealController(
 app.get('/api/deal', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getAll(req, res));
 app.get('/api/deal/:id', authMiddleware, requirePermission('deals.view'), (req, res) => dealCrudController.getById(req, res));
 app.put('/api/deal/:id', authMiddleware, requirePermission('deals.update'), (req, res) => dealCrudController.update(req, res));
-app.delete('/api/deal/:id', authMiddleware, (req, res) => dealCrudController.delete(req, res));
+// Hapus permanen Deal hanya untuk owner yang juga memegang deals.update.
+app.delete('/api/deal/:id', authMiddleware, requireRole('owner'), requirePermission('deals.update'), (req, res) => dealCrudController.delete(req, res));
 
 models.forEach((modelName) => {
   // These models require dedicated authorization rules and must never receive generic CRUD routes.
@@ -373,7 +377,7 @@ models.forEach((modelName) => {
   } else if (modelName === 'stage') {
     const useCases = new StageUseCase(repo, prisma);
     controller = new StageController(useCases);
-    app.put(`/api/${routeName}/reorder`, authMiddleware, (req, res) => controller.reorder(req, res));
+    app.put(`/api/${routeName}/reorder`, authMiddleware, requirePermission('settings.manage'), (req, res) => controller.reorder(req, res));
   } else if (modelName === 'status') {
     const useCases = new StatusUseCase(repo, prisma);
     controller = new StatusController(useCases);
@@ -397,10 +401,12 @@ models.forEach((modelName) => {
     controller = new GenericController(useCases, include);
   }
 
-  const createPermission = modelName === 'lead' ? requirePermission('leads.create') : undefined;
+  // Data konfigurasi CRM hanya boleh diubah oleh pemegang settings.manage; semua user tetap boleh membaca.
+  const settingsPermission = SETTINGS_MODELS.includes(modelName) ? requirePermission('settings.manage') : undefined;
+  const createPermission = modelName === 'lead' ? requirePermission('leads.create') : settingsPermission;
   const viewPermission = modelName === 'lead' ? requirePermission('leads.view') : undefined;
-  const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : undefined;
-  const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : undefined;
+  const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : settingsPermission;
+  const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : settingsPermission;
   app.post(`/api/${routeName}`, authMiddleware, ...(createPermission ? [createPermission] : []), (req, res) => controller.create(req, res));
   app.get(`/api/${routeName}`, authMiddleware, ...(viewPermission ? [viewPermission] : []), (req, res) => controller.getAll(req, res));
   if (typeof (controller as any).getMe === 'function') {
@@ -417,25 +423,27 @@ models.forEach((modelName) => {
 // existing stage/pipeline endpoints; these routes only own transaction, history,
 // customer profile, and verified Lost Deal workflows.
 const dealDetail = new DealDetailController(new DealDetailUseCase(prisma));
-app.get('/api/deal/:id/history', authMiddleware, dealDetail.history);
-app.get('/api/deal/:id/payments', authMiddleware, dealDetail.payments);
-app.post('/api/deal/:id/payments', authMiddleware, dealDetail.createPayment);
-app.put('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.updatePayment);
-app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, dealDetail.deletePayment);
-app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, upload.single('evidence'), dealDetail.uploadPaymentEvidence);
-app.get('/api/deal/:id/lost-requests', authMiddleware, dealDetail.lostRequests);
-app.post('/api/deal/:id/lost-requests', authMiddleware, dealDetail.requestLost);
-app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, dealDetail.approveLost);
-app.post('/api/deal/:id/lost-requests/:requestId/reject', authMiddleware, dealDetail.rejectLost);
+app.get('/api/deal/:id/history', authMiddleware, requirePermission('deals.view'), dealDetail.history);
+app.get('/api/deal/:id/payments', authMiddleware, requirePermission('deals.view'), dealDetail.payments);
+app.post('/api/deal/:id/payments', authMiddleware, requirePermission('deals.update'), dealDetail.createPayment);
+app.put('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.updatePayment);
+app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.deletePayment);
+// Cek permission sebelum Multer agar file dari user tanpa akses tidak diproses.
+app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, requirePermission('deals.update'), upload.single('evidence'), dealDetail.uploadPaymentEvidence);
+app.get('/api/deal-lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.listLostRequests);
+app.get('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.lostRequests);
+app.post('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.update'), dealDetail.requestLost);
+app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, requirePermission('deals.approve'), dealDetail.approveLost);
+app.post('/api/deal/:id/lost-requests/:requestId/reject', authMiddleware, requirePermission('deals.approve'), dealDetail.rejectLost);
 
 const customerProfiles = new CustomerProfileController(new CustomerProfileUseCase(prisma));
 app.get('/api/customers/:id/profile', authMiddleware, customerProfiles.get);
 
 const financingBanks = new FinancingBankController(new FinancingBankUseCase(prisma));
 app.get('/api/financing-banks', authMiddleware, financingBanks.list);
-app.post('/api/financing-banks', authMiddleware, financingBanks.create);
-app.put('/api/financing-banks/:id', authMiddleware, financingBanks.update);
-app.delete('/api/financing-banks/:id', authMiddleware, financingBanks.remove);
+app.post('/api/financing-banks', authMiddleware, requirePermission('settings.manage'), financingBanks.create);
+app.put('/api/financing-banks/:id', authMiddleware, requirePermission('settings.manage'), financingBanks.update);
+app.delete('/api/financing-banks/:id', authMiddleware, requirePermission('settings.manage'), financingBanks.remove);
 
 // Super admin: kelola company dan user lintas tenant. Tidak membuka data CRM company.
 const superAdmin = new SuperAdminController(new SuperAdminUseCase(prisma));
@@ -686,6 +694,7 @@ app.delete('/api/pipeline-stages/:id', authMiddleware, ownerOnly, pipelineStages
 const formTemplates = new LeadFormTemplateController(new LeadFormTemplateUseCase(prisma));
 app.get('/api/lead-form-templates', authMiddleware, formTemplates.list);
 app.get('/api/lead-form-templates/:id', authMiddleware, formTemplates.get);
+app.get('/api/lead-form-templates/:id/versions', authMiddleware, formTemplates.versions);
 app.post('/api/lead-form-templates', authMiddleware, ownerOnly, formTemplates.create);
 app.post('/api/lead-form-templates/:id/duplicate', authMiddleware, ownerOnly, formTemplates.duplicate);
 app.put('/api/lead-form-templates/:id', authMiddleware, ownerOnly, formTemplates.update);

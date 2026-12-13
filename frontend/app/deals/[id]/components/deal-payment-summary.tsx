@@ -8,13 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
 import type { DealPayment, DealPaymentStatus, DealPaymentType } from "@/types/deal";
-import { CircleDollarSign, FileText, MoreVertical, Pencil, Plus, ReceiptText, Trash2, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { CalendarDays, CircleDollarSign, FileText, Loader2, MoreVertical, Paperclip, Pencil, Plus, ReceiptText, Trash2, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 
 type PaymentForm = {
   type: DealPaymentType;
@@ -71,15 +74,10 @@ export function DealPaymentSummary({
   deleting: boolean;
   uploadingEvidence: boolean;
 }) {
-  const [form, setForm] = useState<PaymentForm>(blankForm);
   const [editing, setEditing] = useState<DealPayment | null | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<DealPayment | null>(null);
   const [evidenceTarget, setEvidenceTarget] = useState<DealPayment | null>(null);
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
-
-  useEffect(() => {
-    if (editing !== undefined) setForm(editing ? formFromPayment(editing) : blankForm());
-  }, [editing]);
 
   const bookingPayment = payments.find((payment) => payment.type === "ITJ");
   const booking = payments.filter((payment) => payment.type === "ITJ").reduce((total, payment) => total + Number(payment.amount), 0);
@@ -88,7 +86,7 @@ export function DealPaymentSummary({
   const nextDue = payments.filter((payment) => payment.status === "PENDING" && payment.dueDate)
     .sort((left, right) => new Date(left.dueDate!).getTime() - new Date(right.dueDate!).getTime())[0];
 
-  const save = async () => {
+  const save = async (form: PaymentForm) => {
     const amount = Number(form.amount.replace(/\D/g, ""));
     if (!amount || !form.stageName.trim()) return;
     const { evidence, amount: _amount, ...data } = form;
@@ -120,17 +118,265 @@ export function DealPaymentSummary({
         </tr>)}</tbody></table></div>
       <p className="mt-3 flex gap-2 text-xs leading-relaxed text-ink-tertiary"><CircleDollarSign className="mt-0.5 size-4 shrink-0 text-ink-subtle" />Informasi transaksi ini adalah pedoman pencatatan administrasi, bukan bukti pembayaran resmi dan tidak menggantikan verifikasi oleh pihak keuangan. Bukti pembayaran mengacu pada evidence di setiap tahapan.</p>
 
-      <Dialog open={editing !== undefined} onOpenChange={(open) => !open && !saving && setEditing(undefined)}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{editing ? "Edit Tahap Pembayaran" : "Tambah Tahap Pembayaran"}</DialogTitle><DialogDescription>Catat tahapan pembayaran dan unggah evidence bukti transfer bila tersedia.</DialogDescription></DialogHeader><div className="grid gap-4 py-2 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label htmlFor="paymentStageName">Nama tahap pembayaran<RequiredMark /></Label><Input id="paymentStageName" required value={form.stageName} onChange={(event) => setForm((current) => ({ ...current, stageName: event.target.value }))} placeholder="Contoh: Booking" /></div>
-        <div className="space-y-1.5"><Label htmlFor="paymentType">Kategori<RequiredMark /></Label><select id="paymentType" required className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={form.type} onChange={(event) => { const type = event.target.value as DealPaymentType; setForm((current) => ({ ...current, type, stageName: current.stageName === typeLabels[current.type] ? typeLabels[type] : current.stageName })); }}><option value="ITJ">Booking</option><option value="DP">Down Payment</option><option value="SETTLEMENT">Pelunasan</option><option value="OTHER">Lainnya</option></select></div>
-        <div className="space-y-1.5"><Label htmlFor="paymentAmount">Nominal<RequiredMark /></Label><RupiahInput id="paymentAmount" required value={form.amount} onValueChange={(value) => setForm((current) => ({ ...current, amount: value }))} placeholder="0" /></div>
-        <div className="space-y-1.5"><Label htmlFor="paymentStatus">Status pembayaran<RequiredMark /></Label><select id="paymentStatus" required className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as DealPaymentStatus }))}><option value="PENDING">Menunggu Pembayaran</option><option value="PAID">Lunas</option><option value="CANCELLED">Dibatalkan</option></select></div>
-        <div className="space-y-1.5"><Label htmlFor="paidAt">Tanggal bayar</Label><Input id="paidAt" type="date" value={form.paidAt} onChange={(event) => setForm((current) => ({ ...current, paidAt: event.target.value }))} /></div><div className="space-y-1.5"><Label htmlFor="dueDate">Tanggal jatuh tempo</Label><Input id="dueDate" type="date" value={form.dueDate} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} /></div>
-        <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="paymentNotes">Catatan</Label><Textarea id="paymentNotes" value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Catatan tambahan (opsional)" /></div><div className="space-y-1.5 sm:col-span-2"><Label htmlFor="paymentEvidence">Evidence bukti transfer</Label><Input id="paymentEvidence" type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={(event) => setForm((current) => ({ ...current, evidence: event.target.files?.[0] ?? null }))} /><p className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP. Evidence sebelumnya tidak berubah bila tidak memilih file baru.</p></div>
-      </div><DialogFooter><Button variant="outline" onClick={() => setEditing(undefined)} disabled={saving}>Batal</Button><Button onClick={() => void save()} disabled={saving || !form.stageName.trim() || !Number(form.amount.replace(/\D/g, ""))}>{saving ? "Menyimpan..." : "Simpan"}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={editing !== undefined} onOpenChange={(open) => !open && !saving && setEditing(undefined)}>
+        <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
+          {editing !== undefined && (
+            <PaymentFormBody
+              key={editing?.id ?? "new"}
+              initial={editing ? formFromPayment(editing) : blankForm()}
+              isEdit={!!editing}
+              hasEvidence={!!editing?.evidenceFileUrl}
+              saving={saving}
+              onCancel={() => setEditing(undefined)}
+              onSave={save}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
-      <Dialog open={!!evidenceTarget} onOpenChange={(open) => !open && !uploadingEvidence && setEvidenceTarget(null)}><DialogContent><DialogHeader><DialogTitle>Upload Evidence Pembayaran</DialogTitle><DialogDescription>{evidenceTarget?.stageName}</DialogDescription></DialogHeader><div className="space-y-2 py-2"><Label htmlFor="replaceEvidence">Bukti transfer<RequiredMark /></Label><Input id="replaceEvidence" required type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={(event) => setEvidenceFile(event.target.files?.[0] ?? null)} /></div><DialogFooter><Button variant="outline" onClick={() => setEvidenceTarget(null)} disabled={uploadingEvidence}>Batal</Button><Button disabled={!evidenceFile || uploadingEvidence} onClick={() => evidenceTarget && evidenceFile && void onUploadEvidence(evidenceTarget.id, evidenceFile).then(() => setEvidenceTarget(null))}>{uploadingEvidence ? "Mengunggah..." : "Upload"}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={!!evidenceTarget} onOpenChange={(open) => !open && !uploadingEvidence && setEvidenceTarget(null)}>
+        <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
+          <DialogHeader className="shrink-0 border-b px-6 py-3">
+            <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+              <Upload className="size-5 text-primary" />
+              {evidenceTarget?.evidenceFileUrl ? "Ganti Evidence Pembayaran" : "Upload Evidence Pembayaran"}
+            </DialogTitle>
+            <DialogDescription>Unggah bukti transfer untuk tahap pembayaran ini.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 px-6 py-4">
+            {evidenceTarget && (
+              <div className="grid grid-cols-2 gap-3 rounded-lg bg-neutral-surface px-4 py-3 text-xs">
+                <div className="min-w-0">
+                  <p className="text-ink-tertiary">Tahap Pembayaran</p>
+                  <p className="truncate font-semibold text-ink">{evidenceTarget.stageName}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-ink-tertiary">Nominal</p>
+                  <p className="truncate font-semibold text-ink">{formatRupiah(Number(evidenceTarget.amount))}</p>
+                </div>
+              </div>
+            )}
+            <section>
+              <FieldLabel required>Bukti Transfer</FieldLabel>
+              <EvidencePicker file={evidenceFile} onChange={setEvidenceFile} />
+              {evidenceTarget?.evidenceFileUrl && !evidenceFile && (
+                <p className="mt-1 text-xs text-ink-tertiary">Evidence saat ini ({evidenceTarget.evidenceFileName || "file"}) akan diganti dengan file baru.</p>
+              )}
+            </section>
+          </div>
+          <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
+            <Button variant="outline" onClick={() => setEvidenceTarget(null)} disabled={uploadingEvidence}>Batal</Button>
+            <Button disabled={!evidenceFile || uploadingEvidence} onClick={() => evidenceTarget && evidenceFile && void onUploadEvidence(evidenceTarget.id, evidenceFile).then(() => setEvidenceTarget(null))}>
+              {uploadingEvidence ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+              {uploadingEvidence ? "Mengunggah..." : "Upload Evidence"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && !deleting && setDeleteTarget(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus tahap pembayaran?</AlertDialogTitle><AlertDialogDescription>Tahap “{deleteTarget?.stageName}” beserta evidence-nya akan dihapus dan tidak dapat dipulihkan.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={(event) => { event.preventDefault(); if (deleteTarget) void onDelete(deleteTarget.id).then(() => setDeleteTarget(null)); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{deleting ? "Menghapus..." : "Hapus"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </section>
+  );
+}
+
+const FIELD = "h-10 w-full rounded-lg border-neutral-border bg-white text-sm";
+const EVIDENCE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+function FieldLabel({ htmlFor, children, required }: { htmlFor?: string; children: React.ReactNode; required?: boolean }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-2 block text-xs font-semibold text-ink">
+      {children}
+      {required && <RequiredMark />}
+    </label>
+  );
+}
+
+/** Nilai "YYYY-MM-DD" <-> Date lokal, tanpa geser zona waktu. */
+const parseDateInput = (value: string) => {
+  const [year, month, day] = value.split("-").map(Number);
+  return value ? new Date(year, month - 1, day) : undefined;
+};
+const toDateValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+function DateField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const selected = parseDateInput(value);
+  return (
+    <div className="relative">
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button id={id} type="button" variant="outline" className={`${FIELD} justify-start gap-2 pr-9 font-normal ${selected ? "text-ink" : "text-ink-subtle"}`}>
+            <CalendarDays className="size-4 text-ink-tertiary" />
+            {selected ? formatDate(selected.toISOString()) : "Pilih tanggal"}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar mode="single" selected={selected} defaultMonth={selected} onSelect={(date) => date && onChange(toDateValue(date))} />
+        </PopoverContent>
+      </Popover>
+      {selected && (
+        <button type="button" aria-label="Hapus tanggal" onClick={() => onChange("")} className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-ink-subtle hover:text-ink-secondary">
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PaymentFormBody({
+  initial, isEdit, hasEvidence, saving, onCancel, onSave,
+}: {
+  initial: PaymentForm;
+  isEdit: boolean;
+  hasEvidence: boolean;
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (form: PaymentForm) => Promise<void>;
+}) {
+  const [form, setForm] = useState<PaymentForm>(initial);
+  const update = <K extends keyof PaymentForm>(key: K, value: PaymentForm[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const valid = !!form.stageName.trim() && !!Number(form.amount.replace(/\D/g, ""));
+
+  return (
+    <>
+      <DialogHeader className="shrink-0 border-b px-6 py-3">
+        <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+          <ReceiptText className="size-5 text-primary" />
+          {isEdit ? "Edit Tahap Pembayaran" : "Tambah Tahap Pembayaran"}
+        </DialogTitle>
+        <DialogDescription>Catat tahapan pembayaran dan unggah evidence bukti transfer bila tersedia.</DialogDescription>
+      </DialogHeader>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <section>
+            <FieldLabel htmlFor="paymentStageName" required>Nama Tahap Pembayaran</FieldLabel>
+            <Input id="paymentStageName" required className={FIELD} value={form.stageName} onChange={(event) => update("stageName", event.target.value)} placeholder={form.type === "OTHER" ? "Contoh: Cicilan ke-3, Biaya Notaris" : "Contoh: DP 1, DP 2"} />
+          </section>
+          <section>
+            <FieldLabel required>Kategori</FieldLabel>
+            <SearchableSelect
+              value={form.type}
+              clearable={false}
+              placeholder="Pilih kategori"
+              searchPlaceholder="Cari kategori..."
+              options={(Object.keys(typeLabels) as DealPaymentType[]).map((type) => ({ value: type, label: typeLabels[type] }))}
+              onChange={(next) => {
+                if (!next) return;
+                const type = next as DealPaymentType;
+                // Nama tahap mengikuti kategori selama masih bawaan/kosong; nama ketikan user tidak disentuh.
+                // "Lainnya" tidak punya nama bermakna, jadi dikosongkan agar diisi sendiri.
+                setForm((current) => {
+                  const isDefaultName = !current.stageName.trim() || Object.values(typeLabels).includes(current.stageName.trim());
+                  if (!isDefaultName) return { ...current, type };
+                  return { ...current, type, stageName: type === "OTHER" ? "" : typeLabels[type] };
+                });
+              }}
+              triggerClassName={FIELD}
+            />
+          </section>
+          <section>
+            <FieldLabel htmlFor="paymentAmount" required>Nominal</FieldLabel>
+            <RupiahInput id="paymentAmount" required className="h-10 rounded-lg border-neutral-border bg-white shadow-none" value={form.amount} onValueChange={(value) => update("amount", value)} placeholder="0" />
+          </section>
+          <section>
+            <FieldLabel required>Status Pembayaran</FieldLabel>
+            <SearchableSelect
+              value={form.status}
+              clearable={false}
+              placeholder="Pilih status"
+              searchPlaceholder="Cari status..."
+              options={(Object.keys(statusLabels) as DealPaymentStatus[]).map((status) => ({ value: status, label: statusLabels[status] }))}
+              onChange={(next) => next && update("status", next as DealPaymentStatus)}
+              triggerClassName={FIELD}
+            />
+          </section>
+          <section>
+            <FieldLabel htmlFor="paidAt">Tanggal Bayar</FieldLabel>
+            <DateField id="paidAt" value={form.paidAt} onChange={(value) => update("paidAt", value)} />
+          </section>
+          <section>
+            <FieldLabel htmlFor="dueDate">Tanggal Jatuh Tempo</FieldLabel>
+            <DateField id="dueDate" value={form.dueDate} onChange={(value) => update("dueDate", value)} />
+          </section>
+          <section className="sm:col-span-2">
+            <FieldLabel htmlFor="paymentNotes">Catatan</FieldLabel>
+            <Textarea id="paymentNotes" rows={3} maxLength={500} className="rounded-lg border-neutral-border" value={form.notes} onChange={(event) => update("notes", event.target.value)} placeholder="Catatan tambahan (opsional)" />
+            <p className="mt-1 text-right text-xs text-ink-tertiary">{form.notes.length} / 500</p>
+          </section>
+          <section className="sm:col-span-2">
+            <FieldLabel>Evidence Bukti Transfer</FieldLabel>
+            <EvidencePicker file={form.evidence} onChange={(file) => update("evidence", file)} />
+            {isEdit && hasEvidence && !form.evidence && (
+              <p className="mt-1 text-xs text-ink-tertiary">Evidence sebelumnya tetap dipakai bila tidak memilih file baru.</p>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <DialogFooter className="mx-0 mb-0 mt-auto shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
+        <Button variant="outline" onClick={onCancel} disabled={saving}>Batal</Button>
+        <Button onClick={() => void onSave(form)} disabled={saving || !valid}>
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+          {saving ? "Menyimpan..." : isEdit ? "Simpan Perubahan" : "Simpan Pembayaran"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** Area pilih evidence (klik/tarik file) yang dipakai form pembayaran dan dialog Upload Evidence. */
+function EvidencePicker({ file, onChange }: { file: File | null; onChange: (file: File | null) => void }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pick = (files: FileList | null) => {
+    const next = files?.[0];
+    if (!next) return;
+    if (!EVIDENCE_TYPES.includes(next.type)) {
+      toast.error(`${next.name}: format file tidak didukung.`);
+      return;
+    }
+    onChange(next);
+  };
+  return (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".pdf,image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(event) => {
+          pick(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      {file ? (
+        <div className="flex items-center gap-3 rounded-md border border-neutral-border px-3 py-2">
+          <span className={`flex size-8 shrink-0 items-center justify-center rounded ${file.type === "application/pdf" ? "bg-danger-bg text-danger" : "bg-primary-surface text-primary"}`}>
+            {file.type === "application/pdf" ? <FileText className="size-4" /> : <Paperclip className="size-4" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-ink">{file.name}</p>
+            <p className="text-xs text-ink-tertiary">{file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}</p>
+          </div>
+          <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Hapus ${file.name}`} onClick={() => onChange(null)}>
+            <Trash2 className="size-4 text-danger" />
+          </Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            pick(event.dataTransfer.files);
+          }}
+          className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/50 bg-primary-surface px-4 py-5 text-center transition-colors hover:bg-primary-surface"
+        >
+          <Upload className="size-6 text-primary" />
+          <span className="text-xs font-semibold text-ink">Klik untuk upload atau tarik file ke sini</span>
+          <span className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP</span>
+        </button>
+      )}
+    </>
   );
 }

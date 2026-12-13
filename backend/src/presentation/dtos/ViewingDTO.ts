@@ -14,7 +14,7 @@ export interface CreateViewingDTO {
   scheduledAt?: Date;
   /** Date-only input used by survey scheduling from a Lead. */
   scheduledDate?: string;
-  durationMinutes?: number;
+  durationMinutes?: number | null;
   actorId?: string;
   notes?: string;
 }
@@ -30,7 +30,7 @@ export interface UpdateViewingDTO {
   name?: string;
   email?: string;
   scheduledAt?: Date;
-  durationMinutes?: number;
+  durationMinutes?: number | null;
   actorId?: string;
   notes?: string;
 }

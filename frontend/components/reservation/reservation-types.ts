@@ -104,6 +104,8 @@ export type UpdateReservationPayload = {
   price: number;
   status: ReservationStatusCode;
   notes: string | null;
+  /** ISO; null menghapus batas waktu. Tidak dikirim bila tidak berubah. */
+  expiresAt?: string | null;
 };
 
 export type AvailableReservationUnit = {

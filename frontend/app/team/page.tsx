@@ -133,9 +133,9 @@ export default function TeamPage() {
   };
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="w-0 min-w-0 lg:min-h-0">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
@@ -207,16 +207,18 @@ export default function TeamPage() {
           </div>
         </header>
 
-        <div className="flex flex-1 flex-col gap-4 p-4">
-          <Card>
+        <div className="flex flex-1 flex-col gap-4 p-4 lg:min-h-0 lg:overflow-hidden">
+          <Card className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <CardHeader>
               <CardTitle>Team Members</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               {isLoading ? (
                 <div>Loading...</div>
               ) : (
-                <DataTable columns={columns} data={users} searchKey="email" />
+                <DataTable
+                  className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col"
+                  tableContainerClassName="lg:min-h-0 lg:flex-1" columns={columns} data={users} searchKey="email" />
               )}
             </CardContent>
           </Card>

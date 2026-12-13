@@ -226,7 +226,24 @@ export class ProductMediaUseCase {
 
   async remove(id: string, tenantId: string) {
     const media = await this.find(id, tenantId);
-    await this.prisma.productMedia.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.productMedia.delete({ where: { id } });
+      if (!media.isPrimary) return;
+      // Foto utama yang dihapus digantikan foto berikutnya pada kelompok yang sama.
+      const next = await tx.productMedia.findFirst({
+        where: {
+          tenantId,
+          productId: media.productId,
+          variantId: media.variantId,
+          typeVariantId: media.typeVariantId,
+          unitId: media.unitId,
+          mediaType: media.mediaType,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true },
+      });
+      if (next) await tx.productMedia.update({ where: { id: next.id }, data: { isPrimary: true } });
+    });
     if (media.mediaType !== 'VIDEO_LINK') await this.removeFiles([media.fileUrl]);
   }
 

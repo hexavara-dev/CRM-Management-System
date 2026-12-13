@@ -63,17 +63,17 @@ export default function LeadsLabelPage() {
   const tab = TABS[type];
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <ConfigNavbar />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <ConfigHeader
             icon={Tag}
             description="Kelola label yang digunakan untuk mengklasifikasikan dan memberikan konteks pada Lead."
           />
 
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex gap-2" role="tablist" aria-label="Jenis label">
                 {(Object.keys(TABS) as LeadLabelType[]).map((key) => {
@@ -133,7 +133,7 @@ export default function LeadsLabelPage() {
                 Belum ada label {tab.title}.{canWrite && " Klik Add Label untuk menambahkan."}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", labels.isFetching && "opacity-70")}>
+              <div className={cn("overflow-hidden rounded-xl border border-[#E4E4E7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", labels.isFetching && "opacity-70")}>
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-[#F8FAFC]">

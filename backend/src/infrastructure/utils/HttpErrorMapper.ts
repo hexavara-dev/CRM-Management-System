@@ -205,6 +205,20 @@ export function respondWithError(res: Response, error: unknown) {
   });
 }
 
+/** Pesan bisnis berbahasa Indonesia yang ditulis untuk pengguna dan diteruskan apa adanya. */
+const USER_MESSAGES = [
+  /^Unit berikut tidak dapat dihapus/i,
+  /tidak boleh lebih rendah dari harga/i,
+  /berada di proyek yang tidak aktif/i,
+  /^(Unit|Sales|Pemesan \(lead\)|Reservasi) tidak ditemukan/i,
+  /^Unit sudah tidak tersedia/i,
+  /^Unit hanya dapat diganti/i,
+  /^Status (reservasi|unit) /i,
+  /^Tanggal kedaluwarsa/i,
+  /^Fase dan status Lead hanya dapat diubah/i,
+  /^Deal yang sudah Won tidak dapat dipindah/i,
+];
+
 const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah. Silakan coba lagi.';
 
 /** Hanya pesan bisnis yang sengaja dirancang untuk pengguna yang keluar dari API. */
@@ -226,6 +240,8 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
   if (/^(saldo rekening tidak cukup|Saldo awal tidak bisa diubah|Proyek tidak bisa diubah karena rekening|Rekening sudah dipakai|Kategori dipakai|Kode (rekening|kategori) ".*" sudah dipakai|rekening (tujuan )?sudah nonaktif|kategori pengeluaran sudah nonaktif|hanya transaksi yang menunggu konfirmasi|transaksi (yang sudah dikonfirmasi|otomatis))/i.test(finance)) {
     return finance.charAt(0).toUpperCase() + finance.slice(1);
   }
+  const userMessage = cleaned.replace(/^Conflict:\s*/i, '').replace(/\s*\((not found|invalid)\)\.?$/i, '.').trim();
+  if (USER_MESSAGES.some((pattern) => pattern.test(userMessage))) return userMessage.replace(/\.\.$/, '.');
   if (/^Invalid email or password\.?$/i.test(cleaned)) return LOGIN_FAILED_MESSAGE;
   if (/cannot manually set viewing to a final status/i.test(cleaned)) {
     return 'Status akhir kunjungan tidak dapat dipilih dari formulir ini. Buka Detail Lead untuk mengunggah bukti visit atau menandai kunjungan gagal.';

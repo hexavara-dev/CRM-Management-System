@@ -14,11 +14,12 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useAvailabilityOverview } from "@/hooks/use-availability";
 import { errorMessage } from "@/hooks/use-projects";
 
-const PAGE_SIZE = 6;
+const PAGE_SIZES = [6, 12, 24];
 
 export default function AvailabilityPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const availability = useAvailabilityOverview(undefined);
   const projects = availability.data?.projects ?? [];
   const normalizedQuery = query.trim().toLowerCase();
@@ -34,24 +35,19 @@ export default function AvailabilityPage() {
 
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredProjects.length / PAGE_SIZE),
+    Math.ceil(filteredProjects.length / pageSize),
   );
   const currentPage = Math.min(page, totalPages);
-  const firstProject = (currentPage - 1) * PAGE_SIZE;
+  const firstProject = (currentPage - 1) * pageSize;
   const pagedProjects = filteredProjects.slice(
     firstProject,
-    firstProject + PAGE_SIZE,
-  );
-  const firstNumber = filteredProjects.length ? firstProject + 1 : 0;
-  const lastNumber = Math.min(
-    firstProject + PAGE_SIZE,
-    filteredProjects.length,
+    firstProject + pageSize,
   );
 
   return (
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
-      <SidebarInset className="min-w-0 bg-[#F8FAFC]">
+      <SidebarInset className="min-w-0">
         <PageHeader
           title="Project Availability"
           breadcrumbs={["Availability & Reservation", "Project Availability"]}
@@ -84,12 +80,7 @@ export default function AvailabilityPage() {
             />
           ) : (
             <section className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-[#475467]">
-                  {filteredProjects.length
-                    ? `Menampilkan ${firstNumber}-${lastNumber} dari ${filteredProjects.length} proyek`
-                    : "Tidak ada proyek yang ditemukan"}
-                </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
                 <div className="relative w-full sm:w-80">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#667085]" />
                   <Input
@@ -127,10 +118,15 @@ export default function AvailabilityPage() {
               {filteredProjects.length > 0 && (
                 <SimplePagination
                   page={currentPage}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   total={filteredProjects.length}
                   itemLabel="proyek"
                   onPageChange={setPage}
+                  pageSizes={PAGE_SIZES}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
                 />
               )}
             </section>

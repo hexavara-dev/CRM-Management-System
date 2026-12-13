@@ -33,7 +33,7 @@ export interface Statistics {
   upcomingVisits: {
     id: string;
     scheduledAt: string;
-    durationMinutes: number;
+    durationMinutes: number | null;
     name: string | null;
     customer: { firstName: string; lastName: string | null };
     location: { name: string } | null;

@@ -88,11 +88,11 @@ export default function LeadsActivityPage() {
   const show = (column: Column) => !hidden.includes(column);
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <ConfigNavbar />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <ConfigHeader
             icon={CalendarDays}
             description="Atur jenis aktivitas yang digunakan dalam proses leads sesuai kebutuhan perusahaan."
@@ -110,7 +110,7 @@ export default function LeadsActivityPage() {
             }
           />
 
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div className="relative sm:w-80">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
@@ -184,7 +184,7 @@ export default function LeadsActivityPage() {
                   : `Belum ada jenis aktivitas.${canWrite ? " Klik Tambah Aktivitas untuk menambahkan." : ""}`}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", types.isFetching && "opacity-70")}>
+              <div className={cn("overflow-hidden rounded-xl border border-[#E4E4E7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", types.isFetching && "opacity-70")}>
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-[#F8FAFC]">

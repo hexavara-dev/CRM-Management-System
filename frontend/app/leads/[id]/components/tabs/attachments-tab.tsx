@@ -19,14 +19,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { FormInput } from "@/components/ui/form-input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataTable } from "@/components/ui/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import type { Attachment } from "@/lib/data";
 import { formatDate } from "@/lib/helper";
 import api from "@/lib/api";
@@ -119,8 +113,72 @@ export function AttachmentsTab({
     setIsDialogOpen(false);
   };
 
+  const columns: ColumnDef<Attachment>[] = [
+    {
+      id: "name",
+      header: "Nama Dokumen",
+      cell: ({ row }) => (
+        <div className="flex min-w-56 max-w-80 items-center gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded border bg-muted/30">
+            <FileText className="size-4 text-muted-foreground" />
+          </div>
+          <span className="line-clamp-2 min-w-0 break-words font-medium leading-5" title={row.original.name}>
+            {row.original.name}
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: "category",
+      header: "Kategori",
+      cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground">{row.original.activityLabel ? "Dokumen Aktivitas" : `Dokumen ${entityLabel.charAt(0).toUpperCase()}${entityLabel.slice(1)}`}</span>,
+    },
+    {
+      id: "type",
+      header: "Tipe",
+      cell: ({ row }) => (
+        <Badge variant="secondary" className="px-1.5 text-[10px] font-normal uppercase">
+          {row.original.fileType.split("/").pop()}
+        </Badge>
+      ),
+    },
+    {
+      id: "activity",
+      header: "Aktivitas",
+      cell: ({ row }) => (
+        <span className="block max-w-40 truncate text-muted-foreground" title={row.original.activityLabel ?? "Tidak terkait aktivitas"}>
+          {row.original.activityLabel ?? "-"}
+        </span>
+      ),
+    },
+    { id: "uploadedAt", header: "Tanggal Upload", cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground">{formatDate(row.original.uploadedAt)}</span> },
+    {
+      id: "uploadedBy",
+      header: "Pengunggah",
+      cell: ({ row }) => (
+        <span className="block max-w-36 truncate text-muted-foreground" title={row.original.uploadedByName ?? "Pengunggah tidak tercatat"}>
+          {row.original.uploadedByName ?? "-"}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: () => <span className="block text-right">Aksi</span>,
+      cell: ({ row }) => (
+        <div className="flex justify-end gap-1">
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Preview ${row.original.name}`} title={`Preview ${row.original.name}`} onClick={() => void openPreview(row.original)}>
+            <Eye className="size-3.5" />
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Download ${row.original.name}`} title={`Download ${row.original.name}`} onClick={() => void downloadAttachment(row.original)}>
+            <Download className="size-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-1 flex-col gap-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">
@@ -194,10 +252,10 @@ export function AttachmentsTab({
             <EmptyMedia variant="icon">
               <Paperclip className="size-4" />
             </EmptyMedia>
-            <EmptyTitle>No files attached</EmptyTitle>
+            <EmptyTitle>Belum ada dokumen</EmptyTitle>
             <EmptyDescription>
               {onAddAttachment
-                ? `Upload important documents related to this ${entityLabel} for easy access.`
+                ? `Unggah dokumen penting terkait ${entityLabel} ini agar mudah diakses.`
                 : "Belum ada dokumen. Dokumen yang diunggah saat menambah aktivitas akan muncul di sini."}
             </EmptyDescription>
           </EmptyHeader>
@@ -207,94 +265,18 @@ export function AttachmentsTab({
               size="sm"
               onClick={() => setIsDialogOpen(true)}
             >
-              Upload first file
+              Unggah dokumen pertama
             </Button>
           )}
         </Empty>
       ) : (
-        <div className="rounded-lg border bg-background overflow-hidden">
-          <Table className="min-w-[980px] table-fixed">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[30%]">Nama Dokumen</TableHead>
-                <TableHead className="w-[12%]">Kategori</TableHead>
-                <TableHead className="w-[9%]">Tipe</TableHead>
-                <TableHead className="w-[16%]">Aktivitas</TableHead>
-                <TableHead className="w-[12%]">Tanggal Upload</TableHead>
-                <TableHead className="w-[13%]">Pengunggah</TableHead>
-                <TableHead className="w-[8%] text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {attachments.map((attachment) => (
-                <TableRow key={attachment.id} className="group">
-                  <TableCell className="max-w-0">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <div className="size-8 rounded border bg-muted/30 flex items-center justify-center shrink-0">
-                        <FileText className="size-4 text-muted-foreground" />
-                      </div>
-                      <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-5">
-                        {attachment.name}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {attachment.activityLabel ? "Dokumen Aktivitas" : "Dokumen Lead"}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="secondary"
-                      className="text-[10px] font-normal uppercase px-1.5"
-                    >
-                      {attachment.fileType.split("/").pop()}
-                    </Badge>
-                  </TableCell>
-                  <TableCell
-                    className="text-xs text-muted-foreground"
-                    title={attachment.activityLabel ?? "Tidak terkait aktivitas"}
-                  >
-                    {attachment.activityLabel ?? "-"}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {formatDate(attachment.uploadedAt)}
-                  </TableCell>
-                  <TableCell
-                    className="text-xs text-muted-foreground"
-                    title={attachment.uploadedByName ?? "Pengunggah tidak tercatat"}
-                  >
-                    {attachment.uploadedByName ?? "-"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Preview ${attachment.name}`}
-                        title={`Preview ${attachment.name}`}
-                        onClick={() => void openPreview(attachment)}
-                      >
-                        <Eye className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Download ${attachment.name}`}
-                        title={`Download ${attachment.name}`}
-                        onClick={() => void downloadAttachment(attachment)}
-                      >
-                        <Download className="size-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columns={columns}
+          data={attachments}
+          showColumnSelector={false}
+          className="flex flex-1 flex-col gap-2"
+          tableContainerClassName="flex-1 [&_th]:!px-2.5 [&_td]:!px-2.5 [&_td]:!py-2 [&_th]:!text-[11px] [&_td]:!text-xs"
+        />
       )}
 
       <Dialog

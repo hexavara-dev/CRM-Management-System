@@ -1,62 +1,47 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { PipelineStage } from "@/hooks/use-pipeline-stages";
 import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
 import { useLeads } from "@/hooks/use-leads";
-import { isLeadEvidenceGrandfathered } from "@/app/leads/components/lead-stage-evidence-dialog";
+import { leadStageMoveState, useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
 import api from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
 import type { Activity, Attachment } from "@/lib/data";
 import type { Lead } from "@/types/lead";
 import {
-  Check,
   CalendarDays,
   ClipboardList,
-  Eye,
   FileText,
   Info,
   Layers3,
-  Loader2,
   MapPin,
-  Paperclip,
   Pencil,
   Phone,
   Plus,
   RefreshCw,
-  Trash2,
-  Upload,
+  Tag,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ActivityTimelineTab } from "./activity-timeline-tab";
+import { ActivityFormDialog, type ActivityFormValues } from "@/components/activity/activity-form-dialog";
+import { formatViewingTimeRange, getViewingProjectName, getViewingSalesName } from "@/lib/viewing-display";
+import { LEAD_LABEL_ICONS } from "@/app/crm-configuration/leads-label/label-icons";
+import { activityColor, type LeadActivityType, useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
 
 const formatDate = (value?: string) =>
   value
@@ -66,14 +51,6 @@ const formatDate = (value?: string) =>
         year: "numeric",
       }).format(new Date(value))
     : "-";
-
-const ACTIVITY_FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
-const ACTIVITY_FILE_MAX_BYTES = 10 * 1024 * 1024;
-
-const formatFileSize = (bytes: number) =>
-  bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 /** Tanggal aktivitas yang dipilih user; data lama (tanpa activityDate) memakai waktu input. */
 function activityEffectiveDate(activity: {
@@ -106,15 +83,36 @@ function timelineActivityType(type: string): Activity["type"] {
   if (normalized.includes("penawaran") || normalized.includes("proposal")) return "penawaran";
   if (normalized.includes("registration")) return "registration";
   if (normalized.includes("conversion")) return "conversion";
+  if (normalized === "stage_changed" || normalized.startsWith("lost_")) return normalized as Activity["type"];
   return normalized === "note" ? "note" : "comment";
 }
 
+type ActivityTypeMap = Map<string, LeadActivityType>;
+
 /** Label ringkas jenis aktivitas, dipakai juga oleh kolom "Aktivitas" di tab Documents. */
-export function activityTypeLabel(type: string) {
-  return activityPresentation(type).label;
+export function activityTypeLabel(type: string, types?: ActivityTypeMap) {
+  return activityPresentation(type, types).label;
 }
 
-function activityPresentation(type: string) {
+/**
+ * Tampilan jenis aktivitas. Aktivitas baru menyimpan ID dari konfigurasi Leads Activity;
+ * data lama dan aktivitas sistem (stage_changed, registration, ...) memakai pemetaan bawaan.
+ */
+function activityPresentation(type: string, types?: ActivityTypeMap): {
+  label: string;
+  icon: LucideIcon;
+  iconClass: string;
+  colors?: { text: string; bg: string };
+} {
+  const configured = types?.get(type);
+  if (configured) {
+    return {
+      label: configured.name,
+      icon: LEAD_LABEL_ICONS[configured.icon] ?? Tag,
+      iconClass: "",
+      colors: activityColor(configured.color),
+    };
+  }
   const normalized = type.toLowerCase();
   if (
     normalized.includes("visit") ||
@@ -149,11 +147,37 @@ function activityPresentation(type: string) {
       iconClass: "bg-primary-surface text-primary",
     };
   }
+  const known: Record<string, string> = {
+    registration: "Registrasi",
+    stage_changed: "Perubahan Fase",
+    conversion: "Konversi Lead",
+    archive: "Arsip",
+  };
   return {
-    label: normalized.includes("note") ? "Catatan" : type,
+    label: normalized.includes("note") ? "Catatan" : known[normalized] ?? type.replaceAll("_", " "),
     icon: ClipboardList,
     iconClass: "bg-neutral-focus text-ink-secondary",
   };
+}
+
+/** Ikon info yang menampilkan penjelasan saat di-hover, di-fokus, atau diklik. */
+export function InfoHint({ text }: { text: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Informasi"
+          className="inline-flex size-5 cursor-help items-center justify-center rounded-full text-primary transition-colors hover:bg-primary-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1769FF]/40"
+        >
+          <Info className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-64 text-xs leading-5">
+        {text}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 function PanelTitle({
@@ -166,7 +190,7 @@ function PanelTitle({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="mb-4 flex items-center justify-between gap-3">
       <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
         <Icon className="size-4 text-primary" />
         {title}
@@ -191,16 +215,11 @@ export function ActivitiesTab({
 }) {
   const [filter, setFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
-  const [activityType, setActivityType] = useState("follow-up");
-  const [activityDescription, setActivityDescription] = useState("");
+  // Nilai awal dialog (mis. "Edit Catatan" mengisi jenis Catatan + isi catatan terakhir).
+  const [addSeed, setAddSeed] = useState<{ typeId?: string; description?: string }>({});
+  const activityTypes = useLeadActivityTypeCatalog();
   const [targetStageId, setTargetStageId] = useState("");
-  const [pendingStage, setPendingStage] = useState<PipelineStage>();
-  const [evidenceFiles, setEvidenceFiles] = useState<Record<string, File>>({});
   const [saving, setSaving] = useState(false);
-  const [activityDate, setActivityDate] = useState<Date>(() => new Date());
-  const [activityStageId, setActivityStageId] = useState("");
-  const [activityFiles, setActivityFiles] = useState<File[]>([]);
-  const activityFileInput = useRef<HTMLInputElement>(null);
   const [previewFile, setPreviewFile] = useState<{
     name: string;
     type: string;
@@ -208,7 +227,13 @@ export function ActivitiesTab({
   } | null>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { setLeadStage } = useLeads();
+  const { transitionLeadStage, transitionLeadStageWithViewing, isTransitioningStage } = useLeads();
+  const stageMove = useLeadStageMove({
+    stages: stages.filter((stage) => stage.isActive),
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    saving: isTransitioningStage,
+  });
 
   const activities = useMemo(
     () =>
@@ -221,12 +246,8 @@ export function ActivitiesTab({
     filter === "all"
       ? activities
       : activities.filter(
-          (activity) => activityTypeLabel(activity.activityType) === filter,
+          (activity) => activityTypeLabel(activity.activityType, activityTypes.byId) === filter,
         );
-  const count = (types: string[]) =>
-    activities.filter((activity) =>
-      types.some((type) => activity.activityType.toLowerCase().includes(type)),
-    ).length;
   const viewingsByDate = [...(lead.viewings ?? [])].sort(
     (a, b) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt),
   );
@@ -241,41 +262,8 @@ export function ActivitiesTab({
   const activeStages = stages
     .filter((stage) => stage.isActive)
     .sort((a, b) => a.position - b.position);
-  const requiredEvidence =
-    pendingStage?.evidences.filter((item) => item.isRequired) ?? [];
-
-  const resetActivityForm = () => {
-    setActivityType("follow-up");
-    setActivityDescription("");
-    setActivityDate(new Date());
-    setActivityStageId("");
-    setActivityFiles([]);
-  };
-
-  const addActivityFiles = (incoming: FileList | File[] | null) => {
-    if (!incoming) return;
-    const accepted: File[] = [];
-    for (const file of Array.from(incoming)) {
-      if (!ACTIVITY_FILE_TYPES.includes(file.type)) {
-        toast.error(`${file.name}: format file tidak didukung.`);
-      } else if (file.size > ACTIVITY_FILE_MAX_BYTES) {
-        toast.error(`${file.name}: ukuran file maksimal 10 MB.`);
-      } else {
-        accepted.push(file);
-      }
-    }
-    if (accepted.length)
-      setActivityFiles((current) => [...current, ...accepted]);
-  };
-
-  const previewActivityFile = (file: File) => {
-    if (previewFile) URL.revokeObjectURL(previewFile.url);
-    setPreviewFile({
-      name: file.name,
-      type: file.type,
-      url: URL.createObjectURL(file),
-    });
-  };
+  const stageState = (stage: PipelineStage) =>
+    leadStageMoveState(lead, stage, activeStages);
 
   const previewActivityAttachment = async (attachment: NonNullable<Lead["attachments"]>[number]) => {
     try {
@@ -298,30 +286,23 @@ export function ActivitiesTab({
     setPreviewFile(null);
   };
 
-  const submitActivity = async () => {
-    if (!activityDescription.trim()) return;
-    const selectedStage = activityStageId
-      ? activeStages.find((item) => item.id === activityStageId)
+  const submitActivity = async (values: ActivityFormValues) => {
+    const selectedStage = values.stageId
+      ? activeStages.find((item) => item.id === values.stageId)
       : undefined;
-    if (selectedStage?.evidences.some((item) => item.isRequired) && !isLeadEvidenceGrandfathered(lead, selectedStage, activeStages)) {
-      toast.error(
-        `${selectedStage.name} membutuhkan evidence. Pindahkan fase lewat panel Fase di samping.`,
-      );
-      return;
-    }
     setSaving(true);
     const uploadedIds: string[] = [];
     let createdActivityId: string | undefined;
     let uploading = false;
     try {
       const created = await onAddActivity({
-        type: activityType,
-        description: activityDescription.trim(),
-        activityDate: activityDate.toISOString(),
+        type: values.typeId,
+        description: values.description,
+        activityDate: values.activityDate.toISOString(),
       });
       createdActivityId = created?.id;
       uploading = true;
-      for (const file of activityFiles) {
+      for (const file of values.files) {
         const form = new FormData();
         form.append("name", file.name);
         if (createdActivityId) form.append("activityId", createdActivityId);
@@ -334,23 +315,17 @@ export function ActivitiesTab({
           uploadedIds.push(response.data.attachment.id);
         }
       }
-      if (selectedStage && selectedStage.id !== lead.stageId) {
-        await setLeadStage({
-          id: lead.id,
-          stageName: selectedStage.name,
-          evidenceAttachmentIds: [],
-        });
-        await queryClient.invalidateQueries({ queryKey: ["lead", lead.id] });
-        toast.success(`Fase Lead diubah ke ${selectedStage.name}.`);
-      }
       if (uploadedIds.length) {
         await queryClient.invalidateQueries({ queryKey: ["lead"] });
         toast.success(
           `${uploadedIds.length} dokumen ditambahkan ke tab Documents.`,
         );
       }
-      resetActivityForm();
-      setAddOpen(false);
+      // Pindah fase memakai alur yang sama dengan Pipeline (evidence & jadwal survey).
+      if (selectedStage && selectedStage.id !== lead.stageId) {
+        void stageMove.requestMove(lead, selectedStage);
+      }
+      return true;
     } catch (error) {
       await Promise.all(
         uploadedIds.map((id) =>
@@ -371,108 +346,43 @@ export function ActivitiesTab({
           ),
         );
       }
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
   const openNoteEditor = () => {
-    setActivityType("note");
-    setActivityDescription(latestNote?.content ?? "");
+    setAddSeed({
+      typeId: activityTypes.active.find((type) => /catatan|note/i.test(type.name))?.id,
+      description: latestNote?.content ?? "",
+    });
     setAddOpen(true);
   };
 
   const requestStageChange = () => {
     const stage = activeStages.find((item) => item.id === targetStageId);
     if (!stage || stage.id === lead.stageId) return;
-    if (stage.evidences.some((item) => item.isRequired) && !isLeadEvidenceGrandfathered(lead, stage, activeStages)) {
-      setEvidenceFiles({});
-      setPendingStage(stage);
-      return;
-    }
-    void changeStage(stage, []).catch(() => undefined);
+    setTargetStageId("");
+    void stageMove.requestMove(lead, stage);
   };
 
-  const changeStage = async (stage: PipelineStage, attachmentIds: string[]) => {
-    setSaving(true);
-    try {
-      await setLeadStage({
-        id: lead.id,
-        stageName: stage.name,
-        evidenceAttachmentIds: attachmentIds,
-      });
-      toast.success(`Fase Lead diubah ke ${stage.name}.`);
-      setTargetStageId("");
-      setPendingStage(undefined);
-      setEvidenceFiles({});
-    } catch (error) {
-      await Promise.all(
-        attachmentIds.map((id) =>
-          api.delete(`/api/attachment/${id}`).catch(() => undefined),
-        ),
-      );
-      throw error;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const uploadEvidenceAndMove = async () => {
-    if (
-      !pendingStage ||
-      requiredEvidence.some((item) => !evidenceFiles[item.id ?? item.name])
-    )
-      return;
-    setSaving(true);
-    const ids: string[] = [];
-    try {
-      for (const evidence of requiredEvidence) {
-        const form = new FormData();
-        form.append("document", evidenceFiles[evidence.id ?? evidence.name]);
-        const response = await api.post<{ attachment: { id: string } }>(
-          `/api/lead/${lead.id}/upload`,
-          form,
-        );
-        ids.push(response.data.attachment.id);
-      }
-      await changeStage(pendingStage, ids);
-    } catch (error) {
-      await Promise.all(
-        ids.map((id) =>
-          api.delete(`/api/attachment/${id}`).catch(() => undefined),
-        ),
-      );
-      toast.error(apiErrorMessage(error, "Gagal mengubah fase Lead."));
-      setSaving(false);
-    }
-  };
-
+  // Kartu statistik: total + setiap jenis aktivitas aktif dari konfigurasi (urut sesuai konfigurasi).
   const stats = [
     {
       label: "Total Aktivitas",
       value: activities.length,
-      icon: Layers3,
-      tone: "bg-primary-surface text-primary",
+      icon: Layers3 as LucideIcon,
+      colors: { text: "#1769FF", bg: "#EDF4FF" },
     },
-    {
-      label: "Follow Up (FU)",
-      value: count(["follow", "call", "task"]),
-      icon: Phone,
-      tone: "bg-primary-surface text-[#4F46E5]",
-    },
-    {
-      label: "Penawaran",
-      value: count(["penawaran", "proposal", "quotation"]),
-      icon: ClipboardList,
-      tone: "bg-[#F3E8FF] text-[#9333EA]",
-    },
-    {
-      label: "Visit / Survey",
+    ...activityTypes.active.map((type) => ({
+      label: type.name,
       value:
-        count(["visit", "survey", "meeting"]) + (lead.viewings?.length ?? 0),
-      icon: MapPin,
-      tone: "bg-success-bg text-success",
-    },
+        activities.filter((activity) => activityTypeLabel(activity.activityType, activityTypes.byId) === type.name).length +
+        (/visit|survey/i.test(type.name) ? (lead.viewings?.length ?? 0) : 0),
+      icon: LEAD_LABEL_ICONS[type.icon] ?? Tag,
+      colors: activityColor(type.color),
+    })),
   ];
 
   const timelineActivities = useMemo<Activity[]>(
@@ -480,12 +390,18 @@ export function ActivitiesTab({
       filtered.map((activity) => ({
         id: activity.id,
         type: timelineActivityType(activity.activityType),
+        display: (() => {
+          const configured = activityTypes.byId.get(activity.activityType);
+          if (!configured) return undefined;
+          const colors = activityColor(configured.color);
+          return { label: configured.name, Icon: LEAD_LABEL_ICONS[configured.icon] ?? Tag, color: colors.text, bg: colors.bg };
+        })(),
         description: description(activity),
         entityType: "lead",
         entityId: lead.id,
         createdAt: activityEffectiveDate(activity),
       })),
-    [filtered, lead.id],
+    [filtered, lead.id, activityTypes.byId],
   );
 
   const timelineAttachments = useMemo<Attachment[]>(
@@ -508,11 +424,16 @@ export function ActivitiesTab({
           ? `Aktivitas Lead · ${
               lead.activities?.find(
                 (activity) => activity.id === attachment.leadActivityId,
-              )?.activityType || "Aktivitas"
+              )?.activityType
+                ? activityTypeLabel(
+                    lead.activities.find((activity) => activity.id === attachment.leadActivityId)!.activityType,
+                    activityTypes.byId,
+                  )
+                : "Aktivitas"
             }`
           : undefined,
       })),
-    [lead.activities, lead.attachments, lead.id],
+    [lead.activities, lead.attachments, lead.id, activityTypes.byId],
   );
 
   return (
@@ -523,20 +444,21 @@ export function ActivitiesTab({
           Aktivitas Leads
         </h2>
 
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {stats.map(({ label, value, icon: Icon, tone }) => (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+          {stats.map(({ label, value, icon: Icon, colors }) => (
             <div
               key={label}
               className="flex min-h-[58px] items-center gap-2.5 rounded-md bg-neutral-surface px-3 py-2"
             >
               <span
-                className={`flex size-8 shrink-0 items-center justify-center rounded-md ${tone}`}
+                className="flex size-8 shrink-0 items-center justify-center rounded-md"
+                style={{ color: colors.text, backgroundColor: colors.bg }}
               >
                 <Icon className="size-4" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[10px] text-ink-tertiary">{label}</p>
-                <p className="text-base font-bold leading-5 text-ink">
+                <p className="truncate text-xs text-ink-tertiary">{label}</p>
+                <p className="text-lg font-bold leading-6 text-ink">
                   {value}
                 </p>
               </div>
@@ -544,310 +466,49 @@ export function ActivitiesTab({
           ))}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-ink">
+        <div className="mt-5 mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-ink">
             Timeline Aktivitas
           </h3>
           <div className="flex items-center gap-2">
-            <Select value={filter} onValueChange={setFilter}>
-              <SelectTrigger className="h-8 w-36 text-[10px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua Aktivitas</SelectItem>
-                {[
-                  ...new Set(
-                    activities.map((item) =>
-                      activityTypeLabel(item.activityType),
-                    ),
-                  ),
-                ].map((label) => (
-                  <SelectItem key={label} value={label}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              value={filter === "all" ? undefined : filter}
+              onChange={(next) => setFilter(next ?? "all")}
+              placeholder="Semua Aktivitas"
+              searchPlaceholder="Cari aktivitas..."
+              options={[...new Set(activities.map((item) => activityTypeLabel(item.activityType, activityTypes.byId)))].map((label) => ({ value: label, label }))}
+              triggerClassName="h-9 w-48 bg-white text-sm"
+            />
 
-            <Dialog
-              open={addOpen}
-              onOpenChange={(open) => {
-                setAddOpen(open);
-                if (!open) resetActivityForm();
+            <Button
+              size="sm"
+              className="h-9 text-sm"
+              onClick={() => {
+                setAddSeed({});
+                setAddOpen(true);
               }}
             >
-              <DialogTrigger asChild>
-                <Button size="sm" className="h-8 text-[10px]">
-                  <Plus className="size-3.5" />
-                  Tambah Aktivitas
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
-                <DialogHeader className="shrink-0 border-b px-6 py-3">
-                  <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
-                    <CalendarDays className="size-5 text-primary" />
-                    Tambah Aktivitas
-                  </DialogTitle>
-                  <DialogDescription>
-                    Catat interaksi atau perkembangan terbaru dengan Lead.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-                  <section>
-                    <p className="mb-2 text-xs font-semibold text-ink">
-                      Jenis Aktivitas <span className="text-red-500">*</span>
-                    </p>
-                    <div className="grid grid-cols-4 gap-2">
-                      {[
-                        {
-                          value: "follow-up",
-                          label: "Follow Up (FU)",
-                          icon: Phone,
-                        },
-                        {
-                          value: "penawaran",
-                          label: "Penawaran",
-                          icon: FileText,
-                        },
-                        {
-                          value: "visit",
-                          label: "Visit / Survey",
-                          icon: MapPin,
-                        },
-                        {
-                          value: "note",
-                          label: "Catatan",
-                          icon: ClipboardList,
-                        },
-                      ].map(({ value, label, icon: Icon }) => {
-                        const selected = activityType === value;
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() => setActivityType(value)}
-                            className={`relative flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-lg border px-2 text-center text-xs font-medium transition-colors ${
-                              selected
-                                ? "border-primary bg-primary-surface text-primary"
-                                : "border-primary/30 bg-white text-ink-secondary hover:bg-neutral-surface"
-                            }`}
-                          >
-                            {selected && (
-                              <span className="absolute top-1.5 right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-white">
-                                <Check className="size-2.5" strokeWidth={3} />
-                              </span>
-                            )}
-                            <Icon className="size-5" />
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <section>
-                      <p className="mb-2 text-xs font-semibold text-ink">
-                        Tanggal Aktivitas{" "}
-                        <span className="text-red-500">*</span>
-                      </p>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="h-10 w-full justify-start gap-2 font-normal"
-                          >
-                            <CalendarDays className="size-4 text-ink-tertiary" />
-                            {formatDate(activityDate.toISOString())}
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar
-                            mode="single"
-                            selected={activityDate}
-                            onSelect={(date) => date && setActivityDate(date)}
-                            defaultMonth={activityDate}
-                          />
-                        </PopoverContent>
-                      </Popover>
-                    </section>
-
-                    <section>
-                      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-ink">
-                        Ubah Fase Leads
-                        <span className="font-normal text-ink-tertiary">
-                          (Opsional)
-                        </span>
-                        <Info className="size-3.5 text-primary" />
-                      </p>
-                      <Select
-                        value={activityStageId}
-                        onValueChange={setActivityStageId}
-                      >
-                        <SelectTrigger className="h-10 w-full">
-                          <SelectValue placeholder="Tetap di fase saat ini" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {activeStages
-                            .filter((stage) => stage.id !== lead.stageId)
-                            .map((stage) => (
-                              <SelectItem key={stage.id} value={stage.id}>
-                                {stage.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                      {activityStageId && (
-                        <p className="mt-1 text-[10px] text-ink-tertiary">
-                          {`${lead.stage?.name ?? "-"} → ${
-                            activeStages.find(
-                              (stage) => stage.id === activityStageId,
-                            )?.name ?? ""
-                          }`}
-                        </p>
-                      )}
-                    </section>
-                  </div>
-
-                  <section>
-                    <label
-                      htmlFor="activity-detail"
-                      className="mb-2 block text-xs font-semibold text-ink"
-                    >
-                      Detail Aktivitas <span className="text-red-500">*</span>
-                    </label>
-                    <Textarea
-                      id="activity-detail"
-                      value={activityDescription}
-                      onChange={(event) =>
-                        setActivityDescription(event.target.value)
-                      }
-                      placeholder="Tuliskan detail aktivitas..."
-                      rows={3}
-                      maxLength={500}
-                    />
-                    <p className="mt-1 text-right text-[10px] text-ink-tertiary">
-                      {activityDescription.length} / 500
-                    </p>
-                  </section>
-
-                  <section>
-                    <p className="mb-2 text-xs font-semibold text-ink">
-                      Evidence / Upload
-                    </p>
-                    <input
-                      ref={activityFileInput}
-                      type="file"
-                      multiple
-                      accept=".jpg,.jpeg,.png,.pdf"
-                      className="hidden"
-                      onChange={(event) => {
-                        addActivityFiles(event.target.files);
-                        event.target.value = "";
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => activityFileInput.current?.click()}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        addActivityFiles(event.dataTransfer.files);
-                      }}
-                      className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/50 bg-primary-surface px-4 py-4 text-center transition-colors hover:bg-primary-surface"
-                    >
-                      <Upload className="size-6 text-primary" />
-                      <span className="text-xs font-semibold text-ink">
-                        Klik untuk upload atau tarik file ke sini
-                      </span>
-                      <span className="text-[10px] text-ink-tertiary">
-                        Unggah foto atau dokumen pendukung (JPG, PNG, PDF,
-                        maksimal 10 MB)
-                      </span>
-                    </button>
-
-                    {activityFiles.length > 0 && (
-                      <ul className="mt-2 space-y-2">
-                        {activityFiles.map((file, index) => (
-                          <li
-                            key={`${file.name}-${index}`}
-                            className="flex items-center gap-3 rounded-md border border-neutral-border px-3 py-2"
-                          >
-                            <span
-                              className={`flex size-8 shrink-0 items-center justify-center rounded ${
-                                file.type === "application/pdf"
-                                  ? "bg-danger-bg text-danger"
-                                  : "bg-primary-surface text-primary"
-                              }`}
-                            >
-                              {file.type === "application/pdf" ? (
-                                <FileText className="size-4" />
-                              ) : (
-                                <Paperclip className="size-4" />
-                              )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-medium text-ink">
-                                {file.name}
-                              </p>
-                              <p className="text-[10px] text-ink-tertiary">
-                                {formatFileSize(file.size)}
-                              </p>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-7"
-                              aria-label={`Lihat ${file.name}`}
-                              onClick={() => previewActivityFile(file)}
-                            >
-                              <Eye className="size-4 text-ink-secondary" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-7"
-                              aria-label={`Hapus ${file.name}`}
-                              onClick={() =>
-                                setActivityFiles((current) =>
-                                  current.filter(
-                                    (_, itemIndex) => itemIndex !== index,
-                                  ),
-                                )
-                              }
-                            >
-                              <Trash2 className="size-4 text-danger" />
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                </div>
-
-                <DialogFooter className="mx-0 mb-0 mt-auto shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
-                  <Button variant="outline" onClick={() => setAddOpen(false)}>
-                    Batal
-                  </Button>
-                  <Button
-                    disabled={saving || !activityDescription.trim()}
-                    onClick={submitActivity}
-                  >
-                    {saving ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Plus className="size-4" />
-                    )}
-                    Simpan Aktivitas
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+              <Plus className="size-3.5" />
+              Tambah Aktivitas
+            </Button>
+            <ActivityFormDialog
+              open={addOpen}
+              onOpenChange={setAddOpen}
+              subtitle="Catat interaksi atau perkembangan terbaru dengan Lead."
+              stageLabel="Ubah Fase Leads"
+              stageHint="Opsional. Pilih fase tujuan bila aktivitas ini membuat Lead pindah fase. Fase yang memerlukan dokumen akan meminta bukti diunggah terlebih dahulu."
+              stageOptions={activeStages
+                .filter((stage) => {
+                  const state = stageState(stage);
+                  return state === "allowed" || state === "evidence";
+                })
+                .map((stage) => ({ value: stage.id, label: stage.name }))}
+              currentStageName={lead.stage?.name}
+              initialTypeId={addSeed.typeId}
+              initialDescription={addSeed.description}
+              saving={saving}
+              onSubmit={submitActivity}
+            />
           </div>
         </div>
 
@@ -892,41 +553,36 @@ export function ActivitiesTab({
         />
       </section>
 
-      <aside className="space-y-3 xl:col-span-4">
-        <section className="rounded-lg border border-neutral-border bg-white p-3">
+      <aside className="space-y-4 xl:col-span-4">
+        <section className="rounded-xl border border-neutral-border bg-white p-5">
           <PanelTitle
             icon={RefreshCw}
             title="Ubah Fase Leads"
-            action={<Info className="size-3.5 text-primary" />}
+            action={<InfoHint text="Pindahkan Lead ke fase lain. Hanya fase yang boleh dituju yang ditampilkan; fase yang memerlukan dokumen akan meminta bukti diunggah terlebih dahulu." />}
           />
-          <div className="mb-2 flex items-center gap-2 text-[10px]">
+          <div className="mb-3 flex items-center gap-2 text-sm">
             <span className="text-ink-tertiary">Fase Saat Ini</span>
             <BadgeLike
               label={lead.stage?.name || "-"}
               color={lead.stage?.color || "#667085"}
             />
           </div>
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <Select value={targetStageId} onValueChange={setTargetStageId}>
-              <SelectTrigger className="h-8 text-[10px]">
-                <SelectValue placeholder="Pilih fase..." />
-              </SelectTrigger>
-              <SelectContent>
-                {activeStages.map((stage) => (
-                  <SelectItem
-                    key={stage.id}
-                    value={stage.id}
-                    disabled={stage.id === lead.stageId}
-                  >
-                    {stage.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-[1fr_auto] gap-2.5">
+            <SearchableSelect
+              value={targetStageId || undefined}
+              onChange={(next) => setTargetStageId(next ?? "")}
+              placeholder="Pilih fase..."
+              searchPlaceholder="Cari fase..."
+              clearable={false}
+              options={activeStages
+                .filter((stage) => stageState(stage) && stageState(stage) !== "blocked")
+                .map((stage) => ({ value: stage.id, label: stage.name }))}
+              triggerClassName="h-9 w-full bg-white text-sm"
+            />
             <Button
-              className="h-8 px-3 text-[10px]"
+              className="h-9 px-4 text-sm"
               disabled={
-                !targetStageId || targetStageId === lead.stageId || saving
+                !targetStageId || targetStageId === lead.stageId || saving || isTransitioningStage
               }
               onClick={requestStageChange}
             >
@@ -935,7 +591,7 @@ export function ActivitiesTab({
           </div>
         </section>
 
-        <section className="rounded-lg border border-neutral-border bg-white p-3">
+        <section className="rounded-xl border border-neutral-border bg-white p-5">
           <PanelTitle
             icon={CalendarDays}
             title="Jadwal Visit"
@@ -943,41 +599,42 @@ export function ActivitiesTab({
               <button
                 type="button"
                 onClick={() => router.push("/viewings")}
-                className="text-[9px] font-semibold text-primary"
+                className="text-xs font-semibold text-primary"
               >
                 Lihat Semua
               </button>
             }
           />
           {nextVisit ? (
-            <div className="text-[10px] leading-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-ink">
-                  Visit Lokasi -{" "}
-                  {nextVisit.location?.name || "Lokasi belum ditentukan"}
+            <div className="space-y-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 font-semibold leading-5 text-ink">
+                  {getViewingProjectName(nextVisit)}
+                  {nextVisit.unit?.code && <span className="mt-1 block text-xs font-medium text-ink-tertiary">Unit {nextVisit.unit.code}</span>}
                 </p>
-                <span className="rounded bg-success-bg px-1.5 py-0.5 text-[9px] font-semibold text-success">
+                <span className="shrink-0 rounded-md bg-success-bg px-2 py-0.5 text-xs font-semibold text-success">
                   {nextVisit.status?.name || "Terjadwal"}
                 </span>
               </div>
-              <p className="mt-1 flex items-center gap-1 text-ink-secondary">
-                <CalendarDays className="size-3" />
-                {formatDate(nextVisit.scheduledAt)}
-              </p>
-              <p className="flex items-center gap-1 text-ink-secondary">
-                <UserRound className="size-3" />
-                {lead.customer.firstName} {lead.customer.lastName || ""} (1
-                orang)
-              </p>
+              <div className="space-y-2 border-t border-dashed border-neutral-border pt-3 text-ink-secondary">
+                <p className="flex items-center gap-2">
+                  <CalendarDays className="size-4 text-ink-subtle" />
+                  {formatDate(nextVisit.scheduledAt)} · {formatViewingTimeRange(nextVisit)}
+                </p>
+                <p className="flex items-center gap-2">
+                  <UserRound className="size-4 text-ink-subtle" />
+                  {getViewingSalesName(nextVisit)}
+                </p>
+              </div>
             </div>
           ) : (
-            <p className="text-[10px] text-ink-tertiary">
+            <p className="text-sm text-ink-tertiary">
               Belum ada jadwal visit.
             </p>
           )}
         </section>
 
-        <section className="rounded-lg border border-neutral-border bg-white p-3">
+        <section className="rounded-xl border border-neutral-border bg-white p-5">
           <PanelTitle
             icon={FileText}
             title="Catatan Singkat"
@@ -985,90 +642,20 @@ export function ActivitiesTab({
               <button
                 type="button"
                 onClick={openNoteEditor}
-                className="flex items-center gap-1 text-[9px] font-semibold text-primary"
+                className="flex items-center gap-1 text-xs font-semibold text-primary"
               >
                 <Pencil className="size-3" />
                 Edit
               </button>
             }
           />
-          <p className="text-[10px] leading-4 text-ink-secondary">
+          <p className="text-sm leading-6 text-ink-secondary">
             {latestNote?.content || "Belum ada catatan."}
           </p>
         </section>
       </aside>
 
-      <Dialog
-        open={!!pendingStage}
-        onOpenChange={(open) => !open && !saving && setPendingStage(undefined)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Evidence Wajib</DialogTitle>
-            <DialogDescription>
-              Lengkapi evidence sebelum berpindah ke {pendingStage?.name}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            {requiredEvidence.map((evidence) => {
-              const key = evidence.id ?? evidence.name;
-              const accept = evidence.fileTypes
-                .flatMap(
-                  (type) =>
-                    ({
-                      PDF: [".pdf"],
-                      DOC: [".doc", ".docx"],
-                      IMAGE: [".jpg", ".jpeg", ".png", ".webp"],
-                      SHEET: [".xls", ".xlsx"],
-                    })[type],
-                )
-                .join(",");
-              return (
-                <label key={key} className="block rounded-lg border p-3">
-                  <span className="flex items-center gap-2 text-sm font-semibold">
-                    <Paperclip className="size-4" />
-                    {evidence.name}
-                  </span>
-                  <Input
-                    type="file"
-                    accept={accept}
-                    className="mt-2"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file)
-                        setEvidenceFiles((current) => ({
-                          ...current,
-                          [key]: file,
-                        }));
-                    }}
-                  />
-                </label>
-              );
-            })}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={saving}
-              onClick={() => setPendingStage(undefined)}
-            >
-              Batal
-            </Button>
-            <Button
-              disabled={
-                saving ||
-                requiredEvidence.some(
-                  (item) => !evidenceFiles[item.id ?? item.name],
-                )
-              }
-              onClick={uploadEvidenceAndMove}
-            >
-              {saving && <Loader2 className="size-4 animate-spin" />}
-              Upload & Pindahkan
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {stageMove.dialogs}
     </div>
   );
 }
@@ -1077,7 +664,7 @@ function BadgeLike({ label, color }: { label: string; color: string }) {
   const exactColor = resolvePipelineColor(color, "#667085");
   return (
     <span
-      className="rounded px-1.5 py-0.5 text-[9px] font-semibold"
+      className="rounded-md px-2 py-0.5 text-xs font-semibold"
       style={{
         color: pipelineTextColor(exactColor),
         backgroundColor: exactColor,

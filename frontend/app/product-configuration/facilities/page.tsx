@@ -62,9 +62,9 @@ export default function FacilityConfigurationPage() {
   const show = (column: Column) => !hidden.includes(column);
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader
           title="Konfigurasi Fasilitas"
           breadcrumbs={["Product Management", "Konfigurasi Fasilitas"]}
@@ -81,8 +81,8 @@ export default function FacilityConfigurationPage() {
             ) : undefined
           }
         />
-        <div className="space-y-4 p-4">
-          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          <section className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div className="relative sm:w-80">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
@@ -150,13 +150,13 @@ export default function FacilityConfigurationPage() {
                 {errorMessage(facilities.error, "Gagal memuat fasilitas.")}
               </div>
             ) : rows.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center text-sm text-[#6b6b6b]">
+              <div className="rounded-xl border border-dashed border-[#E4E4E7] py-12 text-center lg:flex-1 text-sm text-[#6b6b6b]">
                 {filtered
                   ? "Tidak ada fasilitas yang cocok dengan filter."
                   : `Belum ada fasilitas.${canWrite ? " Klik Tambah Fasilitas untuk menambahkan." : ""}`}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", facilities.isFetching && "opacity-70")}>
+              <div className={cn("overflow-hidden rounded-xl border border-[#E4E4E7] lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", facilities.isFetching && "opacity-70")}>
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-[#F8FAFC]">

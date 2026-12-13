@@ -2,13 +2,15 @@
 
 import { AddDealDialog } from "@/app/deals/components/add-deal-dialog";
 import { DealsPipelineTab } from "@/app/deals/components/deals-pipeline-tab";
+import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { AppSidebar } from "@/components/Sidebar";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { KpiCard as Kpi } from "@/components/ui/kpi-card";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,83 +18,49 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type DealFilters, useDeals } from "@/hooks/use-deals";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { useProjects } from "@/hooks/use-projects";
+import { useAllProjects } from "@/hooks/use-projects";
 import { useUsers } from "@/hooks/use-users";
 import { formatRupiah } from "@/lib/helper";
 import type { DealPaymentMethod } from "@/types/deal";
 import {
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   CircleDollarSign,
   Columns3,
-  Eye,
   FileText,
   List,
-  type LucideIcon,
-  Pencil,
+  MoreVertical,
   Plus,
   Search,
-  SlidersHorizontal,
   Target,
-  Trash2,
   Trophy,
   X,
 } from "lucide-react";
+import { DataTable } from "@/components/ui/data-table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { WhatsAppLink } from "@/components/ui/whatsapp-link";
+import type { Deal } from "@/types/deal";
+import type { ColumnDef } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 
-const HIDDEN_STAGES_KEY = "deals-pipeline-hidden-stages";
 
 const paymentLabels: Record<DealPaymentMethod, string> = {
   CASH: "Tunai",
   KPR: "KPR",
   KPR_SHARIA: "KPR Syariah",
-};
-
-const dealColumns = [
-  "No.",
-  "Lead/Customer",
-  "Product",
-  "Unit",
-  "Harga Deals",
-  "Pembayaran",
-  "Bank",
-  "Fase Deal",
-  "Assigned Sales",
-  "Last Activity",
-  "Hari",
-  "Actions",
-] as const;
-
-// Lebar eksplisit mencegah teks panjang menggeser atau menutupi data kolom lain.
-const dealColumnWidths: Record<(typeof dealColumns)[number], number> = {
-  "No.": 48,
-  "Lead/Customer": 170,
-  Product: 180,
-  Unit: 135,
-  "Harga Deals": 145,
-  Pembayaran: 120,
-  Bank: 140,
-  "Fase Deal": 170,
-  "Assigned Sales": 160,
-  "Last Activity": 110,
-  Hari: 75,
-  Actions: 105,
 };
 
 const daysSince = (value?: string) =>
@@ -129,55 +97,6 @@ const formatCompactRupiah = (value: number) => {
   return formatRupiah(amount);
 };
 
-const visiblePageNumbers = (page: number, totalPages: number) => {
-  const count = Math.min(5, Math.max(1, totalPages));
-  const first = Math.min(
-    Math.max(1, page - 2),
-    Math.max(1, totalPages - count + 1),
-  );
-  return Array.from({ length: count }, (_, index) => first + index);
-};
-
-function Kpi({
-  title,
-  value,
-  note,
-  Icon,
-  className,
-  iconClassName,
-}: {
-  title: string;
-  value: string | number;
-  note?: string;
-  Icon: LucideIcon;
-  className: string;
-  iconClassName: string;
-}) {
-  return (
-    <Card className={`min-w-0 overflow-hidden border p-2.5 ${className}`}>
-      <div className="flex items-stretch gap-2">
-        <span
-          className={`flex w-9 shrink-0 items-center justify-center self-stretch rounded-lg ${iconClassName}`}
-        >
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">{title}</p>
-          <div className="mt-1 flex min-w-0 items-baseline gap-2">
-            <p className="whitespace-nowrap text-lg font-bold leading-tight text-foreground tabular-nums">
-              {value}
-            </p>
-            {note && (
-              <p className="min-w-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                {note}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-    </Card>
-  );
-}
 
 function FilterLabel({ children }: { children: string }) {
   return (
@@ -193,25 +112,15 @@ export default function DealsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const { deals, pagination, summary, isLoading, deleteDeal, isDeleting } =
+  const { deals, pagination, summary, isLoading, isError, deleteDeal, isDeleting } =
     useDeals(filters);
   const { data: configuredStages = [] } = usePipelineStages("deal");
-  const { data: projects } = useProjects({ page: 1, limit: 100 });
+  const { data: projects, isLoading: projectsLoading } = useAllProjects();
   const { users } = useUsers();
+  const { user } = useAuth();
+  // Sama dengan backend: hapus permanen hanya untuk owner dengan deals.update.
+  const canDeleteDeal = user?.role === "owner" && hasPermission(user, "deals.update");
   const { data: banks = [] } = useFinancingBanks(true);
-  const [hiddenStageIds, setHiddenStageIds] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(HIDDEN_STAGES_KEY);
-      if (saved) setHiddenStageIds(JSON.parse(saved) as string[]);
-    } catch {
-      // abaikan data tersimpan yang rusak
-    }
-  }, []);
-  const updateHiddenStages = (next: string[]) => {
-    setHiddenStageIds(next);
-    window.localStorage.setItem(HIDDEN_STAGES_KEY, JSON.stringify(next));
-  };
   const stages = useMemo(
     () => configuredStages.filter((stage) => stage.isActive),
     [configuredStages],
@@ -230,19 +139,159 @@ export default function DealsPage() {
     ? dealPeriod.to
       ? `${dateLabel(dealPeriod.from)} – ${dateLabel(dealPeriod.to)}`
       : dateLabel(dealPeriod.from)
-    : "Pilih rentang tanggal";
-  const currentPage = pagination?.page ?? 1;
-  const totalPages = Math.max(1, pagination?.totalPages ?? 1);
-  const totalDeals = pagination?.total ?? 0;
-  const pageStart =
-    totalDeals === 0 ? 0 : (currentPage - 1) * (pagination?.limit ?? 10) + 1;
-  const pageEnd =
-    deals.length === 0 ? 0 : Math.min(totalDeals, pageStart + deals.length - 1);
+    : "Semua Periode";
+  const columns = useMemo<ColumnDef<Deal>[]>(
+    () => [
+      {
+        id: "customer",
+        header: "Nama Customer",
+        size: 160,
+        cell: ({ row }) => {
+          const customer = row.original.lead?.customer;
+          const name = customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "-";
+          return (
+            <div className="space-y-0.5">
+              <Link
+                href={`/deals/${row.original.id}`}
+                className="block break-words font-semibold text-ink hover:text-primary"
+              >
+                {name}
+              </Link>
+              <WhatsAppLink phone={customer?.phoneNumber} />
+            </div>
+          );
+        },
+      },
+      {
+        id: "product",
+        header: "Product",
+        size: 190,
+        cell: ({ row }) => {
+          const product = row.original.unit?.variant.product.name;
+          return product ? (
+            <span title={product} className="block max-w-full truncate rounded-md bg-primary-surface px-2 py-1 text-[11px] font-medium text-primary">
+              {product}
+            </span>
+          ) : (
+            <span>-</span>
+          );
+        },
+      },
+      {
+        id: "unit",
+        header: "Unit",
+        size: 120,
+        cell: ({ row }) => (
+          <span className="block break-words">{row.original.unit?.code ?? "-"}</span>
+        ),
+      },
+      {
+        id: "amount",
+        header: "Harga Deals",
+        size: 130,
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap font-semibold text-ink">
+            {formatRupiah(row.original.amount ?? row.original.expectedAmount ?? 0)}
+          </span>
+        ),
+      },
+      {
+        id: "payment",
+        header: "Pembayaran",
+        size: 120,
+        cell: ({ row }) => (
+          <div className="space-y-1">
+            <Badge variant="secondary" className="px-1.5 py-0.5 text-[10px]">
+              {paymentLabels[row.original.paymentMethod]}
+            </Badge>
+            {row.original.paymentMethod !== "CASH" && row.original.bankName && (
+              <p className="break-words text-[10px] text-muted-foreground">{row.original.bankName}</p>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "stage",
+        header: "Fase Deal",
+        size: 140,
+        cell: ({ row }) => (
+          <Badge
+            colorHex={row.original.stage?.color ?? "#64748B"}
+            className="max-w-full truncate px-1.5 py-0.5 text-[10px]"
+            title={row.original.stage?.name}
+          >
+            {row.original.stage?.name || "Belum ditentukan"}
+          </Badge>
+        ),
+      },
+      {
+        id: "assignedSales",
+        header: "Assigned Sales",
+        size: 130,
+        cell: ({ row }) => (
+          <span className="block break-words">
+            {row.original.assignedUser?.name || row.original.assignedUser?.email || "-"}
+          </span>
+        ),
+      },
+      {
+        id: "lastUpdate",
+        header: "Last Update",
+        size: 90,
+        cell: ({ row }) => {
+          const days = daysSince(row.original.lastActivityAt);
+          return (
+            <span
+              className="whitespace-nowrap font-semibold text-ink"
+              title={row.original.lastActivityAt ? dateLabel(new Date(row.original.lastActivityAt)) : undefined}
+            >
+              {days === null ? "-" : `${days} hari`}
+            </span>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-center">Action</div>,
+        size: 64,
+        cell: ({ row }) => {
+          const deal = row.original;
+          return (
+            <div className="flex justify-center">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="size-8" aria-label="Aksi Deal">
+                    <MoreVertical className="h-4 w-4 text-ink" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => router.push(`/deals/${deal.id}`)}>Lihat Detail</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => router.push(`/deals/${deal.id}?edit=1`)}>Ubah Deal</DropdownMenuItem>
+                  {canDeleteDeal && (
+                    <DropdownMenuItem
+                      className="text-danger"
+                      onSelect={() => {
+                        setRemoveId(deal.id);
+                        setConfirmation("");
+                      }}
+                    >
+                      Hapus Permanen
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    [canDeleteDeal, router],
+  );
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0 min-w-0">
+      <SidebarInset className="w-0 min-w-0 lg:min-h-0">
         <PageHeader
           title="Deals"
           actions={
@@ -273,18 +322,6 @@ export default function DealsPage() {
                 Pipeline
               </TabsTrigger>
             </TabsList>
-            <section className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-              <h2 className="text-base font-semibold">
-                {tab === "list" ? "Deals Management" : "Deals Pipeline"}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {tab === "list"
-                  ? "Kelola dan pantau progres transaksi dari Lead yang telah dikonversi."
-                  : "Pantau progres penjualan (deals) berdasarkan fase transaksi."}
-              </p>
-              </div>
-            </section>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <Kpi
                 title="Total Deals"
@@ -324,465 +361,167 @@ export default function DealsPage() {
                 iconClassName="bg-rose-100 text-rose-600"
               />
             </div>
-            <div
-              className={`min-w-0 grid items-start gap-3 rounded-xl border border-neutral-border bg-white p-3 sm:grid-cols-2 [&>div]:min-w-0 ${
-                tab === "list"
-                  ? "xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.5fr)_repeat(5,minmax(0,1fr))]"
-                  : "xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))_minmax(0,auto)]"
-              } xl:[&_[data-slot=select-trigger]]:h-8 xl:[&_[data-slot=select-trigger]]:text-xs xl:[&_[data-slot=input]]:h-8 xl:[&_[data-slot=input]]:text-xs`}
-            >
-              <div className="relative pt-[21px]">
-                <Search className="absolute left-3 top-[31px] size-4 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter")
-                      updateFilters({ search: search.trim() || undefined });
-                  }}
-                  placeholder="Cari nama customer atau nomor HP…"
-                />
-              </div>
-              <div>
-                <FilterLabel>Periode Deal</FilterLabel>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full justify-start font-normal"
-                    >
-                      <CalendarDays className="mr-2 size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 truncate">{periodLabel}</span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-0">
-                    <Calendar
-                      mode="range"
-                      numberOfMonths={2}
-                      selected={dealPeriod}
-                      onSelect={(range) =>
-                        updateFilters({
-                          startDate: range?.from
-                            ? dateValue(range.from)
-                            : undefined,
-                          endDate: range?.to ? dateValue(range.to) : undefined,
-                        })
-                      }
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
-              <div>
-                <FilterLabel>Product</FilterLabel>
-                <Select
-                  value={filters.projectId ?? "all"}
-                  onValueChange={(value) =>
-                    updateFilters({
-                      projectId: value === "all" ? undefined : value,
-                    })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Semua Product" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Product</SelectItem>
-                    {projects?.data.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {tab === "list" && (
+            {/* Satu kartu berisi judul, filter, dan isi tab — sama dengan halaman Leads. */}
+            <Card className="gap-3 rounded-xl px-4 py-3 shadow-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+              <section>
                 <div>
-                  <FilterLabel>Fase Deal</FilterLabel>
-                  <Select
-                    value={filters.stageId ?? "all"}
-                    onValueChange={(value) =>
-                      updateFilters({
-                        stageId: value === "all" ? undefined : value,
-                      })
-                    }
-                  >
-                    <SelectTrigger aria-label="Fase Deal dari konfigurasi pipeline">
-                      <SelectValue placeholder="Semua Fase" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Fase</SelectItem>
-                      {stages.map((stage) => (
-                        <SelectItem key={stage.id} value={stage.id}>
-                          {stage.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <h2 className="text-lg font-semibold">
+                  {tab === "list" ? "Deals Management" : "Deals Pipeline"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {tab === "list"
+                    ? "Kelola dan pantau progres transaksi dari Lead yang telah dikonversi."
+                    : "Pantau progres penjualan (deals) berdasarkan fase transaksi."}
+                </p>
                 </div>
-              )}
-              <div>
-                <FilterLabel>Jenis Pembayaran</FilterLabel>
-                <Select
-                  value={filters.paymentMethod ?? "all"}
-                  onValueChange={(value) =>
-                    updateFilters({
-                      paymentMethod:
-                        value === "all"
-                          ? undefined
-                          : (value as DealPaymentMethod),
-                    })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Semua Jenis" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Jenis</SelectItem>
-                    <SelectItem value="CASH">Tunai</SelectItem>
-                    <SelectItem value="KPR">KPR</SelectItem>
-                    <SelectItem value="KPR_SHARIA">KPR Syariah</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <FilterLabel>Bank</FilterLabel>
-                <Select
-                  value={filters.bankName ?? "all"}
-                  onValueChange={(value) =>
-                    updateFilters({
-                      bankName: value === "all" ? undefined : value,
-                    })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Semua Bank" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Bank</SelectItem>
-                    {banks.map((bank) => (
-                      <SelectItem key={bank.id} value={bank.name}>
-                        {bank.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <FilterLabel>Assigned Sales</FilterLabel>
-                <Select
-                  value={filters.assignedUserId ?? "all"}
-                  onValueChange={(value) =>
-                    updateFilters({
-                      assignedUserId: value === "all" ? undefined : value,
-                    })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Semua Sales" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Sales</SelectItem>
-                    {users.map((user) => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.name || user.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {tab === "pipeline" && (
-                <div className="pt-[21px]">
+              </section>
+              <div
+                className={`min-w-0 grid items-start gap-2 sm:grid-cols-2 [&>div]:min-w-0 ${
+                  tab === "list"
+                    ? "lg:grid-cols-3 xl:grid-cols-[minmax(220px,1.6fr)_repeat(6,minmax(130px,1fr))]"
+                    : "lg:grid-cols-3 xl:grid-cols-[minmax(220px,1.6fr)_repeat(5,minmax(130px,1fr))]"
+                }`}
+              >
+                <div>
+                  <p aria-hidden="true" className="invisible mb-1 block text-xs font-medium">Pencarian</p>
+                  <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="h-9 pl-9 text-sm"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter")
+                        updateFilters({ search: search.trim() || undefined });
+                    }}
+                    placeholder="Cari nama atau nomor HP..."
+                  />
+                  </div>
+                </div>
+                <div>
+                  <FilterLabel>Product</FilterLabel>
+                  <SearchableSelect
+                    value={filters.projectId}
+                    onChange={(value) => updateFilters({ projectId: value })}
+                    placeholder="Semua Product"
+                    options={(projects?.data ?? []).map((project) => ({ value: project.id, label: project.name }))}
+                    loading={projectsLoading}
+                    searchPlaceholder="Cari product..."
+                    triggerClassName="h-9 text-sm"
+                  />
+                </div>
+                {tab === "list" && (
+                  <div>
+                    <FilterLabel>Fase Deal</FilterLabel>
+                    <SearchableSelect
+                      value={filters.stageId}
+                      onChange={(value) => updateFilters({ stageId: value })}
+                      placeholder="Semua Fase"
+                      options={stages.map((stage) => ({ value: stage.id, label: stage.name }))}
+                      searchPlaceholder="Cari fase..."
+                      triggerClassName="h-9 text-sm"
+                    />
+                  </div>
+                )}
+                <div>
+                  <FilterLabel>Jenis Pembayaran</FilterLabel>
+                  <SearchableSelect
+                    value={filters.paymentMethod}
+                    onChange={(value) => updateFilters({ paymentMethod: value as DealPaymentMethod | undefined })}
+                    placeholder="Semua Jenis"
+                    options={Object.entries(paymentLabels).map(([value, label]) => ({ value, label }))}
+                    searchPlaceholder="Cari jenis..."
+                    triggerClassName="h-9 text-sm"
+                  />
+                </div>
+                <div>
+                  <FilterLabel>Bank</FilterLabel>
+                  <SearchableSelect
+                    value={filters.bankName}
+                    onChange={(value) => updateFilters({ bankName: value })}
+                    placeholder="Semua Bank"
+                    options={banks.map((bank) => ({ value: bank.name, label: bank.name }))}
+                    searchPlaceholder="Cari bank..."
+                    triggerClassName="h-9 text-sm"
+                  />
+                </div>
+                <div>
+                  <FilterLabel>Assigned Sales</FilterLabel>
+                  <SearchableSelect
+                    value={filters.assignedUserId}
+                    onChange={(value) => updateFilters({ assignedUserId: value })}
+                    placeholder="Semua Sales"
+                    options={users.map((item) => ({ value: item.id, label: item.name || item.email }))}
+                    searchPlaceholder="Cari sales..."
+                    triggerClassName="h-9 text-sm"
+                  />
+                </div>
+                <div>
+                  <FilterLabel>Periode Deal</FilterLabel>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
                         type="button"
                         variant="outline"
-                        title="Pilih kolom fase yang ditampilkan"
-                        className="h-8 text-xs"
+                        title="Periode Deal (tanggal deal dibuat)"
+                        className="h-9 w-full justify-start text-sm font-normal"
                       >
-                        <SlidersHorizontal className="size-4" />
-                        Columns
+                        <CalendarDays className="mr-2 size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 truncate">{periodLabel}</span>
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-56 space-y-1 p-2">
-                      <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
-                        Kolom fase yang ditampilkan
-                      </p>
-                      {stages.map((stage) => {
-                        const visible = !hiddenStageIds.includes(stage.id);
-                        const onlyVisible =
-                          visible && stages.length - hiddenStageIds.length <= 1;
-                        return (
-                          <label
-                            key={stage.id}
-                            className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted"
-                          >
-                            <Checkbox
-                              checked={visible}
-                              disabled={onlyVisible}
-                              onCheckedChange={(checked) =>
-                                updateHiddenStages(
-                                  checked
-                                    ? hiddenStageIds.filter((id) => id !== stage.id)
-                                    : [...hiddenStageIds, stage.id],
-                                )
-                              }
-                            />
-                            {stage.name}
-                          </label>
-                        );
-                      })}
+                    <PopoverContent align="start" className="w-auto p-0">
+                      <Calendar
+                        mode="range"
+                        numberOfMonths={2}
+                        selected={dealPeriod}
+                        onSelect={(range) =>
+                          updateFilters({
+                            startDate: range?.from
+                              ? dateValue(range.from)
+                              : undefined,
+                            endDate: range?.to ? dateValue(range.to) : undefined,
+                          })
+                        }
+                      />
                     </PopoverContent>
                   </Popover>
                 </div>
-              )}
-            </div>
-            <TabsContent value="list" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-              <Card className="rounded-xl border border-neutral-border py-0 shadow-none lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-                <div className="overflow-auto lg:min-h-0 lg:flex-1">
-                  <table className="w-full min-w-[1558px] table-fixed text-xs">
-                    <colgroup>
-                      {dealColumns.map((title) => (
-                        <col key={title} style={{ width: dealColumnWidths[title] }} />
-                      ))}
-                    </colgroup>
-                    <thead className="border-b bg-surface text-left text-xs text-muted-foreground">
-                      <tr>
-                        {dealColumns.map((title) => (
-                          <th
-                            key={title}
-                            className="overflow-hidden whitespace-nowrap px-1.5 py-1.5 text-[10px] font-medium"
-                          >
-                            {title}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {isLoading ? (
-                        <tr>
-                          <td colSpan={12} className="p-10 text-center">
-                            Memuat Deals…
-                          </td>
-                        </tr>
-                      ) : !deals.length ? (
-                        <tr>
-                          <td
-                            colSpan={12}
-                            className="p-10 text-center text-muted-foreground"
-                          >
-                            Tidak ada Deal yang cocok.
-                          </td>
-                        </tr>
-                      ) : (
-                        deals.map((deal, index) => {
-                          const customer = deal.lead?.customer;
-                          const days = daysSince(deal.lastActivityAt);
-                          return (
-                            <tr
-                              key={deal.id}
-                              className="border-b last:border-0 hover:bg-muted/30"
-                            >
-                              <td className="px-1.5 py-1.5 text-[11px]">
-                                {((pagination?.page ?? 1) - 1) *
-                                  (pagination?.limit ?? 10) +
-                                  index +
-                                  1}
-                              </td>
-                              <td className="px-1.5 py-1.5 align-top text-[11px]">
-                                {customer && deal.leadId ? (
-                                  <Link
-                                    href={`/deals/${deal.id}`}
-                                    className="block truncate font-medium hover:text-primary hover:underline"
-                                    title="Buka detail Deal"
-                                  >
-                                    {`${customer.firstName} ${customer.lastName ?? ""}`.trim()}
-                                  </Link>
-                                ) : (
-                                  <p className="truncate font-medium">-</p>
-                                )}
-                                <p className="whitespace-nowrap text-[10px] text-muted-foreground">
-                                  {customer?.phoneNumber || "-"}
-                                </p>
-                              </td>
-                              <td className="px-1.5 py-1.5 text-[11px]">
-                                <Badge variant="secondary" className="max-w-full truncate px-1.5 py-0.5 text-[10px]" title={deal.unit?.variant.product.name}>
-                                  {deal.unit?.variant.product.name ?? "-"}
-                                </Badge>
-                              </td>
-                              <td className="whitespace-nowrap px-1.5 py-1.5 align-top text-[11px]">
-                                {deal.unit?.code ?? "-"}
-                              </td>
-                              <td className="whitespace-nowrap px-1.5 py-1.5 text-[11px] font-medium">
-                                {formatRupiah(
-                                  deal.amount ?? deal.expectedAmount ?? 0,
-                                )}
-                              </td>
-                              <td className="px-1.5 py-1.5">
-                                <Badge variant="secondary" className="px-1.5 py-0.5 text-[10px]">
-                                  {paymentLabels[deal.paymentMethod]}
-                                </Badge>
-                              </td>
-                              <td className="truncate px-1.5 py-1.5 text-[11px]">
-                                {deal.paymentMethod === "CASH"
-                                  ? "-"
-                                  : deal.bankName || "-"}
-                              </td>
-                              <td className="px-1.5 py-1.5">
-                                <Badge
-                                  colorHex={deal.stage?.color ?? "#64748B"}
-                                  className="max-w-full truncate px-1.5 py-0.5 text-[10px]"
-                                  title={deal.stage?.name}
-                                >
-                                  {deal.stage?.name || "Belum ditentukan"}
-                                </Badge>
-                              </td>
-                              <td className="truncate px-1.5 py-1.5 align-top text-[11px]" title={deal.assignedUser?.name || deal.assignedUser?.email}>
-                                {deal.assignedUser?.name ||
-                                  deal.assignedUser?.email ||
-                                  "-"}
-                              </td>
-                              <td className="whitespace-nowrap px-1.5 py-1.5 text-[11px]">
-                                {deal.lastActivityAt
-                                  ? new Date(
-                                      deal.lastActivityAt,
-                                    ).toLocaleDateString("id-ID")
-                                  : "-"}
-                              </td>
-                              <td className="whitespace-nowrap px-1.5 py-1.5 align-top text-[11px]">
-                                {days === null ? "-" : `${days} hari`}
-                              </td>
-                              <td className="px-1 py-1.5">
-                                <div className="flex gap-0.5">
-                                  <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    aria-label="Lihat detail Deal"
-                                    onClick={() =>
-                                      router.push(`/deals/${deal.id}`)
-                                    }
-                                  >
-                                    <Eye />
-                                  </Button>
-                                  <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    aria-label="Edit Deal"
-                                    onClick={() =>
-                                      router.push(`/deals/${deal.id}?edit=1`)
-                                    }
-                                  >
-                                    <Pencil />
-                                  </Button>
-                                  <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    className="text-destructive"
-                                    aria-label="Hapus permanen Deal"
-                                    onClick={() => {
-                                      setRemoveId(deal.id);
-                                      setConfirmation("");
-                                    }}
-                                  >
-                                    <Trash2 />
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <footer className="flex flex-col gap-3 border-t p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                  <span>
-                    Menampilkan {pageStart}–{pageEnd} dari {totalDeals} Deals
-                  </span>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="whitespace-nowrap text-muted-foreground">
-                        Rows per page
-                      </span>
-                      <Select
-                        value={String(pagination?.limit ?? filters.limit ?? 10)}
-                        onValueChange={(value) =>
-                          updateFilters({ limit: Number(value), page: 1 })
-                        }
-                      >
-                        <SelectTrigger
-                          className="h-8 w-16"
-                          aria-label="Jumlah baris per halaman"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {[10, 20, 50].map((limit) => (
-                            <SelectItem key={limit} value={String(limit)}>
-                              {limit}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="outline"
-                        aria-label="Halaman sebelumnya"
-                        disabled={currentPage <= 1}
-                        onClick={() => updateFilters({ page: currentPage - 1 })}
-                      >
-                        <ChevronLeft className="size-3.5" />
-                      </Button>
-                      {visiblePageNumbers(currentPage, totalPages).map(
-                        (page) => (
-                          <Button
-                            key={page}
-                            type="button"
-                            size="icon-sm"
-                            variant={
-                              page === currentPage ? "default" : "outline"
-                            }
-                            aria-label={`Halaman ${page}`}
-                            aria-current={
-                              page === currentPage ? "page" : undefined
-                            }
-                            onClick={() => updateFilters({ page })}
-                          >
-                            {page}
-                          </Button>
-                        ),
-                      )}
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="outline"
-                        aria-label="Halaman berikutnya"
-                        disabled={currentPage >= totalPages}
-                        onClick={() => updateFilters({ page: currentPage + 1 })}
-                      >
-                        <ChevronRight className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </footer>
-              </Card>
-            </TabsContent>
-            <TabsContent value="pipeline" className="lg:min-h-0 lg:flex-1">
-              <DealsPipelineTab
-                filters={{
-                  ...filters,
-                  stageId: undefined,
-                  page: undefined,
-                  limit: undefined,
-                }}
-                hiddenStageIds={hiddenStageIds}
-              />
-            </TabsContent>
+              </div>
+              <TabsContent value="list" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+                <DataTable
+                  columns={columns}
+                  data={deals}
+                  isLoading={isLoading}
+                  errorMessage={isError ? "Gagal memuat daftar Deal. Coba muat ulang halaman." : undefined}
+                  serverPagination={pagination ? {
+                    meta: pagination,
+                    page: pagination.page,
+                    limit: pagination.limit,
+                    onPageChange: (page) => updateFilters({ page }),
+                    onLimitChange: (limit) => updateFilters({ limit, page: 1 }),
+                    isLoading,
+                  } : undefined}
+                  showColumnSelector={false}
+                  tableHeaderClassName="text-slate-700"
+                  className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-2"
+                  tableContainerClassName="lg:min-h-0 lg:flex-1 [&_th]:!px-2 [&_td]:!px-2 [&_th]:!py-1.5 [&_td]:!py-1.5 [&_th]:!text-[11px] [&_td]:!text-[11px]"
+                  compact
+                  useColumnSizing
+                  fillAvailableWidth
+                />
+              </TabsContent>
+              <TabsContent value="pipeline" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+                <DealsPipelineTab
+                  filters={{
+                    ...filters,
+                    stageId: undefined,
+                    page: undefined,
+                    limit: undefined,
+                  }}
+                />
+              </TabsContent>
+            </Card>
           </Tabs>
         </main>
       </SidebarInset>

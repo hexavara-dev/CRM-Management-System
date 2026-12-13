@@ -26,6 +26,10 @@ interface ConfirmModalProps {
   children?: ReactNode;
   /** "split": judul bergaris bawah dan dua tombol lebar sejajar (desain CBS). */
   variant?: "default" | "split";
+  /** "default" untuk tindakan yang tidak merusak (mis. pulihkan); bawaan "destructive". */
+  tone?: "destructive" | "default";
+  /** Teks tombol saat loading; bawaan "Deleting...". */
+  loadingLabel?: string;
 }
 
 export function ConfirmModal({
@@ -40,6 +44,8 @@ export function ConfirmModal({
   confirmDisabled = false,
   children,
   variant = "default",
+  tone = "destructive",
+  loadingLabel = "Deleting...",
 }: ConfirmModalProps) {
   const split = variant === "split";
   return (
@@ -63,10 +69,14 @@ export function ConfirmModal({
               onConfirm();
             }}
             className={cn(
-              split ? "h-11 bg-primary text-white hover:bg-primary-hover" : "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+              split
+                ? "h-11 bg-primary text-white hover:bg-primary-hover"
+                : tone === "destructive"
+                  ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  : "bg-[#0B63F6] text-white hover:bg-[#0755D6]",
             )}
           >
-            {loading ? "Deleting..." : confirmLabel}
+            {loading ? loadingLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

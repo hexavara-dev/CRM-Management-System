@@ -54,4 +54,7 @@ export interface UpdateLeadDTO {
   campaignId?: string;
   budget?: number;
   priority?: 'LOW' | 'MEDIUM' | 'HIGH';
+  needsNotes?: string;
+  /** Isian lengkap custom field sesuai versi template Lead. */
+  customValues?: Record<string, unknown>;
 }

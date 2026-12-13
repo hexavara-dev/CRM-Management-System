@@ -20,7 +20,7 @@ import { useCreateDeal, useCreateLeadAndDeal, useDealLeadOptions, type DealLeadO
 import type { PendingLeadDeal } from "@/app/leads/components/add-lead-form";
 import { useFinancingBanks } from "@/hooks/use-financing-banks";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
-import { errorMessage, useProjects } from "@/hooks/use-projects";
+import { errorMessage, useAllProjects } from "@/hooks/use-projects";
 import { useAvailableReservationUnits } from "@/hooks/use-reservations";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
@@ -128,7 +128,7 @@ function LeadCard({ lead }: { lead: DealLeadOption }) {
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-lg font-bold text-ink">{lead.name}</span>
+          <span className="text-base font-bold text-ink">{lead.name}</span>
           {lead.labels.map((label) => (
             <LabelBadge key={label.id} name={label.name} color={label.color} icon={label.icon} />
           ))}
@@ -171,7 +171,7 @@ export function AddDealDialog({
   pendingLead?: PendingLeadDeal;
 }) {
   const leads = useDealLeadOptions();
-  const projects = useProjects({ page: 1, limit: 100, isActive: true });
+  const projects = useAllProjects({ isActive: true });
   const stages = usePipelineStages("deal");
   const banks = useFinancingBanks(true);
   const create = useCreateDeal();
@@ -316,7 +316,6 @@ export function AddDealDialog({
                       clearable={false}
                       invalid={!!errors.leadId}
                        disabled={!!lockedLead}
-                       disabledHint={pendingLead ? "Lead ini baru akan disimpan bersama Deal." : "Lead baru ini sudah dipilih untuk Deal."}
                       triggerClassName="h-10 text-sm"
                     />
                   </Field>

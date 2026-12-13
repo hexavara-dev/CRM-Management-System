@@ -33,11 +33,15 @@ const grandfatheredForStage = (
 function assertDirection(source: { id: string; position: number }, target: { id: string; position: number }) {
   if (source.id === target.id) throw new Error('Deal is already in the selected stage');
   const forward = target.position > source.position;
-  if (forward && target.position !== source.position + 1) {
-    throw new Error('Deal can only move forward one stage at a time');
-  }
   if (!forward && target.position >= source.position) throw new Error('Invalid Deal stage order');
   return forward;
+}
+
+/** Deal Won sudah final (status Won, unit SOLD); hanya boleh maju, tidak bisa dibuka kembali dengan mundur fase. */
+function assertWonNotReopened(deal: { status?: { isClosingStatus: boolean } | null }, forward: boolean) {
+  if (!forward && deal.status?.isClosingStatus) {
+    throw new Error('Conflict: Deal yang sudah Won tidak dapat dipindah ke fase sebelumnya.');
+  }
 }
 
 /**
@@ -114,6 +118,7 @@ export class DealStageTransitionUseCase {
     const canonicalDealId = initial.deal.id;
     if (initial.deal.stageId !== input.expectedSourceStageId) throw new Error('Deal stage changed; reload and try again');
     const forward = assertDirection(initial.source, initial.target);
+    assertWonNotReopened(initial.deal, forward);
     if (!forward && (input.documents.length || files.length)) throw new Error('Evidence is not accepted for a backward stage move');
     const documents = forward && !(await grandfatheredForStage(this.prisma, actor.tenantId, initial.deal, initial.target))
       ? await this.checkedDocuments(canonicalDealId, actor.tenantId, initial.target, initial.deal.paymentMethod, input, files)
@@ -159,6 +164,7 @@ export class DealStageTransitionUseCase {
         if (!current?.stage || !target) throw new Error('Deal pipeline stage not found');
         if (current.status?.isFailedStatus) throw new Error('Lost Deal cannot be moved through the pipeline');
         const stillForward = assertDirection(current.stage, target);
+        assertWonNotReopened(current, stillForward);
 
         if (stillForward && !(await grandfatheredForStage(tx, actor.tenantId, current, target))) {
           const existing = await tx.attachment.findMany({

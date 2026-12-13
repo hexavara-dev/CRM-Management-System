@@ -101,6 +101,48 @@ describe('UploadUseCases consistency', () => {
     expect(storage.upload).not.toHaveBeenCalled();
   });
 
+  it('links a deal attachment to a deal activity of the same deal and tenant', async () => {
+    const storage = createStorageMock();
+    const attachmentRepo = { create: jest.fn(async (data: unknown) => ({ id: 'att-2', ...(data as object) })) };
+    const dealRepo = { findOne: jest.fn(async () => ({ id: 'deal-1', tenantId: 'tenant-1' })) };
+    const dealActivityRepo = { findOne: jest.fn(async () => ({ id: 'dact-1' })) };
+    const useCases = new UploadUseCases(
+      {} as any,
+      attachmentRepo as any,
+      undefined,
+      dealRepo as any,
+      storage as any,
+      undefined,
+      dealActivityRepo as any
+    );
+
+    await useCases.uploadAttachment('deal-1', 'deal', uploadedFile, 'tenant-1', 'user-1', 'dact-1');
+
+    expect(dealActivityRepo.findOne).toHaveBeenCalledWith({ id: 'dact-1', tenantId: 'tenant-1', dealId: 'deal-1' });
+    expect(attachmentRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ dealActivity: { connect: { id: 'dact-1' } }, deal: { connect: { id: 'deal-1' } } })
+    );
+  });
+
+  it('rejects a deal activity outside the deal/tenant without touching storage', async () => {
+    const storage = createStorageMock();
+    const dealRepo = { findOne: jest.fn(async () => ({ id: 'deal-1', tenantId: 'tenant-1' })) };
+    const useCases = new UploadUseCases(
+      {} as any,
+      { create: jest.fn() } as any,
+      undefined,
+      dealRepo as any,
+      storage as any,
+      undefined,
+      { findOne: jest.fn(async () => null) } as any
+    );
+
+    await expect(
+      useCases.uploadAttachment('deal-1', 'deal', uploadedFile, 'tenant-1', 'user-1', 'other-act')
+    ).rejects.toThrow('Activity not found');
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
   it('does not touch storage when an attachment is outside the tenant', async () => {
     const storage = createStorageMock();
     const attachmentRepo = { findOne: jest.fn(async () => null) };

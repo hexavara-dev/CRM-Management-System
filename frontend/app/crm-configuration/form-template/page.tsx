@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Copy, Eye, FileText, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Eye, FileText, History, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppSidebar } from "@/components/Sidebar";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { ConfigHeader, ConfigNavbar } from "../config-header";
 import { LabelIcon } from "../leads-label/label-icons";
 import { PreviewDialog } from "./preview-dialog";
+import { VersionsDialog } from "./versions-dialog";
 
 const PAGE_SIZES = [10, 20, 50];
 const ALL = "all";
@@ -47,6 +48,7 @@ export default function FormTemplatePage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [previewId, setPreviewId] = useState<string>();
+  const [versionsId, setVersionsId] = useState<string>();
   const [deleting, setDeleting] = useState<FormTemplateSummary>();
   const [copying, setCopying] = useState<FormTemplateSummary>();
   const search = useDebouncedValue(query.trim());
@@ -62,11 +64,11 @@ export default function FormTemplatePage() {
   const filtered = !!search || !!status;
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <ConfigNavbar />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <ConfigHeader icon={FileText} description="Kelola template form untuk pengumpulan data Lead sesuai kebutuhan bisnis." />
 
           <div className="flex gap-3 rounded-xl border border-[#1980C0]/20 bg-[#E5F1FA]/60 p-4">
@@ -80,7 +82,7 @@ export default function FormTemplatePage() {
             </div>
           </div>
 
-          <section className="space-y-4">
+          <section className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative sm:w-80">
@@ -123,7 +125,7 @@ export default function FormTemplatePage() {
               )}
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-white">
+            <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-white lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             {templates.isLoading ? (
               <Skeleton className="m-4 h-60 rounded-lg" />
             ) : templates.isError ? (
@@ -137,7 +139,7 @@ export default function FormTemplatePage() {
                   : `Belum ada template.${canWrite ? " Klik Tambah Template untuk membuat." : ""}`}
               </div>
             ) : (
-              <div className={cn("overflow-x-auto", templates.isFetching && "opacity-70")}>
+              <div className={cn("overflow-hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", templates.isFetching && "opacity-70")}>
                 <Table>
                   <TableHeader>
                     <TableRow className="h-12 bg-[#F8FAFC] [&>th]:px-4 [&>th]:font-semibold [&>th]:text-[#1f1f1f]">
@@ -185,6 +187,9 @@ export default function FormTemplatePage() {
                           <div className="flex justify-end gap-2">
                             <Button type="button" variant="ghost" size="icon-sm" aria-label={`Preview ${template.name}`} onClick={() => setPreviewId(template.id)}>
                               <Eye className="size-4" />
+                            </Button>
+                            <Button type="button" variant="ghost" size="icon-sm" title="Riwayat versi" aria-label={`Riwayat versi ${template.name}`} onClick={() => setVersionsId(template.id)}>
+                              <History className="size-4" />
                             </Button>
                             {canWrite && (
                               <>
@@ -286,6 +291,7 @@ export default function FormTemplatePage() {
       </SidebarInset>
 
       <PreviewDialog id={previewId} onOpenChange={(open) => !open && setPreviewId(undefined)} />
+      <VersionsDialog id={versionsId} onOpenChange={(open) => !open && setVersionsId(undefined)} />
       <ConfirmModal
         isOpen={!!copying}
         onClose={() => setCopying(undefined)}

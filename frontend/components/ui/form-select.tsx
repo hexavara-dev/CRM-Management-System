@@ -38,6 +38,7 @@ type InputSelectProps = {
   validation?: RegisterOptions;
   searchable?: boolean;
   filterOptionsBySearch?: boolean;
+  /** Tidak lagi diperlukan: daftar otomatis dirender di dalam modal terdekat. */
   portalInsideDialog?: boolean;
   /** Kelas tinggi daftar pilihan (searchable); bawaan max-h-56. */
   listClassName?: string;
@@ -61,7 +62,6 @@ export default function FormSelect({
   options,
   searchable = false,
   filterOptionsBySearch = false,
-  portalInsideDialog = false,
   listClassName,
   searchValue,
   searchPlaceholder = "Search...",
@@ -107,8 +107,6 @@ export default function FormSelect({
             )}
             {searchable ? (
               <Popover
-                // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
-                modal={portalInsideDialog}
                 open={isOpen}
                 onOpenChange={(nextOpen) => {
                   setIsOpen(nextOpen);
@@ -121,7 +119,7 @@ export default function FormSelect({
                     type="button"
                     disabled={disabled || isLoading}
                     className={cn(
-                      "flex h-9 w-full items-center justify-between rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                      "flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-1 pr-2 pl-2.5 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                       !selectedOption && "text-muted-foreground",
                       error && "border-destructive",
                       className,
@@ -135,11 +133,17 @@ export default function FormSelect({
                         placeholder ||
                         "Select an option"}
                     </span>
-                    <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent
                   align="start"
+                  // Selalu dirender di dalam modal bila ada, agar daftar tidak tertutup dan tetap bisa di-scroll.
+                  portalContainer={
+                    triggerRef.current?.closest<HTMLElement>(
+                      "[data-slot='dialog-content']",
+                    ) ?? undefined
+                  }
                   className="z-[999] w-[var(--radix-popover-trigger-width)] p-2"
                 >
                   <Input
@@ -151,10 +155,10 @@ export default function FormSelect({
                       else setInternalSearch(event.target.value);
                     }}
                   />
-                  <div className={cn("max-h-56 overflow-y-auto overscroll-contain", listClassName)}>
+                  <div className={cn("scrollbar-styled mt-2 max-h-56 overflow-y-auto overscroll-contain", listClassName)}>
                     {isLoading ? (
                       <div className="px-2 py-3 text-sm text-muted-foreground">
-                        Searching...
+                        Memuat...
                       </div>
                     ) : visibleOptions.length > 0 ? (
                       visibleOptions.map((option) => (
@@ -176,7 +180,7 @@ export default function FormSelect({
                       ))
                     ) : (
                       <div className="px-2 py-3 text-sm text-muted-foreground">
-                        No matching options
+                        Tidak ada pilihan yang cocok
                       </div>
                     )}
                   </div>

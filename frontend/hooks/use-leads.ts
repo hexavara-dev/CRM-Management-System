@@ -2,7 +2,7 @@ import api from "@/lib/api";
 import { apiErrorMessage } from "@/lib/api-error";
 import { normalizeCollection } from "@/lib/api-response";
 import { LeadFormData } from "@/schemas/lead.schema";
-import { Lead } from "@/types/lead";
+import type { Lead, LeadSummary } from "@/types/lead";
 import { Viewing } from "@/types/viewing";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +24,7 @@ export type LeadSurveyViewingPayload = {
   statusId?: string;
   unitId: string;
   scheduledAt: string;
-  durationMinutes: number;
+  durationMinutes?: number | null;
   name?: string;
   email?: string;
   notes?: string;
@@ -130,11 +130,14 @@ export function useLeads(options: UseLeadsOptions = {}) {
       data,
     }: {
       id: string;
-      data: Partial<LeadFormData> & {
-        stageId?: string;
-        statusId?: string;
-        assignedUserId?: string;
-      };
+      data:
+        | (Partial<LeadFormData> & {
+            stageId?: string;
+            statusId?: string;
+            assignedUserId?: string;
+          })
+        /** Payload form edit berbasis template (field sistem + customValues). */
+        | Record<string, unknown>;
     }) => {
       const response = await api.put<Lead>(`/api/lead/${id}`, data);
       return response.data;
@@ -225,6 +228,7 @@ export function useLeads(options: UseLeadsOptions = {}) {
   return {
     leads: normalizeCollection<Lead>(leadsQuery.data),
     pagination: leadsQuery.data?.meta ?? null,
+    summary: (leadsQuery.data as { summary?: LeadSummary } | undefined)?.summary,
     isLoading: leadsQuery.isLoading,
     isFetching: leadsQuery.isFetching,
     isSuccess: leadsQuery.isSuccess,

@@ -75,7 +75,7 @@ export function LeadLabelMultiSelect({
         };
 
         return (
-          <div className={cn("col-span-2 space-y-1.5", className)}>
+          <div className={cn("col-span-2", className)}>
             <LabelText>{label}</LabelText>
             <Popover
               // Modal: dirender di body (tidak terpotong dialog), tetap bisa diketik & di-scroll di dalam dialog.
@@ -92,7 +92,7 @@ export function LeadLabelMultiSelect({
                   type="button"
                   disabled={isLoading || labels.length === 0}
                   className={cn(
-                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 py-2 text-left text-sm shadow-xs outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex min-h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-1 pr-2 pl-2.5 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                     error && "border-destructive",
                   )}
                 >
@@ -127,7 +127,7 @@ export function LeadLabelMultiSelect({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Cari label..."
                 />
-                <div className="max-h-64 space-y-1 overflow-y-auto">
+                <div className="scrollbar-styled mt-2 max-h-56 space-y-1 overflow-y-auto overscroll-contain">
                   {visibleLabels.length > 0 ? (
                     visibleLabels.map((label) => (
                       <div

@@ -69,13 +69,13 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
   const price = Number(digits || 0);
   const preview = units.map((unit) => ({
     unit,
-    change: filled ? price - unit.sellingPrice : 0,
+    change: filled ? price - unit.adjustedBasePrice : 0,
     belowMin: filled && unit.variant.minPrice !== null && price < unit.variant.minPrice,
   }));
   const changedCount = preview.filter((p) => p.change !== 0).length;
   const belowMinCount = preview.filter((p) => p.belowMin).length;
   // Harga dasar varian adalah batas bawah; yang tertinggi menentukan harga terendah yang boleh.
-  const minimum = Math.max(...units.map((unit) => unit.basePrice));
+  const minimum = Math.max(...units.map((unit) => unit.basePrice + unit.priceLogTotal));
   const belowBase = filled && price < minimum;
   const totalChange = preview.reduce((sum, p) => sum + p.change, 0);
 
@@ -99,7 +99,7 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
       >
         <Section title="Harga baru">
           <div className="space-y-5">
-            <PriceField helper={`Semua unit terpilih akan memakai harga jual ini. Minimal ${formatPrice(minimum)} (harga dasar tertinggi).`} />
+            <PriceField helper={`Semua unit terpilih akan memakai harga dasar ini; biaya tambahan tiap unit tetap ditambahkan. Minimal ${formatPrice(minimum)} (harga dasar tertinggi).`} />
             {belowBase && (
               <p role="alert" className="-mt-3 text-xs text-danger">
                 Di bawah harga dasar sebagian unit, tidak dapat disimpan.
@@ -164,13 +164,13 @@ function BulkAdjustForm({ units, onSaved }: { units: UnitPriceRow[]; onSaved: ()
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-xs text-ink-muted">{formatPrice(unit.sellingPrice)}</p>
+                  <p className="text-xs text-ink-muted">{formatPrice(unit.adjustedBasePrice)}</p>
                   <p className={cn("font-semibold", belowMin ? "text-warning" : "text-ink")}>
                     {filled ? formatPrice(price) : "-"}
                   </p>
                   {filled && (
                     <p className="text-[10px]">
-                      <PriceChange value={change} />
+                      <PriceChange value={change} /> · jual {formatPrice(price + unit.priceAdditionTotal)}
                     </p>
                   )}
                   {belowMin && unit.variant.minPrice !== null && (

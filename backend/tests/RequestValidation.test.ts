@@ -61,6 +61,12 @@ describe('request validation', () => {
     }
   });
 
+  it('allows an empty viewing durationMinutes', () => {
+    const base = { customerId: 'customer-1', scheduledAt: '2026-11-16T10:00:00.000Z' };
+    expect(validateViewingCreate(base).durationMinutes).toBeUndefined();
+    expect(validateViewingUpdate({ durationMinutes: null }).durationMinutes).toBeNull();
+  });
+
   it('requires at least one supported field for partial updates', () => {
     expect(() => validateDealUpdate({})).toThrow('At least one supported field is required');
   });
@@ -94,5 +100,17 @@ describe('request validation', () => {
 
   it('rejects non-object bodies', () => {
     expect(() => validateBody([], {})).toThrow('Request body must be an object');
+  });
+});
+
+describe('validateLostListQuery', () => {
+  it('parses filters with safe defaults and rejects unknown status or oversized pages', async () => {
+    const { validateLostListQuery } = await import('../src/presentation/validation/dealDetail.js');
+    expect(validateLostListQuery({})).toMatchObject({ page: 1, limit: 10 });
+    const parsed = validateLostListQuery({ status: 'PENDING', from: '2026-12-01', to: '2026-12-13', limit: '25' });
+    expect(parsed.status).toBe('PENDING');
+    expect(parsed.to?.getHours()).toBe(23);
+    expect(() => validateLostListQuery({ status: 'LOST' })).toThrow('Invalid status');
+    expect(() => validateLostListQuery({ limit: '500' })).toThrow('Invalid limit');
   });
 });

@@ -30,7 +30,7 @@ import {
 
 /** Unit fisik; dimiliki oleh lokasi terbawah (block) melalui locationId. */
 /** locked: unit punya reservasi/deal, status mengikuti transaksi dan tidak bisa ditandai terjual manual. */
-export type UnitItem = { id: string; persistedId?: string; locationId: string; code: string; type: string; typeVariantKey: string; typeVariantName: string; status: string; locked?: boolean };
+export type UnitItem = { id: string; persistedId?: string; locationId: string; code: string; type: string; typeVariantKey: string; typeVariantName: string; status: string; locked?: boolean; deleteBlocker?: string | null };
 
 export type { LocationNode } from "./location-tree";
 const LEVEL_SUGGESTIONS = ["Cluster", "Zone", "Block", "Tower", "Floor"];
@@ -65,6 +65,7 @@ export function HierarchyStep({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [unitOpen, setUnitOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<LocationNode | null>(null);
+  const [pendingUnit, setPendingUnit] = useState<UnitItem | null>(null);
 
   const rootName = projectName || "Project";
   const flattenNodes = () => flattenLocationTree(nodes);
@@ -73,6 +74,19 @@ export function HierarchyStep({
     [...childrenOf(nodes, pid)].sort((a, b) => UNIT_CODE_SORTER.compare(a.name, b.name));
   const descendants = (id: string): LocationNode[] => descendantsOf(nodes, id);
   const unitCount = (id: string) => units.filter((u) => u.locationId === id).length;
+  /** Lokasi tanpa sublokasi boleh dihapus bila semua unitnya boleh dihapus. */
+  const requestDelete = (n: LocationNode) => {
+    if (kids(n.id).length > 0) {
+      toast.error(`Level ${n.name} belum bisa dihapus karena masih memiliki level di bawahnya. Hapus level di bawahnya terlebih dahulu.`);
+      return;
+    }
+    const blocked = units.filter((u) => u.locationId === n.id && u.deleteBlocker);
+    if (blocked.length) {
+      toast.error(`Level ${n.name} tidak dapat dihapus karena unit berikut tidak boleh dihapus: ${blocked.slice(0, 3).map((u) => `${u.code} (${u.deleteBlocker})`).join(", ")}${blocked.length > 3 ? `, dan ${blocked.length - 3} lainnya` : ""}.`);
+      return;
+    }
+    setPendingDelete(n);
+  };
   const totalUnits = (id: string) => [id, ...descendants(id).map((d) => d.id)].reduce((s, x) => s + unitCount(x), 0);
   /** Path leluhur tanpa proyek dan tanpa lokasi itu sendiri, mis. "Cluster Anggrek > Zone B". */
   const pathOf = (id: string) => {
@@ -186,13 +200,7 @@ export function HierarchyStep({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => openEdit(n)}>Edit</DropdownMenuItem>
-        <DropdownMenuItem className="text-danger" onSelect={() => {
-          if (kids(n.id).length > 0) {
-            toast.error(`Level ${n.name} belum bisa dihapus karena masih memiliki level di bawahnya. Hapus level di bawahnya terlebih dahulu.`);
-            return;
-          }
-          setPendingDelete(n);
-        }}>Hapus</DropdownMenuItem>
+        <DropdownMenuItem className="text-danger" onSelect={() => requestDelete(n)}>Hapus</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -256,13 +264,7 @@ export function HierarchyStep({
                     <Pencil className="size-3" />
                     Edit
                   </Button>
-                  <Button type="button" variant="outline" onClick={() => {
-                    if (children.length > 0) {
-                      toast.error(`Level ${selected.name} belum bisa dihapus karena masih memiliki level di bawahnya. Hapus level di bawahnya terlebih dahulu.`);
-                      return;
-                    }
-                    setPendingDelete(selected);
-                  }} className="h-8 gap-1 border-danger bg-danger-bg px-4 text-xs text-danger hover:bg-[#fbd9d9]">
+                  <Button type="button" variant="outline" onClick={() => requestDelete(selected)} className="h-8 gap-1 border-danger bg-danger-bg px-4 text-xs text-danger hover:bg-[#fbd9d9]">
                     <Trash2 className="size-3" />
                     Delete
                   </Button>
@@ -296,7 +298,7 @@ export function HierarchyStep({
                   </thead>
                   <tbody>
                     {childRows.map(({ node, sub, total, counts }) => (
-                      <tr key={node.id} onClick={() => openChild(node.id)} className="cursor-pointer border-t border-[#EDEDED] hover:bg-neutral-surface">
+                      <tr key={node.id} onClick={() => openChild(node.id)} className="cursor-pointer border-t border-neutral-border hover:bg-neutral-surface">
                         <td className="px-3 py-2.5">
                           <button type="button" className="flex cursor-pointer items-center gap-2 text-left font-medium text-ink hover:text-primary">
                             <Folder className="size-4 shrink-0 text-primary" />
@@ -376,7 +378,14 @@ export function HierarchyStep({
                             )}
                           </td>
                           <td className="px-2 py-3 text-center">
-                            <button type="button" aria-label="Delete unit" onClick={() => onUnitsChange(units.filter((x) => x.id !== u.id))} className="cursor-pointer rounded p-1 text-danger hover:bg-danger-bg">
+                            <button
+                              type="button"
+                              aria-label={u.deleteBlocker ? `Unit ${u.code} tidak dapat dihapus: ${u.deleteBlocker}` : `Hapus unit ${u.code}`}
+                              title={u.deleteBlocker ? `Tidak dapat dihapus: unit ${u.deleteBlocker}` : undefined}
+                              disabled={!!u.deleteBlocker}
+                              onClick={() => setPendingUnit(u)}
+                              className="cursor-pointer rounded p-1 text-danger hover:bg-danger-bg disabled:cursor-not-allowed disabled:text-neutral-border disabled:hover:bg-transparent"
+                            >
                               <Trash2 className="size-3.5" />
                             </button>
                           </td>
@@ -391,6 +400,21 @@ export function HierarchyStep({
           )}
         </div>
       </div>
+
+      {pendingUnit && (
+        <ConfirmModal
+          isOpen
+          onClose={() => setPendingUnit(null)}
+          onConfirm={() => {
+            onUnitsChange(units.filter((x) => x.id !== pendingUnit.id));
+            setPendingUnit(null);
+          }}
+          title={`Hapus unit “${pendingUnit.code}”?`}
+          description={<>Unit akan dihapus permanen setelah perubahan disimpan.</>}
+          cancelLabel="Batal"
+          confirmLabel="Hapus"
+        />
+      )}
 
       {pendingDelete && (
         <ConfirmModal

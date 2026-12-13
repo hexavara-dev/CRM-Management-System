@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -96,4 +97,18 @@ export function useDeleteLeadActivityType() {
     },
     onError: (error) => toast.error(errorMessage(error, "Gagal menghapus jenis aktivitas.")),
   });
+}
+
+/**
+ * Semua jenis aktivitas tenant (termasuk nonaktif, agar riwayat lama tetap berlabel),
+ * plus daftar aktif yang sudah urut untuk pilihan form.
+ */
+export function useLeadActivityTypeCatalog() {
+  const query = useLeadActivityTypes({ page: 1, limit: 100 });
+  const types = query.data?.data;
+  const catalog = useMemo(() => {
+    const all = [...(types ?? [])].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+    return { all, active: all.filter((type) => type.isActive), byId: new Map(all.map((type) => [type.id, type])) };
+  }, [types]);
+  return { ...catalog, isLoading: query.isLoading, isError: query.isError };
 }

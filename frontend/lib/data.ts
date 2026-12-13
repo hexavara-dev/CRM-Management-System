@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 export type LeadStatus =
   | "new"
   | "contacted"
@@ -119,6 +120,8 @@ export interface Activity {
     | "visit"
     | "survey"
     | "registration";
+  /** Tampilan dari konfigurasi jenis aktivitas; bila ada, menggantikan label/ikon bawaan `type`. */
+  display?: { label: string; Icon: LucideIcon; color: string; bg: string };
   description: string;
   entityType: "lead" | "deal";
   entityId: string;

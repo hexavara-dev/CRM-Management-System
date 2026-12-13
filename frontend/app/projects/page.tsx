@@ -1,11 +1,10 @@
 "use client";
 
+import { TablePagination } from "@/components/ui/table-pagination";
 import { useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  ChevronLeft,
-  ChevronRight,
   LoaderCircle,
   Plus,
   RefreshCw,
@@ -19,7 +18,6 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { errorMessage, useProjects } from "@/hooks/use-projects";
 import { cn } from "@/lib/utils";
-import { pageItems } from "@/lib/pagination";
 import { ProjectCard } from "./project-card";
 
 const FILTERS = ["All", "Active", "Inactive"] as const;
@@ -30,7 +28,7 @@ function SummaryCard({ label, value, color }: { label: string; value: React.Reac
   return (
     <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-neutral-border bg-white px-4 py-3.5">
       <p className={cn("truncate text-sm font-medium", color)}>{label}</p>
-      <p className="text-3xl font-semibold leading-none text-[#101828]">{value}</p>
+      <p className="text-3xl font-semibold leading-none text-ink">{value}</p>
     </div>
   );
 }
@@ -51,12 +49,11 @@ export default function ProjectsPage() {
   const projects = data?.data ?? [];
   const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, data?.meta.totalPages ?? 1);
-  const start = (page - 1) * PAGE_SIZE;
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader
           title="Products"
           breadcrumbs={["Product Management", "Products"]}
@@ -72,17 +69,17 @@ export default function ProjectsPage() {
             </Button>
           }
         />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <div className="grid gap-3 sm:grid-cols-3">
             <SummaryCard
               label="Total Product"
               value={data?.summary.total ?? "—"}
-              color="text-[#1E9E55]"
+              color="text-success"
             />
             <SummaryCard
               label="Active"
               value={data?.summary.active ?? "—"}
-              color="text-[#1E9E55]"
+              color="text-success"
             />
             <SummaryCard
               label="In Active"
@@ -172,7 +169,7 @@ export default function ProjectsPage() {
                 : "Tidak ada product yang cocok dengan pencarian atau filter."}
             </div>
           ) : (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="scrollbar-styled grid gap-5 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-3 lg:content-start lg:overflow-y-auto lg:p-1">
               {projects.map((p) => (
                 <ProjectCard key={p.id} project={p} />
               ))}
@@ -180,56 +177,15 @@ export default function ProjectsPage() {
           )}
 
           {data && !isError && total > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-secondary">
-              <p>
-                Showing {start + 1} - {start + projects.length} of {total}{" "}
-                properties.
-              </p>
-              <div className="flex flex-wrap items-center gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Previous page"
-                  disabled={page === 1}
-                  onClick={() => setPage(page - 1)}
-                >
-                  <ChevronLeft className="size-3.5" />
-                </Button>
-                {pageItems(page, totalPages).map(
-                  (n, gapIndex) =>
-                    n === "gap" ? (
-                      <span key={`gap-${gapIndex}`} className="px-1 text-xs text-muted-foreground" aria-hidden="true">
-                        …
-                      </span>
-                    ) : (
-                    <Button
-                      key={n}
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      onClick={() => setPage(n)}
-                      className={cn(
-                        n === page &&
-                          "border-primary bg-primary text-white hover:bg-primary-hover hover:text-white",
-                      )}
-                    >
-                      {n}
-                    </Button>
-                  ),
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Next page"
-                  disabled={page === totalPages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  <ChevronRight className="size-3.5" />
-                </Button>
-              </div>
-            </div>
+            <TablePagination
+              page={page}
+              limit={PAGE_SIZE}
+              total={total}
+              totalPages={totalPages}
+              rowCount={projects.length}
+              noun="project"
+              onPageChange={setPage}
+            />
           )}
         </div>
       </SidebarInset>

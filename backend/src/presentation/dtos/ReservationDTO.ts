@@ -26,6 +26,8 @@ export interface UpdateReservationDTO {
   leadId?: string;
   price?: number;
   status?: ReservationStatus;
+  /** Wajib (atau tetap di masa depan) saat reservasi kedaluwarsa/dibatalkan diaktifkan lagi. */
+  expiresAt?: Date | null;
   notes?: string | null;
 }
 

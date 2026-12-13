@@ -6,7 +6,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import type { Lead } from "@/types/lead";
 import { Archive, CalendarDays, Edit, TrendingUp } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
 import { useAuth } from "@/components/auth/auth-provider";
 import { hasPermission } from "@/lib/permissions";
@@ -20,7 +21,6 @@ interface LeadHeaderProps {
 }
 
 export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvertClick, onArchiveClick }: LeadHeaderProps) {
-  const router = useRouter();
   const { user } = useAuth();
   const canUpdateLead = hasPermission(user, "leads.update");
   const canConvertLead = canUpdateLead && hasPermission(user, "deals.create");
@@ -34,8 +34,7 @@ export function LeadHeader({ lead, onEditClick, onScheduleSurveyClick, onConvert
       <div className="mb-3 flex items-center gap-2 text-xs text-ink-secondary">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
-        <button type="button" onClick={() => router.push("/leads")} className="font-medium hover:text-primary">Leads</button>
-        <span>›</span><span className="font-semibold text-ink">Detail Lead</span>
+        <Breadcrumb><BreadcrumbList className="text-xs"><BreadcrumbItem>Leads Management</BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbLink asChild><Link href="/leads">Leads</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Detail Lead</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb>
       </div>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">

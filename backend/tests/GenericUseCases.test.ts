@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import type { Request } from 'express';
 import type { IRepository } from '../src/domain/repositories/IRepository.js';
 import { GenericUseCases } from '../src/usecases/GenericUseCases.js';
@@ -105,18 +106,67 @@ describe('GenericUseCases write policies', () => {
       lead: { findFirst: async () => ({ id: 'lead-1' }) },
       user: { findFirst: async () => ({ id: 'user-2' }) },
       customer: { findFirst: async () => ({ id: 'customer-1' }) },
+      leadActivityType: { findFirst: async () => ({ id: 'type-1' }) },
     };
     const useCases = new GenericUseCases(repository, prisma as any);
 
     const result = await useCases.create(requestForTenant(), {
       leadId: 'lead-1',
-      activityType: 'task',
+      activityType: 'type-1',
       tasks: { create: { title: 'Follow up', assignedUserId: 'user-2' } },
     });
 
     expect(result.actor).toEqual({ connect: { id: 'user-1' } });
     expect(result.tasks.create.tenantId).toBe('tenant-1');
     expect(result.tenant).toEqual({ connect: { id: 'tenant-1' } });
+  });
+
+  it('rejects a lead activity type that is not an active type of the tenant', async () => {
+    const repository = new MockRepository('leadActivity');
+    const findFirst = jest.fn(async () => null);
+    const prisma = {
+      lead: { findFirst: async () => ({ id: 'lead-1' }) },
+      leadActivityType: { findFirst },
+    };
+    const useCases = new GenericUseCases(repository, prisma as any);
+
+    await expect(
+      useCases.create(requestForTenant(), { leadId: 'lead-1', activityType: 'type-other-tenant' })
+    ).rejects.toThrow('Invalid activity type');
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: 'type-other-tenant', tenantId: 'tenant-1', isActive: true },
+      select: { id: true },
+    });
+    expect(repository.items).toHaveLength(0);
+  });
+
+  it('rejects a deal activity type that is not an active type of the tenant', async () => {
+    const repository = new MockRepository('dealActivity');
+    const prisma = {
+      lead: { findFirst: async () => ({ id: 'deal-1' }) },
+      leadActivityType: { findFirst: async () => null },
+    };
+    const useCases = new GenericUseCases(repository, prisma as any);
+
+    await expect(
+      useCases.create(requestForTenant(), { dealId: 'deal-1', activityType: 'follow_up' })
+    ).rejects.toThrow('Invalid activity type');
+    expect(repository.items).toHaveLength(0);
+  });
+
+  it('rejects an activity on a soft-deleted deal', async () => {
+    const repository = new MockRepository('dealActivity');
+    const findFirst = jest.fn(async () => null);
+    const prisma = { lead: { findFirst }, leadActivityType: { findFirst: async () => ({ id: 'type-1' }) } };
+    const useCases = new GenericUseCases(repository, prisma as any);
+
+    await expect(
+      useCases.create(requestForTenant(), { dealId: 'deal-deleted', activityType: 'type-1' })
+    ).rejects.toThrow('Deal not found');
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tenantId: 'tenant-1', isDeal: true, isDeleted: false }) })
+    );
+    expect(repository.items).toHaveLength(0);
   });
 
   it('rejects browser-supplied actor identity', async () => {

@@ -126,6 +126,14 @@ function rupiah(value: bigint) {
   }).format(value);
 }
 
+const UNIT_NOT_FOUND = 'Unit tidak ditemukan (not found).';
+const SALES_NOT_FOUND = 'Sales tidak ditemukan (not found).';
+const LEAD_NOT_FOUND = 'Pemesan (lead) tidak ditemukan (not found).';
+const RESERVATION_NOT_FOUND = 'Reservasi tidak ditemukan (not found).';
+const UNIT_TAKEN = 'Conflict: Unit sudah tidak tersedia. Pilih unit lain.';
+const UNIT_CHANGED = 'Conflict: Status unit sudah berubah. Muat ulang lalu coba lagi.';
+const STATUS_CONFLICT = 'Conflict: Status reservasi tidak dapat diubah ke status tersebut atau sudah diubah pengguna lain. Muat ulang lalu coba lagi.';
+
 /** Harga reservasi minimal harga jual resmi hari ini; harga lebih rendah diatur dulu lewat Pricing. */
 async function assertReservationPrice(
   tx: Prisma.TransactionClient,
@@ -315,7 +323,7 @@ export class ReservationUseCase {
       where: { id, tenantId },
       include: reservationInclude,
     });
-    if (!row) throw new Error('Reservation not found');
+    if (!row) throw new Error(RESERVATION_NOT_FOUND);
     return responseOf(row);
   }
 
@@ -367,7 +375,7 @@ export class ReservationUseCase {
     const reservedAt = dto.reservedAt ?? new Date();
     const status: ReservationStatus = 'ACTIVE';
     if (dto.expiresAt && dto.expiresAt <= reservedAt) {
-      throw new Error('expiresAt must be after reservedAt');
+      throw new Error('Tanggal kedaluwarsa harus setelah tanggal reservasi (invalid).');
     }
 
     const id = await this.prisma.$transaction(async (tx) => {
@@ -382,9 +390,9 @@ export class ReservationUseCase {
           select: { id: true, customer: { select: { firstName: true, lastName: true, email: true, phoneNumber: true } } },
         }),
       ]);
-      if (!unit) throw new Error('Unit not found');
-      if (!sales) throw new Error('Sales user not found');
-      if (!lead) throw new Error('Lead not found');
+      if (!unit) throw new Error(UNIT_NOT_FOUND);
+      if (!sales) throw new Error(SALES_NOT_FOUND);
+      if (!lead) throw new Error(LEAD_NOT_FOUND);
       assertProjectActive(unit);
       await assertReservationPrice(tx, tenantId, unit, dto.price);
 
@@ -392,7 +400,7 @@ export class ReservationUseCase {
         where: { id: dto.unitId, tenantId, status: 'AVAILABLE' },
         data: { status: unitStatusForReservation(status) },
       });
-      if (claimed.count !== 1) throw new Error('Unit is not available');
+      if (claimed.count !== 1) throw new Error(UNIT_TAKEN);
 
       const reservation = await tx.reservation.create({
         data: {
@@ -423,9 +431,9 @@ export class ReservationUseCase {
     await this.prisma.$transaction(async (tx) => {
       const current = await tx.reservation.findFirst({
         where: { id, tenantId },
-        select: { id: true, unitId: true, status: true, price: true, leadId: true },
+        select: { id: true, unitId: true, status: true, price: true, leadId: true, reservedAt: true, expiresAt: true },
       });
-      if (!current) throw new Error('Reservation not found');
+      if (!current) throw new Error(RESERVATION_NOT_FOUND);
 
       // Lead hanya diperiksa bila diganti; pemesan disalin ulang dari lead baru.
       let customer: { leadId: string; customerName: string; customerEmail: string | null; customerPhone: string | null } | null = null;
@@ -434,7 +442,7 @@ export class ReservationUseCase {
           where: { id: dto.leadId, ...leadScope(actor) },
           select: { id: true, customer: { select: { firstName: true, lastName: true, email: true, phoneNumber: true } } },
         });
-        if (!lead) throw new Error('Lead not found');
+        if (!lead) throw new Error(LEAD_NOT_FOUND);
         customer = {
           leadId: lead.id,
           customerName: customerName(lead.customer),
@@ -450,25 +458,36 @@ export class ReservationUseCase {
       const nextUnitStatus = unitStatusForReservation(nextStatus);
 
       if (current.status === 'COMPLETED' || (!wasActive && nextStatus === 'COMPLETED')) {
-        throw new Error('Reservation status conflict');
+        throw new Error(STATUS_CONFLICT);
+      }
+
+      // Reservasi kedaluwarsa/dibatalkan yang diaktifkan lagi diperlakukan seperti reservasi baru.
+      const reactivating = !wasActive && becomesActive;
+      if (dto.expiresAt) {
+        if (dto.expiresAt <= current.reservedAt) throw new Error('Tanggal kedaluwarsa harus setelah tanggal reservasi (invalid).');
+        if (dto.expiresAt <= new Date()) throw new Error('Tanggal kedaluwarsa harus di masa depan (invalid).');
+      }
+      const expiresAt = dto.expiresAt !== undefined ? dto.expiresAt : current.expiresAt;
+      if (reactivating && expiresAt && expiresAt <= new Date()) {
+        throw new Error('Tanggal kedaluwarsa sudah lewat. Isi tanggal kedaluwarsa baru untuk mengaktifkan kembali reservasi (invalid).');
       }
 
       if (dto.unitId !== undefined && dto.unitId !== current.unitId) {
         if (!wasActive || !becomesActive) {
-          throw new Error('Only active reservations can change units');
+          throw new Error('Conflict: Unit hanya dapat diganti pada reservasi yang masih aktif.');
         }
 
         const claimed = await tx.productUnit.updateMany({
           where: { id: dto.unitId, tenantId, status: 'AVAILABLE' },
           data: { status: nextUnitStatus },
         });
-        if (claimed.count !== 1) throw new Error('Unit is not available');
+        if (claimed.count !== 1) throw new Error(UNIT_TAKEN);
 
         const released = await tx.productUnit.updateMany({
           where: { id: current.unitId, tenantId, status: currentUnitStatus },
           data: { status: 'AVAILABLE' },
         });
-        if (released.count !== 1) throw new Error('Unit reservation conflict');
+        if (released.count !== 1) throw new Error(UNIT_CHANGED);
       }
 
       if (dto.salesId) {
@@ -476,19 +495,20 @@ export class ReservationUseCase {
           where: { id: dto.salesId, tenantId },
           select: { id: true },
         });
-        if (!sales) throw new Error('Sales user not found');
+        if (!sales) throw new Error(SALES_NOT_FOUND);
       }
 
-      // Harga yang sudah disepakati tetap berlaku walau harga resmi naik; diperiksa hanya bila harga atau unit berubah.
+      // Harga yang sudah disepakati tetap berlaku walau harga resmi naik; diperiksa bila harga atau unit berubah,
+      // atau saat reservasi diaktifkan lagi.
       const price = dto.price ?? Number(current.price);
       const priceUnitId = dto.unitId ?? current.unitId;
-      if (price !== Number(current.price) || priceUnitId !== current.unitId) {
+      if (price !== Number(current.price) || priceUnitId !== current.unitId || reactivating) {
         const priceUnit = await tx.productUnit.findFirst({
           where: { id: priceUnitId, tenantId },
           select: { id: true, code: true, categoryId: true, typeVariantId: true, typeVariant: { select: { basePrice: true, priceAdditions: { where: { tenantId }, orderBy: { sortOrder: 'asc' } } } }, variant: { select: { product: { select: { isActive: true } } } } },
         });
-        if (!priceUnit) throw new Error('Unit not found');
-        if (priceUnitId !== current.unitId) assertProjectActive(priceUnit);
+        if (!priceUnit) throw new Error(UNIT_NOT_FOUND);
+        if (priceUnitId !== current.unitId || reactivating) assertProjectActive(priceUnit);
         await assertReservationPrice(tx, tenantId, priceUnit, price);
       }
 
@@ -500,10 +520,11 @@ export class ReservationUseCase {
           ...(customer ?? {}),
           ...(dto.price !== undefined ? { price: BigInt(dto.price) } : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(dto.expiresAt !== undefined ? { expiresAt: dto.expiresAt } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes || null } : {}),
         },
       });
-      if (saved.count !== 1) throw new Error('Reservation status conflict');
+      if (saved.count !== 1) throw new Error(STATUS_CONFLICT);
 
       if (dto.status && dto.status !== current.status) {
         const unitChanged = dto.unitId !== undefined && dto.unitId !== current.unitId;
@@ -512,7 +533,7 @@ export class ReservationUseCase {
             where: { id: current.unitId, tenantId, status: currentUnitStatus },
             data: { status: nextUnitStatus },
           });
-          if (changed.count !== 1) throw new Error('Unit reservation conflict');
+          if (changed.count !== 1) throw new Error(reactivating ? UNIT_TAKEN : UNIT_CHANGED);
         }
       }
 

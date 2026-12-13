@@ -1,24 +1,24 @@
 "use client";
 
+import { toast } from "sonner";
+import { dealStageBlockReason } from "./deal-stage-rules";
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCorners, defaultDropAnimationSideEffects, pointerWithin, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type DropAnimation, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useSortable, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { KanbanBoard, KanbanColumn } from "@/components/ui/kanban-board";
 import { Card } from "@/components/ui/card";
-import { useSidebar } from "@/components/ui/sidebar";
 import { useDeals, type DealFilters } from "@/hooks/use-deals";
 import { usePipelineStages, type PipelineStage } from "@/hooks/use-pipeline-stages";
 import type { Deal } from "@/types/deal";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
-import { CalendarDays, Circle, FileText, FolderOpen, Phone, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarDays, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { pipelineTextColor, resolvePipelineColor } from "@/lib/pipeline-color";
+import { resolvePipelineColor } from "@/lib/pipeline-color";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 import { applicableDealEvidences, DealStageEvidenceDialog, isDealEvidenceGrandfathered } from "./deal-stage-evidence-dialog";
 
 const paymentLabel = { CASH: "Tunai", KPR: "KPR", KPR_SHARIA: "KPR Syariah" } as const;
-const COLLAPSED_DEAL_COUNT = 3;
 const daysSince = (value?: string) => value ? Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000)) : null;
 const dropAnimation: DropAnimation = {
   duration: 180,
@@ -39,67 +39,94 @@ const laneFirstCollision: CollisionDetection = (args) => {
   return lanes.length ? lanes : closestCorners(args);
 };
 
-/** Ikon kolom mengikuti nama fase; fase lain memakai ikon umum. */
-function stageIcon(name: string): LucideIcon {
-  const normalized = name.toLowerCase();
-  if (normalized.includes("itj")) return FileText;
-  if (normalized.includes("dp")) return Wallet;
-  if (normalized.includes("berkas")) return FolderOpen;
-  if (normalized.includes("serah")) return Truck;
-  return Circle;
+function lastUpdateLabel(age: number | null) {
+  if (age === null) return "-";
+  return age === 0 ? "Hari ini" : `${age} hari`;
 }
 
-function DaysBadge({ age }: { age: number | null }) {
-  if (age === null) return null;
-  if (age === 0) {
-    return <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary-surface px-1 py-px text-[10px] font-medium text-primary"><CalendarDays className="size-2.5" />Hari ini</span>;
-  }
-  const tone = age <= 3 ? "bg-success-bg text-success" : "bg-warning-bg text-warning";
-  return <span className={cn("inline-flex shrink-0 rounded px-1 py-px text-[10px] font-medium", tone)}>{age} hari</span>;
-}
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
 
-function DealCard({ deal, overlay = false }: { deal: Deal; overlay?: boolean }) {
+/** Kartu Deal bergaya sama dengan kartu pipeline Leads. */
+function DealCard({ deal, accent, overlay = false }: { deal: Deal; accent: string; overlay?: boolean }) {
   const router = useRouter();
   const sortable = useSortable({ id: deal.id, data: { kind: "deal", deal }, disabled: overlay });
   const age = daysSince(deal.lastActivityAt);
   const customer = deal.lead?.customer;
-  const bank = deal.financingBank;
-  return <article ref={overlay ? undefined : sortable.setNodeRef} style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition ?? "transform 180ms cubic-bezier(0.2, 0, 0, 1)", willChange: "transform" }} {...(!overlay ? sortable.attributes : {})} {...(!overlay ? sortable.listeners : {})} onClick={() => !overlay && router.push(`/deals/${deal.id}`)} className={cn("cursor-grab rounded-md border border-neutral-border bg-background p-2 shadow-sm transition-[box-shadow,opacity] duration-150 active:cursor-grabbing", sortable.isDragging && "opacity-[0.18]", overlay && "w-72 rotate-[1.5deg] cursor-grabbing border-primary/30 shadow-2xl ring-2 ring-primary/15")}>
-    <div className="flex items-start justify-between gap-1"><p className="truncate text-xs font-semibold text-ink">{customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "Customer tidak tersedia"}</p><DaysBadge age={age} /></div>
-    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-ink-tertiary"><Phone className="size-2.5" />{customer?.phoneNumber || "-"}</p>
-    <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      <span className="max-w-full truncate rounded bg-success-bg px-1 py-px text-[10px] font-medium text-success">{deal.unit?.variant.product.name ?? "Tanpa proyek"}</span>
-      <span className="rounded border border-neutral-border px-1 py-px text-[10px] text-ink-secondary">{deal.unit?.code ?? "Tanpa unit"}</span>
-      <span className="rounded bg-primary-surface px-1 py-px text-[10px] font-medium text-primary">{paymentLabel[deal.paymentMethod]}</span>
-      {bank?.logoUrl ? <img src={bank.logoUrl} alt={bank.name} title={bank.name} className="h-3.5 max-w-12 object-contain" /> : deal.bankName && <span className="max-w-full truncate rounded border border-neutral-border px-1 py-px text-[10px] text-ink-secondary">{deal.bankName}</span>}
-    </div>
-    <p className="mt-1.5 text-xs font-semibold text-ink" title={formatRupiah(deal.amount ?? deal.expectedAmount ?? 0)}>{formatRupiahCompact(deal.amount ?? deal.expectedAmount ?? 0)}</p>
-  </article>;
+  const name = customer ? `${customer.firstName} ${customer.lastName ?? ""}`.trim() : "Customer tidak tersedia";
+  const bankName = deal.paymentMethod === "CASH" ? undefined : deal.financingBank?.name || deal.bankName;
+  const amount = Number(deal.amount ?? deal.expectedAmount ?? 0) || 0;
+  return (
+    <article
+      ref={overlay ? undefined : sortable.setNodeRef}
+      style={overlay ? undefined : { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition ?? "transform 180ms cubic-bezier(0.2, 0, 0, 1)", willChange: "transform" }}
+      {...(!overlay ? sortable.attributes : {})}
+      {...(!overlay ? sortable.listeners : {})}
+      onClick={() => !overlay && router.push(`/deals/${deal.id}`)}
+      className={cn(
+        "group relative cursor-grab overflow-hidden rounded-xl border border-neutral-border bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] active:cursor-grabbing",
+        "transition-[box-shadow,border-color,translate] duration-200 ease-out hover:-translate-y-0.5 hover:border-transparent hover:shadow-[0_10px_24px_-10px_rgba(16,24,40,0.25)]",
+        sortable.isDragging && "opacity-[0.18]",
+        overlay && "w-[276px] rotate-[1.5deg] cursor-grabbing shadow-2xl ring-2 ring-primary/15",
+      )}
+    >
+      {/* Aksen warna fase yang memanjang dari atas saat kartu di-hover. */}
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 origin-top scale-y-0 transition-transform duration-300 ease-out group-hover:scale-y-100" style={{ backgroundColor: accent }} />
+
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: `${accent}22`, color: accent }}>
+          {initials(name)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold text-ink transition-colors group-hover:text-primary">{name}</p>
+          <p className="truncate text-[11px] text-ink-tertiary">{customer?.phoneNumber || "-"}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 space-y-1.5">
+        <span className="block max-w-full truncate rounded-md bg-[#EEF4FF] px-2 py-1 text-[11px] font-medium text-primary" title={deal.unit?.variant.product.name}>
+          {deal.unit?.variant.product.name ?? "Tanpa product"}
+        </span>
+        <p className="break-words text-[11px] leading-4 text-ink-secondary">
+          Unit {deal.unit?.code ?? "-"} · {paymentLabel[deal.paymentMethod]}{bankName ? ` · ${bankName}` : ""}
+        </p>
+      </div>
+
+      <p className="mt-2.5 text-base leading-6 font-bold tracking-tight text-ink" title={formatRupiah(amount)}>{formatRupiahCompact(amount)}</p>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-dashed border-neutral-border pt-2.5 text-[11px] text-ink-secondary">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <UserRound className="size-3.5 shrink-0 text-ink-subtle" />
+          <span className="truncate font-medium text-ink-secondary">{deal.assignedUser?.name || deal.assignedUser?.email || "-"}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-neutral-focus px-2 py-0.5 font-medium text-ink-secondary" title="Last Update">
+          <CalendarDays className="size-3" />
+          {lastUpdateLabel(age)}
+        </span>
+      </div>
+    </article>
+  );
 }
 
-function Lane({ id, name, color, deals, isMobile, dropState }: { id: string; name: string; color?: string | null; deals: Deal[]; isMobile: boolean; dropState?: "allowed" | "blocked" }) {
+function Lane({ id, name, color, deals, dropState, blockedText }: { id: string; name: string; color?: string | null; deals: Deal[]; dropState?: "allowed" | "blocked"; blockedText?: string }) {
   const drop = useDroppable({ id, data: { kind: "stage" } });
-  const [expanded, setExpanded] = useState(false);
-  const accent = resolvePipelineColor(color);
-  const textColor = pipelineTextColor(accent);
-  const Icon = stageIcon(name);
-  const shown = expanded ? deals : deals.slice(0, COLLAPSED_DEAL_COUNT);
-  const hiddenCount = deals.length - shown.length;
+  const accent = resolvePipelineColor(color, "#98A2B3");
+  // Nilai Decimal dari API bisa berupa string; dikonversi agar dijumlah, bukan disambung.
+  const total = deals.reduce((sum, deal) => sum + (Number(deal.amount ?? deal.expectedAmount ?? 0) || 0), 0);
   const isTarget = dropState !== undefined;
-  return <section ref={drop.setNodeRef} className={cn("min-w-0 rounded-lg border bg-muted/30 transition-[background-color,border-color,box-shadow,transform] duration-150", isMobile && "w-56 shrink-0", isTarget && dropState === "allowed" && "bg-primary/[0.06] shadow-sm ring-2 ring-primary/30", isTarget && dropState === "blocked" && "bg-destructive/[0.05] ring-2 ring-destructive/30")} style={{ borderColor: isTarget && dropState === "blocked" ? "rgb(239 68 68)" : accent }}>
-    <header className="flex items-center justify-between gap-1.5 rounded-t-[7px] px-2 py-1.5" style={{ backgroundColor: accent, color: textColor }}>
-      <h3 className="flex min-w-0 items-center gap-1.5 text-xs font-semibold" title={name}><Icon className="size-3.5 shrink-0" /><span className="truncate">{name}</span></h3>
-      <span className="shrink-0 rounded-full px-1.5 py-px text-[10px] font-medium" style={{ backgroundColor: `${textColor}26` }}>{deals.length} deals</span>
-    </header>
-    <SortableContext items={shown.map((deal) => deal.id)} strategy={verticalListSortingStrategy}><div className="min-h-32 space-y-1.5 p-1.5">{isTarget && <div className={cn("grid min-h-20 place-items-center rounded-md border-2 border-dashed px-2 text-center text-[11px] font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Deal" : "Fase ini tidak dapat dilompati"}</div>}{shown.map((deal) => <DealCard key={deal.id} deal={deal} />)}{!deals.length && !isTarget && <p className="p-3 text-center text-[11px] text-muted-foreground">Belum ada Deal</p>}
-      {deals.length > COLLAPSED_DEAL_COUNT && <button type="button" onClick={() => setExpanded((value) => !value)} title={expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${hiddenCount} deals lainnya`} className="w-full rounded-md py-1 text-center text-[11px] font-medium text-ink-secondary hover:bg-white/70">{expanded ? "Tampilkan lebih sedikit" : `+ ${hiddenCount} deals lainnya`}</button>}
-    </div></SortableContext>
-  </section>;
+  return (
+    <KanbanColumn title={name} count={deals.length} subtitle={formatRupiahCompact(total)} color={color} highlight={dropState} bodyRef={drop.setNodeRef}>
+      <SortableContext items={deals.map((deal) => deal.id)} strategy={verticalListSortingStrategy}>
+        {isTarget && <div className={cn("grid min-h-24 place-items-center rounded-xl border-2 border-dashed px-2 text-center text-xs font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Deal" : blockedText || "Deal tidak dapat dipindah ke fase ini"}</div>}
+        {deals.map((deal) => <DealCard key={deal.id} deal={deal} accent={accent} />)}
+      </SortableContext>
+      {!deals.length && !isTarget && <p className="grid min-h-[162px] flex-1 place-items-center rounded-xl border border-dashed border-neutral-border bg-white/60 px-2 text-center text-xs text-ink-subtle">Belum ada Deal</p>}
+    </KanbanColumn>
+  );
 }
 
 export function DealsPipelineTab({ filters = {}, hiddenStageIds = [] }: { filters?: DealFilters; hiddenStageIds?: string[] }) {
   const router = useRouter(); const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-  const { isMobile } = useSidebar();
   const { data: configured = [], isLoading: stagesLoading } = usePipelineStages("deal");
   const { deals, isLoading, transitionDealStage, isTransitioning } = useDeals({ ...filters, page: 1, limit: 100 });
   const [active, setActive] = useState<Deal | null>(null);
@@ -116,18 +143,17 @@ export function DealsPipelineTab({ filters = {}, hiddenStageIds = [] }: { filter
     : (event.over?.data.current?.deal as Deal | undefined)?.stageId;
   const dropState = (stage: PipelineStage) => {
     if (!active || stage.id === active.stageId) return undefined;
-    const source = configured.find((item) => item.id === active.stageId);
-    if (!source) return "blocked" as const;
-    return stage.position < source.position || stage.position === source.position + 1 ? "allowed" as const : "blocked" as const;
+    return dealStageBlockReason(active, stage, configured) ? "blocked" as const : "allowed" as const;
   };
   const requestMove = async (deal: Deal, target: PipelineStage) => {
     const source = configured.find((stage) => stage.id === deal.stageId);
     if (!source || source.id === target.id) return;
-    const forward = target.position > source.position;
-    if (forward && target.position !== source.position + 1) {
-      toast.error("Deal hanya dapat maju satu fase agar persyaratan setiap fase tidak terlewati.");
+    const blocked = dealStageBlockReason(deal, target, configured);
+    if (blocked) {
+      toast.error(blocked);
       return;
     }
+    const forward = target.position > source.position;
     if (forward && !isDealEvidenceGrandfathered(deal, target, configured) && applicableDealEvidences(target, deal).length > 0) {
       setPending({ deal, stage: target });
       return;
@@ -142,8 +168,10 @@ export function DealsPipelineTab({ filters = {}, hiddenStageIds = [] }: { filter
   if (!stages.length) return <Card className="p-8 text-center text-sm">Belum ada fase yang ditampilkan. Atur kolom lewat tombol Columns, atau konfigurasi di <button className="font-medium text-primary underline" onClick={() => router.push("/crm-configuration/deals-pipeline")}>Konfigurasi Deals Pipeline</button>.</Card>;
   return <>
   <DndContext sensors={sensors} collisionDetection={laneFirstCollision} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} autoScroll onDragStart={(event: DragStartEvent) => setActive(event.active.data.current?.deal as Deal)} onDragOver={(event) => setOverStageId(stageFromEvent(event) ?? null)} onDragCancel={() => { setActive(null); setOverStageId(null); }} onDragEnd={async (event) => { const deal = event.active.data.current?.deal as Deal | undefined; const destination = stageFromEvent(event); const target = configured.find((stage) => stage.id === destination); setActive(null); setOverStageId(null); if (!deal || !target || target.id === deal.stageId) return; await requestMove(deal, target); }}>
-    <div className="max-h-[calc(100dvh-270px)] overflow-y-auto overflow-x-auto pb-3">{/* Desktop: semua kolom berbagi lebar yang tersedia (tanpa scroll horizontal) selama tiap kolom masih ≥ 140px. */}<div className={cn("gap-2", isMobile ? "flex" : "grid")} style={isMobile ? undefined : { gridTemplateColumns: `repeat(${stages.length}, minmax(140px, 1fr))` }}>{stages.map((stage) => <Lane key={stage.id} id={stage.id} name={stage.name} color={stage.color} deals={byStage[stage.id] ?? []} isMobile={isMobile} dropState={overStageId === stage.id ? dropState(stage) : undefined} />)}</div></div>
-    <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{active ? <DealCard deal={active} overlay /> : null}</DragOverlay>
+    <KanbanBoard className="mt-1" columns={stages.map((stage) => ({ id: stage.id, color: stage.color }))}>
+      {stages.map((stage) => <Lane key={stage.id} id={stage.id} name={stage.name} color={stage.color} deals={byStage[stage.id] ?? []} dropState={overStageId === stage.id ? dropState(stage) : undefined} blockedText={active ? dealStageBlockReason(active, stage, configured) ?? undefined : undefined} />)}
+    </KanbanBoard>
+    <DragOverlay dropAnimation={dropAnimation} adjustScale={false}>{active ? <DealCard deal={active} accent={resolvePipelineColor(configured.find((stage) => stage.id === active.stageId)?.color, "#98A2B3")} overlay /> : null}</DragOverlay>
   </DndContext>
   {pending && <DealStageEvidenceDialog
     key={`${pending.deal.id}:${pending.stage.id}`}

@@ -11,8 +11,6 @@ import {
   BadgeInfo,
   Building2,
   CalendarDays,
-  Check,
-  Circle,
   CreditCard,
   Download,
   ExternalLink,
@@ -29,6 +27,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { DealPaymentSummary } from "./deal-payment-summary";
+import { InfoRow, SectionCard, StageProgress } from "@/components/detail/detail-card";
 
 const date = (value?: string | Date | null) =>
   value
@@ -65,62 +64,6 @@ function stageDates(
   if (deal.stageId && !byId.has(deal.stageId))
     byId.set(deal.stageId, deal.createdAt);
   return byId;
-}
-
-function InfoRow({
-  label,
-  icon: Icon,
-  children,
-}: {
-  label: string;
-  icon?: React.ComponentType<{ className?: string }>;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[120px_minmax(0,1fr)] items-start gap-2 py-1.5 text-sm">
-      <span className="flex items-center gap-2 text-xs text-ink-tertiary">
-        {Icon && <Icon className="size-3.5 shrink-0" />}
-        {label}
-      </span>
-      <div className="min-w-0 break-words font-medium text-ink">
-        {children || "—"}
-      </div>
-    </div>
-  );
-}
-
-function SectionCard({
-  title,
-  icon: Icon,
-  action,
-  children,
-  className,
-}: {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={cn(
-        "rounded-2xl border border-neutral-border bg-white p-5 shadow-sm",
-        className,
-      )}
-    >
-      <div className="mb-4 flex items-center justify-between border-b border-neutral-border pb-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary-surface">
-            <Icon className="size-4 text-primary" />
-          </span>
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 export function DealOverview({
@@ -181,7 +124,7 @@ export function DealOverview({
   const isLost = deal.status?.isFailedStatus === true;
 
   return (
-    <div className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
+    <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
       <div className="space-y-3">
         <SectionCard title="Informasi Deals" icon={BadgeInfo}>
           <div className="grid grid-cols-1 sm:grid-cols-2">
@@ -339,70 +282,13 @@ export function DealOverview({
 
       <div className="space-y-3">
         <SectionCard title="Progress Deals" icon={TrendingUp}>
-          {sortedStages.length === 0 ? (
-            <p className="py-8 text-center text-sm text-ink-tertiary">
-              Pipeline Deal belum dikonfigurasi.
-            </p>
-          ) : (
-            <div className="pb-2">
-              <div className="flex px-2 pt-2">
-                {sortedStages.map((stage, index) => {
-                  const completed = activeIndex >= 0 && index < activeIndex;
-                  const current = index === activeIndex;
-                  return (
-                    <div
-                      key={stage.id}
-                      className="relative min-w-0 flex-1 text-center"
-                    >
-                      {index > 0 && (
-                        <div
-                          className={cn(
-                            "absolute right-1/2 top-2.5 h-0.5 w-full",
-                            completed || current
-                              ? "bg-[#32D583]"
-                              : "bg-neutral-border",
-                          )}
-                        />
-                      )}
-                      <div className="relative z-10 mx-auto flex size-5 items-center justify-center rounded-full bg-white">
-                        {completed ? (
-                          <span className="flex size-5 items-center justify-center rounded-full bg-[#32D583] text-white">
-                            <Check className="size-3" />
-                          </span>
-                        ) : current ? (
-                          <span className="size-5 rounded-full border-[5px] border-primary bg-white" />
-                        ) : (
-                          <Circle className="size-5 text-neutral-border" />
-                        )}
-                      </div>
-                      <p
-                        className={cn(
-                          "mt-2 text-xs font-semibold",
-                          current && "text-primary",
-                        )}
-                      >
-                        {stage.name}
-                      </p>
-                      <p className="mt-1 text-[10px] text-ink-tertiary">
-                        {index <= activeIndex ? date(dates.get(stage.id)) : "—"}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          {currentStage && (
-            <div className="mt-4 rounded-lg bg-primary-surface p-3 text-xs text-ink-secondary">
-              <p className="flex items-center gap-2 font-semibold text-primary">
-                <BadgeInfo className="size-4" /> Status Saat Ini:{" "}
-                {currentStage.name}
-              </p>
-              {currentStage.description && (
-                <p className="mt-1 pl-6">{currentStage.description}</p>
-              )}
-            </div>
-          )}
+          <StageProgress
+            stages={sortedStages}
+            currentIndex={activeIndex}
+            dateOf={(stage) => date(dates.get(stage.id))}
+            info={currentStage ? { title: `Status Saat Ini: ${currentStage.name}`, detail: currentStage.description ?? undefined } : undefined}
+            emptyText="Pipeline Deal belum dikonfigurasi."
+          />
         </SectionCard>
 
         <SectionCard
@@ -442,7 +328,7 @@ export function DealOverview({
                         {document.fileName}
                       </p>
                     )}
-                    <p className="text-[10px] text-ink-tertiary">
+                    <p className="text-[11px] text-ink-tertiary">
                       {document.fileSize
                         ? `${Math.round(document.fileSize / 1024)} KB`
                         : "—"}{" "}

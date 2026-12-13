@@ -43,7 +43,15 @@ export class LeadController {
       const role = (req as any).user?.role;
       const currentUserId = (req as any).user?.userId;
       const tenantId = (req as any).user?.tenantId;
-      const body = validateLeadUpdate(req.body);
+      // customValues berupa objek bebas; isinya divalidasi terhadap template di use case.
+      const { customValues, ...rest } = (req.body ?? {}) as Record<string, unknown>;
+      if (customValues !== undefined && (typeof customValues !== 'object' || customValues === null || Array.isArray(customValues))) {
+        throw new Error('customValues must be an object');
+      }
+      const body = {
+        ...validateLeadUpdate(rest),
+        ...(customValues !== undefined ? { customValues } : {}),
+      };
       const result = await this.leadUseCases.updateLead(
         req.params.id as string,
         body as any,
@@ -76,7 +84,9 @@ export class LeadController {
 
       const { page, limit } = parsePagination(req.query as Record<string, unknown>);
       const search = parseSearch(req.query as Record<string, unknown>);
-      const filters = extractFilters(req.query);
+      // ?summary=1 meminta ringkasan KPI; bukan filter Prisma.
+      const { summary, ...filterQuery } = req.query as Record<string, unknown>;
+      const filters = extractFilters(filterQuery);
 
       const result = await this.leadUseCases.getAllLeads(
         tenantId,
@@ -85,7 +95,8 @@ export class LeadController {
         filters,
         search,
         role,
-        userId
+        userId,
+        summary === '1' || summary === 'true'
       );
       return res.status(200).json(result);
     } catch (error: any) {

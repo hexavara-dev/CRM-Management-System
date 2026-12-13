@@ -71,6 +71,7 @@ const leadUpdateRules: Record<string, FieldRule> = {
   campaignId: id(),
   budget: { type: 'number', min: 0, max: 9_999_999_999_999.99 },
   priority: { type: 'string', values: ['LOW', 'MEDIUM', 'HIGH'] },
+  needsNotes: optionalText(5000),
 };
 
 const dealRules: Record<string, FieldRule> = {
@@ -107,7 +108,7 @@ const viewingRules: Record<string, FieldRule> = {
   email: optionalText(255, true),
   scheduledAt: { type: 'date', nullable: false },
   scheduledDate: { type: 'string', max: 10, allowEmpty: false },
-  durationMinutes: { type: 'number', integer: true, min: 15, max: 480 },
+  durationMinutes: { type: 'number', integer: true, min: 15, max: 480, nullable: true },
   notes: optionalText(10000, true),
 };
 

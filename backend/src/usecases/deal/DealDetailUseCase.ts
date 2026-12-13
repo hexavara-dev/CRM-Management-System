@@ -22,6 +22,17 @@ export type PaymentInput = {
 
 const publicUser = { id: true, name: true, email: true } as const;
 
+export type LostRequestListQuery = {
+  status?: DealLostRequestStatus | undefined;
+  search?: string | undefined;
+  reason?: string | undefined;
+  requestedById?: string | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
+  page: number;
+  limit: number;
+};
+
 export class DealDetailUseCase {
   constructor(private prisma: PrismaClient, private storage: typeof localStorage = localStorage) {}
 
@@ -218,6 +229,95 @@ export class DealDetailUseCase {
       await this.storage.remove([filePath]);
       throw error;
     }
+  }
+
+  /** Daftar semua pengajuan Lost dalam tenant untuk halaman Lost Deals. */
+  async listLostRequests(tenantId: string, query: LostRequestListQuery) {
+    const search = query.search?.trim();
+    const baseWhere = {
+      tenantId,
+      deal: { tenantId, isDeleted: false },
+      ...(query.reason ? { reason: query.reason } : {}),
+      ...(query.requestedById ? { requestedById: query.requestedById } : {}),
+      ...(query.from || query.to
+        ? { requestedAt: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { reason: { contains: search } },
+              { deal: { refCode: { contains: search } } },
+              { deal: { customer: { firstName: { contains: search } } } },
+              { deal: { customer: { lastName: { contains: search } } } },
+              { deal: { customer: { phoneNumber: { contains: search } } } },
+            ],
+          }
+        : {}),
+    };
+    const where = { ...baseWhere, ...(query.status ? { status: query.status } : {}) };
+
+    const [rows, total, grouped, approvedDeals, reasonRows] = await Promise.all([
+      this.prisma.dealLostRequest.findMany({
+        where,
+        include: {
+          requestedBy: { select: publicUser },
+          reviewedBy: { select: publicUser },
+          deal: {
+            select: {
+              id: true,
+              refCode: true,
+              amount: true,
+              expectedAmount: true,
+              customer: { select: { id: true, firstName: true, lastName: true, phoneNumber: true } },
+              assignedUser: { select: publicUser },
+              stage: { select: { id: true, name: true, color: true } },
+              unit: { select: { id: true, code: true, name: true, variant: { select: { product: { select: { id: true, name: true } } } } } },
+            },
+          },
+        },
+        orderBy: { requestedAt: 'desc' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.dealLostRequest.count({ where }),
+      // Ringkasan mengikuti filter selain status, agar kartu KPI tetap menunjukkan semua status.
+      this.prisma.dealLostRequest.groupBy({ by: ['status'], where: baseWhere, _count: { _all: true } }),
+      this.prisma.dealLostRequest.findMany({
+        where: { ...baseWhere, status: 'APPROVED' },
+        select: { deal: { select: { amount: true, expectedAmount: true } } },
+      }),
+      this.prisma.dealLostRequest.findMany({
+        // Sama dengan daftar: abaikan pengajuan milik Deal yang sudah dihapus.
+        where: { tenantId, deal: { tenantId, isDeleted: false } },
+        distinct: ['reason'],
+        select: { reason: true },
+        orderBy: { reason: 'asc' },
+      }),
+    ]);
+
+    const countOf = (status: DealLostRequestStatus) =>
+      grouped.find((item) => item.status === status)?._count._all ?? 0;
+    const moneyOf = (deal: { amount: unknown; expectedAmount: unknown } | null) =>
+      Number(deal?.amount ?? deal?.expectedAmount ?? 0);
+
+    return {
+      data: rows.map((row) => ({
+        ...row,
+        deal: row.deal
+          ? { ...row.deal, amount: row.deal.amount === null ? null : Number(row.deal.amount), expectedAmount: row.deal.expectedAmount === null ? null : Number(row.deal.expectedAmount) }
+          : null,
+      })),
+      total,
+      page: query.page,
+      limit: query.limit,
+      summary: {
+        pending: countOf('PENDING'),
+        approved: countOf('APPROVED'),
+        rejected: countOf('REJECTED'),
+        lostValue: approvedDeals.reduce((sum, item) => sum + moneyOf(item.deal), 0),
+      },
+      reasons: reasonRows.map((item) => item.reason),
+    };
   }
 
   async lostRequests(dealId: string, tenantId: string) {

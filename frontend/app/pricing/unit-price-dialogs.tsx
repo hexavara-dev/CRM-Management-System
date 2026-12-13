@@ -273,13 +273,17 @@ function AdjustmentForm({
   unitId,
   basis,
   basePrice,
+  additionTotal,
   minPrice,
   onSaved,
 }: {
   unitId: string;
+  /** Harga dasar saat ini (sudah disesuaikan). */
   basis: number;
-  /** Batas bawah harga jual. */
+  /** Batas bawah harga dasar baru. */
   basePrice: number;
+  /** Biaya tambahan yang tetap ditambahkan di atas harga dasar. */
+  additionTotal: number;
   minPrice: number | null;
   onSaved: () => void;
 }) {
@@ -320,7 +324,7 @@ function AdjustmentForm({
           }
         })}
       >
-        <PriceField helper={`Harga jual saat ini ${formatPrice(basis)}. Minimal harga dasar ${formatPrice(basePrice)}.`} />
+        <PriceField helper={`Harga dasar saat ini ${formatPrice(basis)}. Minimal ${formatPrice(basePrice)}. Biaya tambahan ${formatPrice(additionTotal)} tetap ditambahkan.`} />
         <div>
           <FormInput
             name="effectiveDate"
@@ -354,9 +358,10 @@ function AdjustmentForm({
         >
           {filled ? (
             <>
-              Harga jual {formatPrice(basis)} →{" "}
+              Harga dasar {formatPrice(basis)} →{" "}
               <span className="font-semibold">{formatPrice(preview)}</span>{" "}
-              (<PriceChange value={change} />)
+              (<PriceChange value={change} />) · Harga jual{" "}
+              <span className="font-semibold">{formatPrice(preview + additionTotal)}</span>
             </>
           ) : (
             "Isi harga jual baru untuk melihat perubahannya."
@@ -414,10 +419,10 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 <div className="mb-3">
                   <UnitStatusBadge status={d.status} />
                 </div>
-                <Row label="Harga dasar" value={formatPrice(d.basePrice)} />
+                <Row label="Harga dasar" value={formatPrice(d.adjustedBasePrice)} />
                 <Row label="Komponen biaya tambahan" value={formatSigned(d.priceAdditionTotal)} />
                 <p className="mt-2 text-xs text-ink-tertiary">
-                  Harga jual resmi dihitung otomatis dari harga dasar + komponen biaya tambahan.
+                  Harga jual = harga dasar + komponen biaya tambahan.
                 </p>
                 <hr className="my-2 border-neutral-border" />
                 <Row
@@ -427,8 +432,8 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 />
                 <Row
                   label="Harga minimum"
-                  // Harga dasar varian adalah batas bawah harga jual.
-                  value={`${formatPrice(d.basePrice)} (harga dasar)`}
+                  // Harga dasar varian adalah batas bawah harga dasar baru.
+                  value={`${formatPrice(d.basePrice + d.priceLogTotal)} (harga dasar)`}
                 />
               </Section>
 
@@ -446,8 +451,9 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 <AdjustmentForm
                   key={d.unitId}
                   unitId={d.unitId}
-                  basis={d.sellingPrice}
-                  basePrice={d.basePrice}
+                  basis={d.adjustedBasePrice}
+                  basePrice={d.basePrice + d.priceLogTotal}
+                  additionTotal={d.priceAdditionTotal}
                   minPrice={d.variant.minPrice}
                   onSaved={() => onOpenChange(false)}
                 />

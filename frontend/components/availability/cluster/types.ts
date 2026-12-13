@@ -15,6 +15,8 @@ export type ClusterUnit = {
   variant: string;
   price: number;
   basePrice: number;
+  /** Harga dasar setelah penyesuaian Pricing. */
+  adjustedBasePrice: number;
   cluster: string;
   block: Block;
   buildingArea: string;

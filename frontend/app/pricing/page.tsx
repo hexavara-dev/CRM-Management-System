@@ -142,7 +142,6 @@ export default function PricingPage() {
         : undefined;
   const mixedPage = new Set(rows.map((row) => row.product.id)).size > 1;
   const selectableRows = lockedProject || !mixedPage ? rows.filter((row) => !lockReason(row)) : [];
-  const sellingPriceWithAdditions = (row: UnitPriceRow) => row.basePrice + row.priceAdditionTotal;
   const pageSelected = selectableRows.filter((row) => selected.has(row.unitId)).length;
   const toggleRows = (targets: UnitPriceRow[], checked: boolean) =>
     setSelected((current) => {
@@ -161,11 +160,11 @@ export default function PricingPage() {
   };
 
   return (
-    <SidebarProvider className="overflow-hidden">
+    <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
-      <SidebarInset className="w-0">
+      <SidebarInset className="w-0 lg:min-h-0">
         <PageHeader title="Pricing" breadcrumbs={["Pricing Management", "Pricing"]} />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <div className={cn("grid grid-cols-2 gap-3", PRICE_APPROVAL_ENABLED ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
             {selectedProject ? (
               <StatCard label="Project" value={selectedProject.name} color="text-primary" hint="Filter project aktif" />
@@ -212,7 +211,7 @@ export default function PricingPage() {
             )}
           </div>
 
-          <Tabs defaultValue="list">
+          <Tabs defaultValue="list" className="lg:min-h-0 lg:flex-1">
             {PRICE_APPROVAL_ENABLED && (
               <TabsList variant="line">
                 <TabsTrigger value="list">Daftar Harga</TabsTrigger>
@@ -220,7 +219,7 @@ export default function PricingPage() {
               </TabsList>
             )}
 
-            <TabsContent value="list" className="space-y-4 pt-3">
+            <TabsContent value="list" className="space-y-4 pt-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
               <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
                 <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-1">
                   <SearchableSelect
@@ -331,7 +330,7 @@ export default function PricingPage() {
                   Tidak ada unit yang cocok dengan filter.
                 </div>
               ) : (
-                <div className={cn("rounded-xl border border-neutral-border", prices.isFetching && "opacity-70")}>
+                <div className={cn("overflow-hidden rounded-xl border border-neutral-border lg:flex lg:min-h-0 lg:flex-1 lg:flex-col [&>div]:min-h-0 [&>div]:flex-1", prices.isFetching && "opacity-70")}>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -396,7 +395,12 @@ export default function PricingPage() {
                           <TableCell>
                             <UnitStatusBadge status={row.status} />
                           </TableCell>
-                          <TableCell className="text-right whitespace-nowrap">{formatPrice(row.basePrice)}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap">
+                            {formatPrice(row.adjustedBasePrice)}
+                            {row.adjustedBasePrice !== row.basePrice && (
+                              <p className="text-xs text-ink-muted">Awal {formatPrice(row.basePrice)}</p>
+                            )}
+                          </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             {row.priceAdditionTotal === 0 ? (
                               <span className="text-ink-muted">-</span>
@@ -407,7 +411,7 @@ export default function PricingPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right font-semibold whitespace-nowrap">
-                            {formatPrice(sellingPriceWithAdditions(row))}
+                            {formatPrice(row.sellingPrice)}
                           </TableCell>
                           <TableCell>
                             <DropdownMenu>
