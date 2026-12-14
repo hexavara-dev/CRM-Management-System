@@ -54,8 +54,11 @@ export class DealController {
       const endDate = date('endDate');
       if (endDate) endDate.setHours(23, 59, 59, 999);
       if (startDate && endDate && startDate > endDate) throw new Error('startDate must not be after endDate');
+      const labelId = one('labelId');
+      if (labelId && !/^[0-9a-f-]{36}$/i.test(labelId)) throw new Error('labelId must be a valid ID');
       const filters = {
         ...(one('stageId') ? { stageId: one('stageId') } : {}),
+        ...(labelId ? { labelId } : {}),
         ...(one('assignedUserId') ? { assignedUserId: one('assignedUserId') } : {}),
         ...(one('projectId') ? { projectId: one('projectId') } : {}),
         ...(one('bankName') ? { bankName: one('bankName') } : {}),

@@ -18,7 +18,7 @@ export const LOST_STATUS_LABELS: Record<DealLostRequestStatus, string> = {
   APPROVED: "Disetujui (Lost)",
   REJECTED: "Ditolak",
 };
-const STATUS_CLASS: Record<DealLostRequestStatus, string> = {
+export const STATUS_CLASS: Record<DealLostRequestStatus, string> = {
   PENDING: "bg-[#FFFAEB] text-[#B54708]",
   APPROVED: "bg-[#FEF3F2] text-[#B42318]",
   REJECTED: "bg-[#F2F4F7] text-[#344054]",

@@ -73,6 +73,13 @@ import {
   Upload,
   UserRound,
 } from "lucide-react";
+import { MobileRecordList, type MobileRecordItem } from "@/components/crm/mobile-record-list";
+import { MobileQuickActionSheet, type QuickActionValues } from "@/components/crm/mobile-quick-action-sheet";
+import { useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
+import { useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
+import { useActivities } from "@/hooks/use-activities";
+import { formatRupiah } from "@/lib/helper";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -160,6 +167,9 @@ export default function LeadsPage() {
     isError,
     error,
     serverPagination,
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    isTransitioningStage,
   } =
     useLeadsTable({
       filters: {
@@ -201,6 +211,56 @@ export default function LeadsPage() {
   );
 
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const mobileLeadItems: MobileRecordItem[] = leads.map((lead) => ({
+    id: lead.id,
+    href: `/leads/${lead.id}`,
+    name: [lead.customer?.firstName, lead.customer?.lastName].filter(Boolean).join(" ") || "Tanpa nama",
+    lines: [
+      lead.project?.name || lead.location?.name,
+      [lead.source?.name, lead.campaign?.name].filter(Boolean).join(" - "),
+    ],
+    labels: lead.labels,
+    time: lead.createdAt,
+  }));
+  // Quick action mobile: catat aktivitas & ubah fase langsung dari daftar.
+  const [quickLeadId, setQuickLeadId] = useState<string | null>(null);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const quickLead = leads.find((lead) => lead.id === quickLeadId) ?? null;
+  const quickItem = mobileLeadItems.find((item) => item.id === quickLeadId) ?? null;
+  const activityTypes = useLeadActivityTypeCatalog();
+  const { createLeadActivity } = useActivities();
+  const queryClient = useQueryClient();
+  const leadStageMove = useLeadStageMove({
+    stages,
+    transitionLeadStage,
+    transitionLeadStageWithViewing,
+    saving: isTransitioningStage,
+  });
+  const saveQuickAction = async ({ stageId, typeId, description }: QuickActionValues) => {
+    if (!quickLead) return false;
+    setQuickSaving(true);
+    try {
+      if (typeId && description) {
+        await createLeadActivity({
+          leadId: quickLead.id,
+          activityType: typeId,
+          activityDate: new Date().toISOString(),
+          notes: { create: { title: activityTypes.byId.get(typeId)?.name ?? typeId, content: description } },
+        });
+        await queryClient.invalidateQueries({ queryKey: ["leads"] });
+      }
+      const target = stageId ? stages.find((stage) => stage.id === stageId) : undefined;
+      setQuickLeadId(null);
+      // Pindah fase memakai alur yang sama dengan Pipeline (evidence & jadwal survey).
+      if (target) void leadStageMove.requestMove(quickLead, target);
+      return true;
+    } catch {
+      // Toast ditangani mutation.
+      return false;
+    } finally {
+      setQuickSaving(false);
+    }
+  };
   const [leadForNewDeal, setLeadForNewDeal] = useState<PendingLeadDeal | null>(null);
 
   const [leadToArchive, setLeadToArchive] = useState<Lead | null>(null);
@@ -386,7 +446,7 @@ export default function LeadsPage() {
     <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
       <SidebarInset className="w-0 min-w-0 lg:min-h-0">
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+        <header className="hidden h-16 shrink-0 items-center gap-2 border-b px-4 md:flex">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
           <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
@@ -448,7 +508,34 @@ export default function LeadsPage() {
           </div>
         </header>
 
-        <div className="min-w-0 bg-[#FAFBFC] p-3 lg:flex-1 lg:overflow-hidden">
+        <MobileRecordList
+          title="Leads"
+          addLabel="Tambah Lead"
+          onAdd={canCreateLead ? () => setIsAddDialogOpen(true) : undefined}
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Cari nama atau nomor HP"
+          stages={stages}
+          stageId={stageFilter === "all" ? undefined : stageFilter}
+          onStageChange={(value) => setStageFilter(value ?? "all")}
+          labels={leadLabels}
+          labelId={prospectFilter === "all" ? undefined : prospectFilter}
+          onLabelChange={(value) => setProspectFilter(value ?? "all")}
+          items={mobileLeadItems}
+          total={serverPagination?.meta.total ?? 0}
+          isLoading={isLoading}
+          isFetching={serverPagination?.isLoading}
+          errorText={isError ? apiErrorMessage(error, "Gagal memuat data lead.") : undefined}
+          onLoadMore={
+            serverPagination && mobileLeadItems.length < serverPagination.meta.total && serverPagination.limit < 100
+              ? () => serverPagination.onLimitChange(Math.min(serverPagination.limit + 10, 100))
+              : undefined
+          }
+          emptyText="Belum ada lead yang cocok."
+          onSelect={(item) => setQuickLeadId(item.id)}
+        />
+
+        <div className="hidden min-w-0 bg-[#FAFBFC] p-3 md:block lg:flex-1 lg:overflow-hidden">
           <Tabs
             defaultValue="list"
             className="space-y-3 lg:flex lg:h-full lg:min-h-0 lg:flex-col"
@@ -674,6 +761,23 @@ export default function LeadsPage() {
             </TabsContent>
           </Tabs>
         </div>
+        <MobileQuickActionSheet
+          item={quickItem}
+          onOpenChange={(open) => !open && setQuickLeadId(null)}
+          phone={quickLead?.customer?.phoneNumber}
+          infos={[
+            { label: "Tipe Rumah", value: quickLead?.productVariant?.name || "-" },
+            { label: "Rentang Budget", value: quickLead?.budget ? formatRupiah(Number(quickLead.budget)) : "-" },
+          ]}
+          stageLabel="Fase Leads"
+          stages={stages}
+          currentStageId={quickLead?.stageId}
+          activityTypes={activityTypes.active}
+          canUpdate={canUpdateLead}
+          saving={quickSaving}
+          onSave={saveQuickAction}
+        />
+        {leadStageMove.dialogs}
       </SidebarInset>
 
       <LeadArchiveDialog

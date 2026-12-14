@@ -1,7 +1,9 @@
 "use client";
 
 import { LostReviewDialog } from "./lost-review-dialog";
-import { LOST_STATUS_LABELS, LostTable } from "./lost-table";
+import { customerName, LOST_STATUS_LABELS, LostTable, STATUS_CLASS } from "./lost-table";
+import { type MobileRecordItem, MobileRecordList } from "@/components/crm/mobile-record-list";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppSidebar } from "@/components/Sidebar";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +85,25 @@ export default function LostDealsPage() {
   const rows = lost.data?.data ?? [];
   const summary = lost.data?.summary ?? { pending: 0, approved: 0, rejected: 0, lostValue: 0 };
   const resetPage = () => setPage(1);
+  const router = useRouter();
+  const mobileItems: MobileRecordItem[] = rows.map((row) => ({
+    id: row.id,
+    href: row.deal ? `/deals/${row.deal.id}` : "/deals/lost",
+    name: customerName(row),
+    lines: [
+      [row.deal?.unit?.variant?.product?.name, row.deal?.unit?.code].filter(Boolean).join(" - "),
+      `${formatRupiah(Number(row.deal?.amount ?? row.deal?.expectedAmount ?? 0))} · ${row.reason}`,
+    ],
+    badge: <span className={`rounded-md px-2 py-0.5 text-sm font-medium ${STATUS_CLASS[row.status]}`}>{LOST_STATUS_LABELS[row.status]}</span>,
+    time: row.requestedAt,
+  }));
+  // Ketuk card: verifikasi bila boleh, selain itu buka detail Deal.
+  const selectMobileItem = (item: MobileRecordItem) => {
+    const row = rows.find((entry) => entry.id === item.id);
+    if (!row) return;
+    if (row.status === "PENDING" && canReview && row.requestedBy.id !== user?.id) setReviewing(row);
+    else if (row.deal) router.push(`/deals/${row.deal.id}`);
+  };
 
   const review = async (decision: "approve" | "reject", reviewNotes: string) => {
     if (!reviewing?.deal) return;
@@ -105,7 +126,27 @@ export default function LostDealsPage() {
     <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
       <SidebarInset className="w-0 min-w-0 lg:min-h-0">
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <MobileRecordList
+          title="Lost Deals"
+          addLabel=""
+          search={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Cari customer, No. HP, No. Deal"
+          stages={tabs.filter((item) => item.value !== "all").map((item) => ({ id: item.value, name: `${item.label} (${item.total})` }))}
+          stageId={tab === "all" ? undefined : tab}
+          onStageChange={(value) => {
+            setTab((value as StatusTab | undefined) ?? "all");
+            resetPage();
+          }}
+          items={mobileItems}
+          total={lost.data?.total ?? 0}
+          isLoading={lost.isLoading}
+          errorText={lost.isError ? "Data Lost Deals gagal dimuat." : undefined}
+          onLoadMore={mobileItems.length < (lost.data?.total ?? 0) && limit < 100 ? () => { setLimit(Math.min(limit + 10, 100)); resetPage(); } : undefined}
+          emptyText="Belum ada pengajuan Lost."
+          onSelect={selectMobileItem}
+        />
+        <header className="hidden h-16 shrink-0 items-center gap-2 border-b bg-background px-4 md:flex">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
           <Breadcrumb className="mt-1">
@@ -116,7 +157,7 @@ export default function LostDealsPage() {
             </BreadcrumbList>
           </Breadcrumb>
         </header>
-        <main className="bg-[#fafcff] p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+        <main className="hidden bg-[#fafcff] p-3 md:block lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
           <div className="mx-auto max-w-7xl space-y-3 lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col">
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <KpiCard title="Menunggu Verifikasi" value={summary.pending} note="Pengajuan" Icon={Clock3} className="border-amber-100 bg-amber-50/80" iconClassName="bg-amber-100 text-amber-600" />
