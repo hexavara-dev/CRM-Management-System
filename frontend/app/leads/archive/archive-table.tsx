@@ -14,7 +14,7 @@ import type { ArchiveCategory, ArchiveResponse } from "@/hooks/use-lead-archive"
 import type { ArchivedLead } from "@/types/lead";
 
 export const ARCHIVE_LABELS: Record<ArchiveCategory, string> = { NOT_RESPOND: "Not Respond", INVALID: "Invalid", NOT_QUALIFIED: "Not Qualified", DEAL_LOST: "Deal Lost" };
-const CATEGORY_CLASS: Record<ArchiveCategory, string> = { NOT_RESPOND: "bg-red-100 text-red-700", INVALID: "bg-amber-100 text-amber-800", NOT_QUALIFIED: "bg-violet-100 text-violet-800", DEAL_LOST: "bg-slate-200 text-slate-800" };
+export const CATEGORY_CLASS: Record<ArchiveCategory, string> = { NOT_RESPOND: "bg-red-100 text-red-700", INVALID: "bg-amber-100 text-amber-800", NOT_QUALIFIED: "bg-violet-100 text-violet-800", DEAL_LOST: "bg-slate-200 text-slate-800" };
 
 function dateTime(value?: string | null) {
   return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "-";

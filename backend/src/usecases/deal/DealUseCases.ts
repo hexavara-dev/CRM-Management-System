@@ -47,6 +47,8 @@ const DETAIL_INCLUDE = {
 
 const LIST_INCLUDE = {
   ...DEAL_LEAD_INCLUDE,
+  // Label prospek (Deal = record Lead yang sama), untuk badge dan filter di daftar.
+  labelAssignments: { include: { label: true }, orderBy: { createdAt: 'asc' } },
   dealAttachments: {
     where: { documentStageId: { not: null } },
     select: {
@@ -68,6 +70,7 @@ const ACTIVE_DEAL_STATUS: Prisma.LeadWhereInput = {
 
 export type DealListFilters = {
   stageId?: string | undefined;
+  labelId?: string | undefined;
   assignedUserId?: string | undefined;
   paymentMethod?: 'CASH' | 'KPR' | 'KPR_SHARIA' | undefined;
   bankName?: string | undefined;
@@ -184,6 +187,7 @@ export class DealUseCases {
       tenantId,
       isDeal: true,
       ...(filters.stageId ? { stageId: filters.stageId } : {}),
+      ...(filters.labelId ? { labelAssignments: { some: { tenantId, labelId: filters.labelId } } } : {}),
       ...(filters.assignedUserId ? { assignedUserId: filters.assignedUserId } : {}),
       ...(filters.paymentMethod ? { paymentMethod: filters.paymentMethod } : {}),
       ...(filters.bankName ? { bankName: filters.bankName } : {}),
@@ -226,6 +230,7 @@ export class DealUseCases {
     return {
       data: data.map((deal) => presentDeal(deal, {
         attachments: deal.dealAttachments,
+        labels: deal.labelAssignments.map((assignment) => assignment.label),
         lastActivityAt: lastByDeal.get(deal.id) ?? deal.dealCreatedAt ?? deal.createdAt,
       })),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },

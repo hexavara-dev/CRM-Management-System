@@ -51,6 +51,14 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { WhatsAppLink } from "@/components/ui/whatsapp-link";
 import type { Deal } from "@/types/deal";
 import type { ColumnDef } from "@tanstack/react-table";
+import { MobileRecordList, type MobileRecordItem } from "@/components/crm/mobile-record-list";
+import { useLeadLabels } from "@/hooks/use-lead-labels";
+import { MobileQuickActionSheet, type QuickActionValues } from "@/components/crm/mobile-quick-action-sheet";
+import { useDealStageMove } from "@/app/deals/components/use-deal-stage-move";
+import { useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
+import { useActivities } from "@/hooks/use-activities";
+import { invalidateDealData } from "@/hooks/use-create-deal";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -112,7 +120,7 @@ export default function DealsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const { deals, pagination, summary, isLoading, isError, deleteDeal, isDeleting } =
+  const { deals, pagination, summary, isLoading, isError, deleteDeal, isDeleting, transitionDealStage, isTransitioning } =
     useDeals(filters);
   const { data: configuredStages = [] } = usePipelineStages("deal");
   const { data: projects, isLoading: projectsLoading } = useAllProjects();
@@ -125,6 +133,58 @@ export default function DealsPage() {
     () => configuredStages.filter((stage) => stage.isActive),
     [configuredStages],
   );
+  const leadLabelsQuery = useLeadLabels(undefined, 1, 100);
+  const leadLabels = (leadLabelsQuery.data?.data ?? []).filter((label) => label.isActive);
+  const mobileDealItems: MobileRecordItem[] = deals.map((deal) => ({
+    id: deal.id,
+    href: `/deals/${deal.id}`,
+    name: [deal.lead?.customer?.firstName, deal.lead?.customer?.lastName].filter(Boolean).join(" ") || "Tanpa nama",
+    lines: [
+      [deal.unit?.variant?.product?.name, deal.unit?.code].filter(Boolean).join(" - "),
+      `${formatRupiah(deal.amount ?? deal.expectedAmount ?? 0)} · ${paymentLabels[deal.paymentMethod]}`,
+    ],
+    labels: deal.labels,
+    badge: (
+      <Badge colorHex={deal.stage?.color ?? "#64748B"} className="max-w-full truncate px-1.5 py-0.5 text-[10px]">
+        {deal.stage?.name || "Belum ditentukan"}
+      </Badge>
+    ),
+    time: deal.lastActivityAt,
+  }));
+  // Quick action mobile: catat aktivitas & ubah fase langsung dari daftar.
+  const canUpdateDeal = hasPermission(user, "deals.update");
+  const [quickDealId, setQuickDealId] = useState<string | null>(null);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const quickDeal = deals.find((deal) => deal.id === quickDealId) ?? null;
+  const quickItem = mobileDealItems.find((item) => item.id === quickDealId) ?? null;
+  const activityTypes = useLeadActivityTypeCatalog();
+  const { createLeadActivity } = useActivities();
+  const queryClient = useQueryClient();
+  const dealStageMove = useDealStageMove({ stages, transitionDealStage, saving: isTransitioning });
+  const saveQuickAction = async ({ stageId, typeId, description }: QuickActionValues) => {
+    if (!quickDeal) return false;
+    setQuickSaving(true);
+    try {
+      if (typeId && description) {
+        await createLeadActivity({
+          dealId: quickDeal.id,
+          activityType: typeId,
+          activityDate: new Date().toISOString(),
+          notes: { create: { title: activityTypes.byId.get(typeId)?.name ?? typeId, content: description } },
+        });
+        await invalidateDealData(queryClient);
+      }
+      const target = stageId ? stages.find((stage) => stage.id === stageId) : undefined;
+      setQuickDealId(null);
+      if (target) void dealStageMove.requestMove(quickDeal, target);
+      return true;
+    } catch {
+      // Toast ditangani mutation.
+      return false;
+    } finally {
+      setQuickSaving(false);
+    }
+  };
   const updateFilters = (patch: Partial<DealFilters>) =>
     setFilters((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
   const dealPeriod: DateRange | undefined = filters.startDate
@@ -292,6 +352,35 @@ export default function DealsPage() {
     <SidebarProvider className="overflow-hidden lg:h-svh">
       <AppSidebar />
       <SidebarInset className="w-0 min-w-0 lg:min-h-0">
+        <MobileRecordList
+          title="Deals"
+          addLabel="Tambah Deal"
+          onAdd={() => setIsAddOpen(true)}
+          search={search}
+          onSearchChange={(value) => {
+            setSearch(value);
+            updateFilters({ search: value.trim() || undefined });
+          }}
+          searchPlaceholder="Cari nama, product, atau unit"
+          stages={stages}
+          stageId={filters.stageId}
+          onStageChange={(stageId) => updateFilters({ stageId })}
+          labels={leadLabels}
+          labelId={filters.labelId}
+          onLabelChange={(labelId) => updateFilters({ labelId })}
+          items={mobileDealItems}
+          total={pagination?.total ?? 0}
+          isLoading={isLoading}
+          errorText={isError ? "Gagal memuat data deal." : undefined}
+          onLoadMore={
+            pagination && mobileDealItems.length < pagination.total && (filters.limit ?? 10) < 100
+              ? () => updateFilters({ limit: Math.min((filters.limit ?? 10) + 10, 100) })
+              : undefined
+          }
+          emptyText="Belum ada deal yang cocok."
+          onSelect={(item) => setQuickDealId(item.id)}
+        />
+        <div className="hidden md:block">
         <PageHeader
           title="Deals"
           actions={
@@ -304,7 +393,8 @@ export default function DealsPage() {
             </Button>
           }
         />
-        <main className="min-w-0 space-y-3 p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+        </div>
+        <main className="hidden min-w-0 space-y-3 p-3 md:block lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
           <Tabs value={tab} onValueChange={setTab} className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
             <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-neutral-border bg-neutral-surface p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
               <TabsTrigger
@@ -524,6 +614,23 @@ export default function DealsPage() {
             </Card>
           </Tabs>
         </main>
+        <MobileQuickActionSheet
+          item={quickItem}
+          onOpenChange={(open) => !open && setQuickDealId(null)}
+          phone={quickDeal?.lead?.customer?.phoneNumber}
+          infos={[
+            { label: "Unit", value: [quickDeal?.unit?.variant?.product?.name, quickDeal?.unit?.code].filter(Boolean).join(" - ") || "-" },
+            { label: "Nilai Deal", value: quickDeal ? formatRupiah(quickDeal.amount ?? quickDeal.expectedAmount ?? 0) : "-" },
+          ]}
+          stageLabel="Fase Deal"
+          stages={stages}
+          currentStageId={quickDeal?.stageId}
+          activityTypes={activityTypes.active}
+          canUpdate={canUpdateDeal}
+          saving={quickSaving}
+          onSave={saveQuickAction}
+        />
+        {dealStageMove.dialogs}
       </SidebarInset>
       {isAddOpen && (
         <AddDealDialog
