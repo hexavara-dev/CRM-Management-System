@@ -294,6 +294,8 @@ export default function CostWbsPage() {
                           const position = siblings.indexOf(row.id);
                           const isCollapsed = !query && collapsed.has(row.id);
                           const FolderIcon = isCollapsed ? Folder : FolderOpen;
+                          // Induk yang terbuka tidak menampilkan ringkasan; anak-anaknya sudah terlihat.
+                          const showSummary = row.isLeaf || isCollapsed;
                           return (
                             <TableRow key={row.id} className={cn(!row.isLeaf && "bg-neutral-surface/60 font-semibold")}>
                               <TableCell className="text-ink-secondary tabular-nums">{row.code}</TableCell>
@@ -316,12 +318,12 @@ export default function CostWbsPage() {
                                   <span className="break-words text-ink">{row.description}</span>
                                 </div>
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">{totalRab > 0 ? formatPercent((Number(row.total) / totalRab) * 100) : "-"}</TableCell>
+                              <TableCell className="text-right tabular-nums">{!showSummary ? null : totalRab > 0 ? formatPercent((Number(row.total) / totalRab) * 100) : "-"}</TableCell>
                               <TableCell className="text-right whitespace-nowrap tabular-nums">{row.isLeaf ? formatVolume(row) : ""}</TableCell>
                               <TableCell className="text-right whitespace-nowrap tabular-nums">
                                 <UnitPriceCell row={row} categories={categories} />
                               </TableCell>
-                              <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(Number(row.total))}</TableCell>
+                              <TableCell className="text-right whitespace-nowrap tabular-nums">{showSummary && formatRupiah(Number(row.total))}</TableCell>
                               {canManage && (
                                 <TableCell className="border-l border-neutral-border text-center font-normal">
                                   <div className="flex justify-center gap-0.5">

@@ -106,7 +106,7 @@ export default function CostProjectsPage() {
       <AppSidebar />
       <SidebarInset className="w-0">
         <PageHeader title={trail.at(-1) ?? "Project Tracking"} breadcrumbs={trail} />
-        <div className="space-y-4 p-4">
+        <div className="flex flex-1 flex-col gap-4 p-4">
           <div className="grid gap-3 lg:grid-cols-[1fr_1fr_2fr]">
             <AmountCard icon={Wallet} label="Total Budget" value={summary?.totalBudget ?? 0} loading={list.isLoading} />
             <AmountCard
@@ -202,7 +202,7 @@ export default function CostProjectsPage() {
             )}
           </div>
 
-          <section className={cn("space-y-4", list.isFetching && !list.isLoading && "opacity-70")}>
+          <section className={cn("flex flex-1 flex-col gap-4", list.isFetching && !list.isLoading && "opacity-70")}>
             {list.isLoading ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {Array.from({ length: 3 }, (_, index) => (
@@ -273,6 +273,7 @@ export default function CostProjectsPage() {
 
             {list.data && list.data.meta.total > 0 && (
               <TablePagination
+                className="mt-auto"
                 page={page}
                 limit={limit}
                 total={list.data.meta.total}
