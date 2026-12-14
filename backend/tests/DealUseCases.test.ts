@@ -158,3 +158,35 @@ describe('DealUseCases.deleteDeal', () => {
     expect(result.id).toBe('deal-1');
   });
 });
+
+describe('DealUseCases.getAllDeals label prospek', () => {
+  function setup() {
+    const row = {
+      id: 'deal-1', tenantId: 'tenant-1', customerId: 'c-1', createdAt: new Date('2026-12-01T00:00:00Z'), dealCreatedAt: new Date('2026-12-02T00:00:00Z'),
+      dealAttachments: [],
+      labelAssignments: [{ label: { id: 'label-hot', name: 'Hot', color: 'red', icon: null } }],
+    };
+    const findMany = jest.fn<(...args: any[]) => any>().mockImplementation(async (args: any) => (args.select ? [] : [row]));
+    const prisma: any = {
+      lead: { findMany, count: jest.fn<(...args: any[]) => any>().mockResolvedValue(1) },
+      dealActivity: { groupBy: jest.fn<(...args: any[]) => any>().mockResolvedValue([]) },
+    };
+    const useCases = new DealUseCases({} as never, undefined, undefined, undefined, undefined, undefined, prisma as never);
+    return { useCases, findMany };
+  }
+
+  it('memfilter berdasarkan label prospek milik tenant dan mengirim labels di daftar', async () => {
+    const { useCases, findMany } = setup();
+    const result = await useCases.getAllDeals('tenant-1', 1, 10, { labelId: 'label-hot' });
+    const listWhere = findMany.mock.calls[0]![0].where;
+    expect(listWhere.AND[0]).toMatchObject({ tenantId: 'tenant-1', isDeal: true, labelAssignments: { some: { tenantId: 'tenant-1', labelId: 'label-hot' } } });
+    expect(findMany.mock.calls[0]![0].include.labelAssignments).toBeDefined();
+    expect(result.data[0]).toMatchObject({ id: 'deal-1', labels: [{ id: 'label-hot', name: 'Hot' }] });
+  });
+
+  it('tanpa labelId tidak menambah filter label', async () => {
+    const { useCases, findMany } = setup();
+    await useCases.getAllDeals('tenant-1', 1, 10, {});
+    expect(findMany.mock.calls[0]![0].where.AND[0].labelAssignments).toBeUndefined();
+  });
+});

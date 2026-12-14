@@ -1,6 +1,9 @@
 "use client";
 
-import { ArchiveTable } from "./archive-table";
+import { ARCHIVE_LABELS, ArchiveTable, CATEGORY_CLASS } from "./archive-table";
+import { MobileRecordList } from "@/components/crm/mobile-record-list";
+
+const ARCHIVE_TABS: ArchiveCategory[] = ["NOT_RESPOND", "INVALID", "NOT_QUALIFIED", "DEAL_LOST"];
 import { CategoryDialog } from "./category-dialog";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -32,20 +35,44 @@ export default function LeadArchivePage() {
   const params = useMemo(() => ({ page, limit, search: search || undefined, category: tab === "all" ? undefined : tab, projectId: projectId || undefined, sourceId: sourceId || undefined, assignedUserId: assignedUserId || undefined, direction }), [page, limit, search, tab, projectId, sourceId, assignedUserId, direction]);
   const archive = useLeadArchive(params); const projectsQuery = useAllProjects(); const projects = projectsQuery.data?.data ?? []; const { sources } = useActiveLeadSources(); const { users } = useUsers();
   const rows = archive.data?.data ?? []; const meta = archive.data?.meta; const summary = archive.data?.summary ?? { total: 0, notRespond: 0, invalid: 0, notQualified: 0, dealLost: 0 };
+  const summaryCount = (category: ArchiveCategory) => ({ NOT_RESPOND: summary.notRespond, INVALID: summary.invalid, NOT_QUALIFIED: summary.notQualified, DEAL_LOST: summary.dealLost })[category];
   const selectedHasDeals = rows.some((row) => selected.includes(row.id) && row.hasDeals);
   const selectedHasDealLost = rows.some((row) => selected.includes(row.id) && row.archiveCategory === "DEAL_LOST");
   const applyCategory = async (category: ArchiveCategory, reason: string) => { if (!editing) return; await archive.changeCategory({ id: editing.id, category, reason }); setEditing(null); };
   const confirmReactivate = async () => { if (!reactivateIds) return; if (reactivateIds.length === 1) await archive.reactivate(reactivateIds[0]); else await archive.bulkReactivate(reactivateIds); setSelected([]); setReactivateIds(null); };
   const confirmDelete = async () => { if (!deleteIds) return; if (deleteIds.length === 1) await archive.permanentDelete(deleteIds[0]); else await archive.bulkPermanentDelete(deleteIds); setSelected([]); setDeleteIds(null); };
   return <SidebarProvider className="overflow-hidden lg:h-svh"><AppSidebar /><SidebarInset className="w-0 min-w-0 lg:min-h-0">
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
+    <MobileRecordList
+      title="Arsip Leads"
+      addLabel=""
+      search={searchInput}
+      onSearchChange={setSearchInput}
+      searchPlaceholder="Cari nama Leads atau No. HP"
+      stages={ARCHIVE_TABS.map((item) => ({ id: item, name: `${ARCHIVE_LABELS[item]} (${summaryCount(item)})` }))}
+      stageId={tab === "all" ? undefined : tab}
+      onStageChange={(value) => { setTab((value as ArchiveCategory | undefined) ?? "all"); setPage(1); setSelected([]); }}
+      items={rows.map((row) => ({
+        id: row.id,
+        href: `/leads/${row.id}`,
+        name: row.name,
+        lines: [row.project?.name, [row.source?.name, row.stage?.name].filter(Boolean).join(" · "), row.archiveReason],
+        badge: row.archiveCategory ? <span className={`rounded-md px-2 py-0.5 text-sm font-medium ${CATEGORY_CLASS[row.archiveCategory]}`}>{ARCHIVE_LABELS[row.archiveCategory]}</span> : undefined,
+        time: row.archivedAt,
+      }))}
+      total={meta?.total ?? 0}
+      isLoading={archive.isLoading}
+      errorText={archive.isError ? "Data arsip gagal dimuat." : undefined}
+      onLoadMore={meta && rows.length < meta.total && limit < 100 ? () => { setLimit(Math.min(limit + 10, 100)); setPage(1); } : undefined}
+      emptyText="Belum ada Lead yang diarsipkan."
+    />
+    <header className="hidden h-16 shrink-0 items-center gap-2 border-b bg-background px-4 md:flex">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-2 h-8 !self-center" />
       <div className="min-w-0">
         <Breadcrumb className="mt-1"><BreadcrumbList className="text-xs"><BreadcrumbItem>Leads Management</BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Arsip Leads</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb>
       </div>
     </header>
-    <main className="bg-[#fafcff] p-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden"><div className="mx-auto max-w-7xl space-y-3 lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col lg:[&>section:nth-of-type(3)]:min-h-0 lg:[&>section:nth-of-type(3)]:flex-1 lg:[&_thead_th]:px-2 lg:[&_thead_th]:py-1.5 lg:[&_thead_th]:text-[11px] lg:[&_tbody_td]:px-2 lg:[&_tbody_td]:py-1.5 lg:[&_tbody_td]:text-[11px]">
+    <main className="hidden bg-[#fafcff] p-3 md:block lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden"><div className="mx-auto max-w-7xl space-y-3 lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col lg:[&>section:nth-of-type(3)]:min-h-0 lg:[&>section:nth-of-type(3)]:flex-1 lg:[&_thead_th]:px-2 lg:[&_thead_th]:py-1.5 lg:[&_thead_th]:text-[11px] lg:[&_tbody_td]:px-2 lg:[&_tbody_td]:py-1.5 lg:[&_tbody_td]:text-[11px]">
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard title="Total Arsip" value={summary.total} note="Leads" Icon={Archive} className="border-blue-100 bg-blue-50/80" iconClassName="bg-blue-100 text-blue-600" />
         <KpiCard title="Not Respond" value={summary.notRespond} note="Leads" Icon={BellOff} className="border-rose-100 bg-rose-50/80" iconClassName="bg-rose-100 text-rose-600" />

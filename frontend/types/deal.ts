@@ -1,5 +1,5 @@
 import { AttachmentRecord, DealActivity } from "./activity";
-import { Lead } from "./lead";
+import { Lead, LeadLabelSummary } from "./lead";
 import { User } from "./user";
 
 export type DealPaymentMethod = "CASH" | "KPR" | "KPR_SHARIA";
@@ -50,6 +50,7 @@ export interface Deal {
   evidenceGrandfatheredStageIds?: string[] | null;
   unit?: DealUnit | null;
   lastActivityAt?: string;
+  labels?: LeadLabelSummary[];
   payments?: DealPayment[];
   lostRequests?: DealLostRequest[];
 }

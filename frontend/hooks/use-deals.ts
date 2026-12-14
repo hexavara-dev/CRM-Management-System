@@ -16,6 +16,7 @@ export type DealFilters = {
   assignedUserId?: string;
   startDate?: string;
   endDate?: string;
+  labelId?: string;
 };
 type DealResponse = {
   data: Deal[];
