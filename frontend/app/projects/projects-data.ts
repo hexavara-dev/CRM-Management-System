@@ -6,8 +6,8 @@ export type Status = "Active" | "Inactive";
 export const statusOf = (isActive: boolean): Status => (isActive ? "Active" : "Inactive");
 
 export const STATUS_STYLE: Record<Status, string> = {
-  Active: "bg-[#E6F6EC] text-[#1E9E55]",
-  Inactive: "bg-[#FDEBEA] text-[#D64545]",
+  Active: "bg-success-bg text-[#1E9E55]",
+  Inactive: "bg-[#FDEBEA] text-danger",
 };
 
 const EMPTY_SUMMARY: UnitSummary = { total: 0, available: 0, reserved: 0, booked: 0, sold: 0, blocked: 0 };

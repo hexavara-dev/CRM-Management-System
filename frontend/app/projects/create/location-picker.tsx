@@ -43,8 +43,8 @@ export function LocationPicker({ initialValue = "" }: { initialValue?: string })
         aria-label="Link Google Maps"
         aria-invalid={!!error}
         className={cn(
-          "w-full resize-none rounded-md border border-[#D9D9DE] p-3 text-xs text-[#1f1f1f] outline-none focus-visible:border-[#1980C0] focus-visible:ring-2 focus-visible:ring-[#1980C0]/20",
-          error && "border-[#D64545]",
+          "w-full resize-none rounded-md border border-[#D9D9DE] p-3 text-xs text-ink outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20",
+          error && "border-danger",
         )}
       />
 
@@ -58,11 +58,11 @@ export function LocationPicker({ initialValue = "" }: { initialValue?: string })
             referrerPolicy="no-referrer-when-downgrade"
             // Tanpa allow-top-navigation: isi iframe tidak bisa membelokkan halaman CRM.
             sandbox="allow-scripts allow-same-origin allow-popups"
-            className="h-72 w-full rounded-lg border border-[#E4E4E7]"
+            className="h-72 w-full rounded-lg border border-neutral-border"
           />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b6b6b]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
             {preview.lat !== undefined && preview.lng !== undefined ? (
-              <p className="font-mono text-[#1f1f1f]">
+              <p className="font-mono text-ink">
                 {preview.lat.toFixed(6)}, {preview.lng.toFixed(6)}
               </p>
             ) : (
@@ -72,7 +72,7 @@ export function LocationPicker({ initialValue = "" }: { initialValue?: string })
               href={mapsLink(preview)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[#1980C0] hover:underline"
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
             >
               Buka di Google Maps <ExternalLink className="size-3" />
             </a>
@@ -81,22 +81,22 @@ export function LocationPicker({ initialValue = "" }: { initialValue?: string })
       ) : (
         <div className="rounded-lg border border-dashed border-[#D9D9DE] bg-[#FAFBFC] p-4">
           {error ? (
-            <p className="py-6 text-center text-xs text-[#D64545]">{error}</p>
+            <p className="py-6 text-center text-xs text-danger">{error}</p>
           ) : (
             <>
-              <p className="flex items-center gap-1.5 text-xs font-medium text-[#1f1f1f]">
-                <MapPin className="size-3.5 text-[#1980C0]" />
+              <p className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                <MapPin className="size-3.5 text-primary" />
                 Isi dengan salah satu format berikut, preview peta akan muncul di sini.
               </p>
-              <ul className="mt-3 divide-y divide-[#EDEDED] rounded-lg border border-[#E4E4E7] bg-white">
+              <ul className="mt-3 divide-y divide-[#EDEDED] rounded-lg border border-neutral-border bg-white">
                 {LOCATION_FORMATS.map(({ icon: Icon, title, description, example }) => (
                   <li key={title} className="flex items-start gap-3 px-3 py-2.5">
-                    <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-[#E8F3FA] text-[#1980C0]">
+                    <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-primary-surface text-primary">
                       <Icon className="size-3.5" />
                     </span>
                     <div className="min-w-0 flex-1 text-xs">
-                      <p className="font-semibold text-[#1f1f1f]">{title}</p>
-                      <p className="mt-0.5 leading-4 text-[#667085]">{description}</p>
+                      <p className="font-semibold text-ink">{title}</p>
+                      <p className="mt-0.5 leading-4 text-ink-tertiary">{description}</p>
                     </div>
                     <code className="hidden max-w-[40%] shrink-0 truncate rounded bg-[#F4F5F7] px-2 py-1 font-mono text-[10px] text-[#344054] sm:block" title={example}>
                       {example}

@@ -11,9 +11,9 @@ export const isManualUnitStatus = (status: string): status is ManualUnitStatus =
   (MANUAL_UNIT_STATUSES as readonly string[]).includes(status);
 
 const STYLE: Record<ManualUnitStatus, { pill: string; dot: string }> = {
-  Available: { pill: "border-[#BBE5C8] bg-[#E7F8EC] text-[#12833B]", dot: "bg-[#1E9E55]" },
-  Sold: { pill: "border-[#F5C2C2] bg-[#FDECEC] text-[#D64545]", dot: "bg-[#D64545]" },
-  Blocked: { pill: "border-[#D9DEE5] bg-[#F2F4F7] text-[#475467]", dot: "bg-[#667085]" },
+  Available: { pill: "border-[#BBE5C8] bg-[#E7F8EC] text-success", dot: "bg-[#1E9E55]" },
+  Sold: { pill: "border-[#F5C2C2] bg-danger-bg text-danger", dot: "bg-danger" },
+  Blocked: { pill: "border-[#D9DEE5] bg-neutral-focus text-ink-secondary", dot: "bg-ink-tertiary" },
 };
 
 function StatusLabel({ status }: { status: ManualUnitStatus }) {

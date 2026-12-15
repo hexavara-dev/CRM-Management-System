@@ -24,6 +24,8 @@ export interface RegisterData {
   password: string;
   email?: string;
   tenantId?: string;
+  /** Sales (bawaan), Project Manager, atau Mandor. */
+  role?: "member" | "project_manager" | "mandor";
 }
 
 export interface AuthResponse {

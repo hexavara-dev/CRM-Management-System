@@ -71,7 +71,7 @@ function SurveyTypeImage({ src, alt }: { src?: string; alt: string }) {
       <div
         role="img"
         aria-label={`Foto ${alt} tidak tersedia`}
-        className="flex h-[110px] w-[160px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#D0D5DD] bg-[#F9FAFB] text-[#98A2B3]"
+        className="flex h-[110px] w-[160px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-neutral-border bg-neutral-surface text-ink-subtle"
       >
         <ImageOff className="size-6" />
         <span className="text-xs">Gambar tipe tidak tersedia</span>
@@ -217,7 +217,7 @@ export function OverviewTab({
               <InfoRow label="Assigned Sales" icon={UserRound}>{lead.assignedUser?.name}</InfoRow>
               <InfoRow label="Campaign" icon={Megaphone}>{lead.campaign?.name}</InfoRow>
             </div>
-            <div className="flex flex-col gap-1 sm:border-l sm:border-[#EAECF0] sm:pl-6">
+            <div className="flex flex-col gap-1 sm:border-l sm:border-neutral-border sm:pl-6">
               <InfoRow label="Interest Project" icon={Building2}>
                 {lead.project?.name || lead.location?.name ? (
                   <SoftBadge tone="green">{lead.project?.name ?? lead.location?.name}</SoftBadge>
@@ -241,7 +241,7 @@ export function OverviewTab({
               </InfoRow>
               <InfoRow label="Email" icon={Mail}>{lead.customer.email}</InfoRow>
             </div>
-            <div className="flex flex-col gap-1 sm:border-l sm:border-[#EAECF0] sm:pl-6">
+            <div className="flex flex-col gap-1 sm:border-l sm:border-neutral-border sm:pl-6">
               <InfoRow label="Umur" icon={Cake}>{lead.customer.age != null ? `${lead.customer.age} tahun` : null}</InfoRow>
               <InfoRow label="Jenis Kelamin" icon={UsersRound}>{gender}</InfoRow>
               <InfoRow label="Alamat" icon={MapPin}>{lead.customer.location || lead.customer.organization?.location}</InfoRow>
@@ -288,16 +288,16 @@ export function OverviewTab({
 
         <SectionCard title="Catatan Terakhir" icon={FileText}>
           {latestNote ? (
-            <div className="flex items-start gap-3 rounded-lg border border-[#EAECF0] p-3 text-sm leading-6">
+            <div className="flex items-start gap-3 rounded-lg border border-neutral-border p-3 text-sm leading-6">
               <FileText className="mt-0.5 size-4 shrink-0 text-[#F79009]" />
-              <p className="min-w-0 flex-1 whitespace-pre-line text-[#344054]">{latestNote.content}</p>
-              <p className="shrink-0 text-right text-xs text-[#667085]">
+              <p className="min-w-0 flex-1 whitespace-pre-line text-ink-secondary">{latestNote.content}</p>
+              <p className="shrink-0 text-right text-xs text-ink-tertiary">
                 {date(latestNoteActivity?.createdAt)}
-                {latestNoteActivity?.actorId && <span className="block font-medium text-[#1570EF]">Aktivitas Lead</span>}
+                {latestNoteActivity?.actorId && <span className="block font-medium text-primary">Aktivitas Lead</span>}
               </p>
             </div>
           ) : (
-            <p className="py-5 text-center text-xs text-[#667085]">Belum ada catatan.</p>
+            <p className="py-5 text-center text-xs text-ink-tertiary">Belum ada catatan.</p>
           )}
         </SectionCard>
       </div>

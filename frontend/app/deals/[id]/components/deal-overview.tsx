@@ -131,7 +131,7 @@ export function DealOverview({
             <div className="flex flex-col gap-1 sm:pr-6">
               <InfoRow label="Project" icon={Building2}>
                 {project?.name ? (
-                  <span className="inline-flex max-w-full break-words rounded-md bg-[#DCFCE7] px-2 py-0.5 text-xs leading-tight text-[#15803D]">
+                  <span className="inline-flex max-w-full break-words rounded-md bg-success-bg px-2 py-0.5 text-xs leading-tight text-success">
                     {project.name}
                   </span>
                 ) : (
@@ -155,7 +155,7 @@ export function DealOverview({
               </InfoRow>
               <InfoRow label="Jenis Pembayaran" icon={CreditCard}>
                 {deal.paymentMethod ? (
-                  <span className="inline-flex rounded-md bg-[#EFF8FF] px-2 py-0.5 text-xs leading-tight text-[#175CD3]">
+                  <span className="inline-flex rounded-md bg-primary-surface px-2 py-0.5 text-xs leading-tight text-primary">
                     {paymentLabels[deal.paymentMethod]}
                   </span>
                 ) : (
@@ -180,7 +180,7 @@ export function DealOverview({
                 )}
               </InfoRow>
             </div>
-            <div className="flex flex-col gap-1 sm:border-l sm:border-[#EAECF0] sm:pl-6">
+            <div className="flex flex-col gap-1 sm:border-l sm:border-neutral-border sm:pl-6">
               <InfoRow label="Target Closing" icon={CalendarDays}>
                 {deal.expectedClosingDate
                   ? date(deal.expectedClosingDate)
@@ -202,8 +202,8 @@ export function DealOverview({
                   className={cn(
                     "inline-flex rounded-md px-2 py-0.5 text-xs leading-tight",
                     isLost
-                      ? "bg-[#FEE4E2] text-[#B42318]"
-                      : "bg-[#EFF8FF] text-[#175CD3]",
+                      ? "bg-danger-bg text-danger-pressed"
+                      : "bg-primary-surface text-primary",
                   )}
                 >
                   {deal.status?.name || "Aktif"}
@@ -213,7 +213,7 @@ export function DealOverview({
                 {date(latestActivity)}
               </InfoRow>
               <InfoRow label="Hari" icon={Hourglass}>
-                <span className="rounded-md bg-[#FEF0C7] px-2 py-0.5 text-xs text-[#B54708]">
+                <span className="rounded-md bg-warning-bg px-2 py-0.5 text-xs text-warning">
                   {daysSince} hari
                 </span>
               </InfoRow>
@@ -262,7 +262,7 @@ export function DealOverview({
             {customer?.phoneNumber ? (
               <a
                 href={`tel:${customer.phoneNumber}`}
-                className="inline-flex items-center gap-2 text-[#1570EF]"
+                className="inline-flex items-center gap-2 text-primary"
               >
                 <Phone className="size-3.5" /> {customer.phoneNumber}
               </a>
@@ -299,14 +299,14 @@ export function DealOverview({
               type="button"
               onClick={onOpenDocuments}
               title="Buka tab Documents"
-              className="text-xs font-medium text-[#1570EF] hover:underline"
+              className="text-xs font-medium text-primary hover:underline"
             >
               Lihat Semua ({documents.length})
             </button>
           }
         >
           {documents.length === 0 ? (
-            <p className="py-5 text-center text-xs text-[#667085]">
+            <p className="py-5 text-center text-xs text-ink-tertiary">
               Belum ada dokumen Deal.
             </p>
           ) : (
@@ -314,21 +314,21 @@ export function DealOverview({
               {documents.slice(0, 3).map((document) => (
                 <div
                   key={document.id}
-                  className="flex items-center gap-3 rounded-lg border border-[#EAECF0] p-2.5"
+                  className="flex items-center gap-3 rounded-lg border border-neutral-border p-2.5"
                 >
-                  <FileText className="size-5 text-[#F04438]" />
+                  <FileText className="size-5 text-danger" />
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-xs font-medium text-[#101828]">
+                    <p className="break-words text-xs font-medium text-ink">
                       {document.documentName ||
                         document.fileName ||
                         document.name}
                     </p>
                     {document.documentName && (
-                      <p className="break-all text-[11px] text-[#475467]">
+                      <p className="break-all text-[11px] text-ink-secondary">
                         {document.fileName}
                       </p>
                     )}
-                    <p className="text-[11px] text-[#667085]">
+                    <p className="text-[11px] text-ink-tertiary">
                       {document.fileSize
                         ? `${Math.round(document.fileSize / 1024)} KB`
                         : "—"}{" "}

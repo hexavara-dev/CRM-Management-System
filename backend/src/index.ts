@@ -16,7 +16,7 @@ import { MAX_DEAL_DOCUMENTS } from './usecases/deal/dealDocuments.js';
 import { CreateDealController } from './presentation/controllers/CreateDealController.js';
 import { AuthController } from './presentation/controllers/AuthController.js';
 import { AuthUseCases } from './usecases/auth/AuthUseCases.js';
-import { authMiddleware, requirePermission, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
+import { authMiddleware, requireManagedCompany, requirePermission, requirePipelinePermission, requireRole, requireSuperAdmin } from './presentation/middlewares/AuthMiddleware.js';
 import { requestLogMiddleware } from './presentation/middlewares/RequestLogMiddleware.js';
 import { uploadTenantAccessMiddleware } from './presentation/middlewares/UploadAccessMiddleware.js';
 import { StatisticsUseCases } from './usecases/statistics/StatisticsUseCases.js';
@@ -45,6 +45,39 @@ import { ProductUnitUseCase } from './usecases/product/ProductUnitUseCase.js';
 import { AttributeUseCase } from './usecases/product/AttributeUseCase.js';
 import { ProjectFacilityUseCase } from './usecases/product/ProjectFacilityUseCase.js';
 import { ProjectFacilityController } from './presentation/controllers/ProjectFacilityController.js';
+import { CostMasterController } from './presentation/controllers/CostMasterController.js';
+import { CostMasterUseCase } from './usecases/cost/CostMasterUseCase.js';
+import { FinanceAccountController } from './presentation/controllers/FinanceAccountController.js';
+import { FinanceAccountUseCase } from './usecases/finance/FinanceAccountUseCase.js';
+import { FinanceExpenseCategoryController } from './presentation/controllers/FinanceExpenseCategoryController.js';
+import { FinanceExpenseCategoryUseCase } from './usecases/finance/FinanceExpenseCategoryUseCase.js';
+import { FinanceTransactionController } from './presentation/controllers/FinanceTransactionController.js';
+import { FinanceTransactionUseCase } from './usecases/finance/FinanceTransactionUseCase.js';
+import { FinanceLedgerController } from './presentation/controllers/FinanceLedgerController.js';
+import { FinanceLedgerUseCase } from './usecases/finance/FinanceLedgerUseCase.js';
+import { FinanceCashBankReportController } from './presentation/controllers/FinanceCashBankReportController.js';
+import { FinanceCashBankReportUseCase } from './usecases/finance/FinanceCashBankReportUseCase.js';
+import { FinanceProfitLossReportController } from './presentation/controllers/FinanceProfitLossReportController.js';
+import { FinanceProfitLossReportUseCase } from './usecases/finance/FinanceProfitLossReportUseCase.js';
+import { FinanceOptionsController } from './presentation/controllers/FinanceOptionsController.js';
+import { FinanceOptionsUseCase } from './usecases/finance/FinanceOptionsUseCase.js';
+import { MAX_FINANCE_ATTACHMENTS } from './presentation/validation/financeTransaction.js';
+import { CostProjectController } from './presentation/controllers/CostProjectController.js';
+import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
+import { CostWbsController } from './presentation/controllers/CostWbsController.js';
+import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
+import { CostTerminController } from './presentation/controllers/CostTerminController.js';
+import { CostTerminUseCase } from './usecases/cost/CostTerminUseCase.js';
+import { CostDashboardController } from './presentation/controllers/CostDashboardController.js';
+import { CostDashboardUseCase } from './usecases/cost/CostDashboardUseCase.js';
+import { CostInController } from './presentation/controllers/CostInController.js';
+import { CostInUseCase } from './usecases/cost/CostInUseCase.js';
+import { CostOutController } from './presentation/controllers/CostOutController.js';
+import { CostOutUseCase } from './usecases/cost/CostOutUseCase.js';
+import { CostProgressController } from './presentation/controllers/CostProgressController.js';
+import { CostProgressUseCase } from './usecases/cost/CostProgressUseCase.js';
+import { CostReportController } from './presentation/controllers/CostReportController.js';
+import { CostReportUseCase } from './usecases/cost/CostReportUseCase.js';
 import { ProductController } from './presentation/controllers/ProductController.js';
 import { ReservationController } from './presentation/controllers/ReservationController.js';
 import { ReservationUseCase } from './usecases/reservation/ReservationUseCase.js';
@@ -229,20 +262,20 @@ const authController = new AuthController(authUseCases);
 
 app.post('/api/auth/login', (req, res) => authController.login(req, res));
 app.post('/api/auth/logout', (req, res) => authController.logout(req, res));
-app.post('/api/auth/register', authMiddleware, (req, res) => authController.register(req, res));
+app.post('/api/auth/register', authMiddleware, requirePermission('users.create'), (req, res) => authController.register(req, res));
 app.post('/api/auth/onboard', (req, res) => authController.onboard(req, res));
 app.get('/api/auth/me', authMiddleware, (req, res) => authController.getMe(req, res));
 app.put('/api/auth/me/password', authMiddleware, (req, res) => authController.changeOwnPassword(req, res));
-app.put('/api/auth/update-account', authMiddleware, (req, res) =>
+app.put('/api/auth/update-account', authMiddleware, requirePermission('users.update'), (req, res) =>
   authController.updateAccount(req, res)
 );
 app.get('/api/user', authMiddleware, (req, res) => authController.getUsers(req, res));
-app.delete('/api/user/:id', authMiddleware, (req, res) => authController.deleteUser(req, res));
+app.delete('/api/user/:id', authMiddleware, requirePermission('users.delete'), (req, res) => authController.deleteUser(req, res));
 
 // Specialized Statistics Setup
 const statisticsUseCases = new StatisticsUseCases(prisma as any);
 const statisticsController = new StatisticsController(statisticsUseCases);
-app.get('/api/statistics', authMiddleware, (req, res) =>
+app.get('/api/statistics', authMiddleware, requirePermission('dashboard.view'), (req, res) =>
   statisticsController.getStatistics(req, res)
 );
 
@@ -261,13 +294,13 @@ app.post('/api/lead/:id/transition-stage', authMiddleware, requirePermission('le
 
 // Archive routes are explicit: archive state is not generic Lead CRUD.
 const leadArchiveController = new LeadArchiveController(new LeadArchiveUseCase(prisma));
-app.get('/api/leads/archive', authMiddleware, requirePermission('leads.view'), leadArchiveController.list);
+app.get('/api/leads/archive', authMiddleware, requirePermission('leads.archive.view'), leadArchiveController.list);
 app.post('/api/leads/:id/archive', authMiddleware, requirePermission('leads.delete'), leadArchiveController.archiveLead);
-app.post('/api/leads/:id/reactivate', authMiddleware, requirePermission('leads.update'), leadArchiveController.reactivate);
-app.patch('/api/leads/:id/archive-category', authMiddleware, requirePermission('leads.update'), leadArchiveController.changeCategory);
+app.post('/api/leads/:id/reactivate', authMiddleware, requirePermission('leads.archive.manage'), leadArchiveController.reactivate);
+app.patch('/api/leads/:id/archive-category', authMiddleware, requirePermission('leads.archive.manage'), leadArchiveController.changeCategory);
 app.delete('/api/leads/:id/permanent', authMiddleware, requirePermission('leads.delete'), leadArchiveController.permanentDelete);
-app.post('/api/leads/archive/bulk-reactivate', authMiddleware, requirePermission('leads.update'), leadArchiveController.bulkReactivate);
-app.patch('/api/leads/archive/bulk-category', authMiddleware, requirePermission('leads.update'), leadArchiveController.bulkChangeCategory);
+app.post('/api/leads/archive/bulk-reactivate', authMiddleware, requirePermission('leads.archive.manage'), leadArchiveController.bulkReactivate);
+app.patch('/api/leads/archive/bulk-category', authMiddleware, requirePermission('leads.archive.manage'), leadArchiveController.bulkChangeCategory);
 app.post('/api/leads/archive/bulk-permanent-delete', authMiddleware, requirePermission('leads.delete'), leadArchiveController.bulkPermanentDelete);
 
 // Setup dynamic routes
@@ -365,19 +398,26 @@ models.forEach((modelName) => {
     app.post(
       `/api/${routeName}/:id/upload-evidence`,
       authMiddleware,
+      requirePermission('viewings.manage'),
       upload.single('evidence'),
       (req, res) => controller.uploadEvidence(req, res)
     );
-    app.post(`/api/${routeName}/:id/fail`, authMiddleware, (req, res) => controller.fail(req, res));
+    app.post(`/api/${routeName}/:id/fail`, authMiddleware, requirePermission('viewings.manage'), (req, res) => controller.fail(req, res));
   } else {
     const useCases = new GenericUseCases(repo, prisma);
     controller = new GenericController(useCases, include);
   }
 
   // Data konfigurasi CRM hanya boleh diubah oleh pemegang settings.manage; semua user tetap boleh membaca.
-  const settingsPermission = SETTINGS_MODELS.includes(modelName) ? requirePermission('settings.manage') : undefined;
+  // Visit Schedule punya permission sendiri (viewings.view/manage).
+  const settingsPermission = SETTINGS_MODELS.includes(modelName)
+    ? requirePermission('settings.manage')
+    : modelName === 'viewing'
+      ? requirePermission('viewings.manage')
+      : undefined;
   const createPermission = modelName === 'lead' ? requirePermission('leads.create') : settingsPermission;
-  const viewPermission = modelName === 'lead' ? requirePermission('leads.view') : undefined;
+  const viewPermission =
+    modelName === 'lead' ? requirePermission('leads.view') : modelName === 'viewing' ? requirePermission('viewings.view') : undefined;
   const updatePermission = modelName === 'lead' ? requirePermission('leads.update') : settingsPermission;
   const deletePermission = modelName === 'lead' ? requirePermission('leads.delete') : settingsPermission;
   app.post(`/api/${routeName}`, authMiddleware, ...(createPermission ? [createPermission] : []), (req, res) => controller.create(req, res));
@@ -403,7 +443,7 @@ app.put('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('
 app.delete('/api/deal/:id/payments/:paymentId', authMiddleware, requirePermission('deals.update'), dealDetail.deletePayment);
 // Cek permission sebelum Multer agar file dari user tanpa akses tidak diproses.
 app.post('/api/deal/:id/payments/:paymentId/evidence', authMiddleware, requirePermission('deals.update'), upload.single('evidence'), dealDetail.uploadPaymentEvidence);
-app.get('/api/deal-lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.listLostRequests);
+app.get('/api/deal-lost-requests', authMiddleware, requirePermission('deals.lost.view'), dealDetail.listLostRequests);
 app.get('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.view'), dealDetail.lostRequests);
 app.post('/api/deal/:id/lost-requests', authMiddleware, requirePermission('deals.update'), dealDetail.requestLost);
 app.post('/api/deal/:id/lost-requests/:requestId/approve', authMiddleware, requirePermission('deals.approve'), dealDetail.approveLost);
@@ -435,18 +475,31 @@ app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, supe
 // Access Control: owner mengatur permission khusus untuk user dalam company aktif.
 const accessControl = new AccessControlController(new AccessControlUseCase(prisma));
 const accessControlOwnerOnly = requireRole('owner');
-app.get('/api/access-control/users', authMiddleware, accessControlOwnerOnly, accessControl.listUsers);
-app.get('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, accessControl.getUserAccess);
-app.put('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, accessControl.updateUserAccess);
+app.get('/api/access-control/users', authMiddleware, accessControlOwnerOnly, requirePermission('access-control.view'), accessControl.listUsers);
+app.get('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, requirePermission('access-control.view'), accessControl.getUserAccess);
+app.put('/api/access-control/users/:userId', authMiddleware, accessControlOwnerOnly, requirePermission('access-control.manage'), accessControl.updateUserAccess);
+app.delete('/api/access-control/users/:userId/overrides', authMiddleware, accessControlOwnerOnly, requirePermission('access-control.manage'), accessControl.resetUserAccess);
 
 // Role Management: owner mengatur role dan permission dalam company aktif.
 const roleManagement = new RoleManagementController(new RoleManagementUseCase(prisma));
 const roleManagementOwnerOnly = requireRole('owner');
-app.get('/api/roles/permissions', authMiddleware, roleManagementOwnerOnly, roleManagement.listPermissions);
-app.get('/api/roles', authMiddleware, roleManagementOwnerOnly, roleManagement.listRoles);
-app.post('/api/roles', authMiddleware, roleManagementOwnerOnly, roleManagement.createRole);
-app.put('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, roleManagement.updateRole);
-app.delete('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, roleManagement.deleteRole);
+app.get('/api/roles/permissions', authMiddleware, roleManagementOwnerOnly, requirePermission('roles.view'), roleManagement.listPermissions);
+app.get('/api/roles', authMiddleware, roleManagementOwnerOnly, requirePermission('roles.view'), roleManagement.listRoles);
+app.post('/api/roles', authMiddleware, roleManagementOwnerOnly, requirePermission('roles.manage'), roleManagement.createRole);
+app.put('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, requirePermission('roles.manage'), roleManagement.updateRole);
+app.delete('/api/roles/:roleId', authMiddleware, roleManagementOwnerOnly, requirePermission('roles.manage'), roleManagement.deleteRole);
+
+// Super Admin mengatur role & akses user company mana pun tanpa membuka company tersebut.
+const adminCompany = [authMiddleware, requireSuperAdmin, requireManagedCompany] as const;
+app.get('/api/admin/companies/:companyId/roles', ...adminCompany, roleManagement.listRoles);
+app.post('/api/admin/companies/:companyId/roles', ...adminCompany, roleManagement.createRole);
+app.put('/api/admin/companies/:companyId/roles/:roleId', ...adminCompany, roleManagement.updateRole);
+app.delete('/api/admin/companies/:companyId/roles/:roleId', ...adminCompany, roleManagement.deleteRole);
+app.get('/api/admin/permissions', authMiddleware, requireSuperAdmin, roleManagement.listPermissions);
+app.get('/api/admin/companies/:companyId/access-control/users', ...adminCompany, accessControl.listUsers);
+app.get('/api/admin/companies/:companyId/access-control/users/:userId', ...adminCompany, accessControl.getUserAccess);
+app.put('/api/admin/companies/:companyId/access-control/users/:userId', ...adminCompany, accessControl.updateUserAccess);
+app.delete('/api/admin/companies/:companyId/access-control/users/:userId/overrides', ...adminCompany, accessControl.resetUserAccess);
 
 // Product catalog. Owner menulis, member hanya membaca.
 const productController = new ProductController(
@@ -494,6 +547,111 @@ app.get('/api/project-facilities', authMiddleware, projectFacilities.list);
 app.post('/api/project-facilities', authMiddleware, ownerOnly, projectFacilities.create);
 app.put('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.update);
 app.delete('/api/project-facilities/:id', authMiddleware, ownerOnly, projectFacilities.remove);
+
+// Cost Management (penggabungan CBS) — master data: /api/cost/master/:kind (categories, vendors, item-descriptions).
+const costMaster = new CostMasterController(new CostMasterUseCase(prisma));
+app.get('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.view'), costMaster.list);
+app.post('/api/cost/master/:kind', authMiddleware, requirePermission('cost.master.manage'), costMaster.create);
+app.put('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.update);
+app.delete('/api/cost/master/:kind/:id', authMiddleware, requirePermission('cost.master.manage'), costMaster.remove);
+
+// Finance: master rekening kas & bank.
+const financeAccounts = new FinanceAccountController(new FinanceAccountUseCase(prisma));
+app.get('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.finance.view'), financeAccounts.list);
+app.post('/api/cost/finance/accounts', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.create);
+app.put('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.update);
+app.delete('/api/cost/finance/accounts/:id', authMiddleware, requirePermission('cost.finance.manage'), financeAccounts.remove);
+const financeExpenseCategories = new FinanceExpenseCategoryController(new FinanceExpenseCategoryUseCase(prisma));
+app.get('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.view'), financeExpenseCategories.list);
+app.post('/api/cost/finance/expense-categories', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.create);
+app.put('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.update);
+app.delete('/api/cost/finance/expense-categories/:id', authMiddleware, requirePermission('cost.finance.manage'), financeExpenseCategories.remove);
+const financeOptions = new FinanceOptionsController(new FinanceOptionsUseCase(prisma));
+app.get('/api/cost/finance/options', authMiddleware, financeOptions.options);
+const financeTransactions = new FinanceTransactionController(new FinanceTransactionUseCase(prisma));
+const FINANCE_TRX = '/api/cost/finance/transactions';
+const financeAttachments = upload.array('attachments', MAX_FINANCE_ATTACHMENTS);
+app.get(FINANCE_TRX, authMiddleware, requirePermission('cost.finance.view'), financeTransactions.list);
+app.post(FINANCE_TRX, authMiddleware, requirePermission('cost.finance.manage'), financeAttachments, financeTransactions.create);
+app.get(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.view'), financeTransactions.detail);
+app.put(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeAttachments, financeTransactions.update);
+app.delete(`${FINANCE_TRX}/:id`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.remove);
+app.post(`${FINANCE_TRX}/:id/confirm`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.confirm);
+app.post(`${FINANCE_TRX}/:id/reject`, authMiddleware, requirePermission('cost.finance.manage'), financeTransactions.reject);
+const financeLedger = new FinanceLedgerController(new FinanceLedgerUseCase(prisma));
+app.get('/api/cost/finance/ledger', authMiddleware, requirePermission('cost.finance.view'), financeLedger.ledger);
+const financeCashBankReport = new FinanceCashBankReportController(new FinanceCashBankReportUseCase(prisma));
+app.get('/api/cost/finance/reports/cash-bank', authMiddleware, requirePermission('cost.finance.view'), financeCashBankReport.report);
+const financeProfitLossReport = new FinanceProfitLossReportController(new FinanceProfitLossReportUseCase(prisma));
+app.get('/api/cost/finance/reports/profit-loss', authMiddleware, requirePermission('cost.finance.view'), financeProfitLossReport.report);
+
+const costDashboard = new CostDashboardController(new CostDashboardUseCase(prisma));
+app.get('/api/cost/dashboard', authMiddleware, requirePermission('cost.projects.view'), costDashboard.overview);
+
+const costProjects = new CostProjectController(new CostProjectUseCase(prisma));
+const viewCostProjects = requirePermission('cost.projects.view');
+const manageCostProjects = requirePermission('cost.projects.manage');
+app.get('/api/cost/projects', authMiddleware, viewCostProjects, costProjects.list);
+app.post('/api/cost/projects', authMiddleware, manageCostProjects, upload.single('image'), costProjects.create);
+app.get('/api/cost/projects/member-options', authMiddleware, manageCostProjects, costProjects.memberOptions);
+app.get('/api/cost/projects/:id', authMiddleware, viewCostProjects, costProjects.detail);
+app.put('/api/cost/projects/:id', authMiddleware, manageCostProjects, upload.single('image'), costProjects.update);
+app.delete('/api/cost/projects/:id', authMiddleware, manageCostProjects, costProjects.remove);
+app.put('/api/cost/projects/:id/members', authMiddleware, manageCostProjects, costProjects.setMembers);
+app.put('/api/cost/projects/:id/categories', authMiddleware, manageCostProjects, costProjects.setCategories);
+
+const costWbs = new CostWbsController(new CostWbsUseCase(prisma));
+const viewCostPlanning = requirePermission('cost.planning.view');
+const manageCostPlanning = requirePermission('cost.planning.manage');
+app.get('/api/cost/projects/:id/wbs', authMiddleware, viewCostPlanning, costWbs.tree);
+app.post('/api/cost/projects/:id/wbs', authMiddleware, manageCostPlanning, costWbs.create);
+app.put('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.update);
+app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.remove);
+app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
+app.post('/api/cost/projects/:id/wbs/:itemId/reparent', authMiddleware, manageCostPlanning, costWbs.reparent);
+
+const costTermins = new CostTerminController(new CostTerminUseCase(prisma));
+app.get('/api/cost/projects/:id/termins', authMiddleware, viewCostPlanning, costTermins.overview);
+app.post('/api/cost/projects/:id/termins', authMiddleware, manageCostPlanning, costTermins.create);
+app.put('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.update);
+app.delete('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.remove);
+app.put('/api/cost/projects/:id/termins/:terminId/allocations', authMiddleware, manageCostPlanning, costTermins.setAllocations);
+
+const costIns = new CostInController(new CostInUseCase(prisma));
+const createCostIn = requirePermission('cost.in.create');
+app.get('/api/cost/projects/:id/cost-in', authMiddleware, requirePermission('cost.in.view'), costIns.overview);
+app.post('/api/cost/projects/:id/cost-in', authMiddleware, createCostIn, upload.single('proof'), costIns.create);
+app.put('/api/cost/projects/:id/cost-in/:costInId', authMiddleware, createCostIn, upload.single('proof'), costIns.update);
+app.delete('/api/cost/projects/:id/cost-in/:costInId', authMiddleware, createCostIn, costIns.remove);
+
+const costOuts = new CostOutController(new CostOutUseCase(prisma));
+const viewCostOut = requirePermission('cost.out.view');
+const createCostOut = requirePermission('cost.out.create');
+const approveCostOut = requirePermission('cost.out.approve');
+const COST_OUT = '/api/cost/projects/:id/cost-out';
+app.get('/api/cost/approvals', authMiddleware, approveCostOut, costOuts.approvals);
+app.get(COST_OUT, authMiddleware, viewCostOut, costOuts.list);
+app.get(`${COST_OUT}/options`, authMiddleware, createCostOut, costOuts.options);
+app.post(COST_OUT, authMiddleware, createCostOut, upload.single('nota'), costOuts.create);
+app.get(`${COST_OUT}/:costOutId`, authMiddleware, viewCostOut, costOuts.detail);
+app.put(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, upload.single('nota'), costOuts.update);
+app.delete(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, costOuts.remove);
+app.post(`${COST_OUT}/:costOutId/process`, authMiddleware, approveCostOut, costOuts.process);
+app.post(`${COST_OUT}/:costOutId/approve`, authMiddleware, approveCostOut, upload.single('paymentProof'), costOuts.approve);
+app.post(`${COST_OUT}/:costOutId/reject`, authMiddleware, approveCostOut, costOuts.reject);
+
+const costProgress = new CostProgressController(new CostProgressUseCase(prisma));
+const viewCostProgress = requirePermission('cost.progress.view');
+const createCostProgress = requirePermission('cost.progress.create');
+app.get('/api/cost/projects/:id/progress', authMiddleware, viewCostProgress, costProgress.overview);
+app.get('/api/cost/projects/:id/progress/reports', authMiddleware, viewCostProgress, costProgress.reports);
+app.post('/api/cost/projects/:id/progress/reports', authMiddleware, createCostProgress, upload.array('photos', 5), costProgress.create);
+app.delete('/api/cost/projects/:id/progress/reports/:reportId', authMiddleware, createCostProgress, costProgress.remove);
+
+const costReport = new CostReportController(new CostReportUseCase(prisma));
+const viewCostReport = requirePermission('cost.report.view');
+app.get('/api/cost/projects/:id/report', authMiddleware, viewCostReport, costReport.overview);
+app.get('/api/cost/projects/:id/report/wbs/:wbsItemId', authMiddleware, viewCostReport, costReport.itemDetail);
 app.get('/api/units', authMiddleware, pc.listUnits);
 app.get('/api/characteristics', authMiddleware, pc.listCharacteristics);
 app.post('/api/characteristics', authMiddleware, ownerOnly, pc.createCharacteristic);
@@ -528,22 +686,22 @@ app.get(
 // Konfigurasi Leads Label (Temperature dan Tags) per company. Semua user membaca, owner mengubah.
 const leadLabels = new LeadLabelController(new LeadLabelUseCase(prisma));
 app.get('/api/lead-labels', authMiddleware, leadLabels.list);
-app.post('/api/lead-labels', authMiddleware, ownerOnly, leadLabels.create);
-app.put('/api/lead-labels/:id', authMiddleware, ownerOnly, leadLabels.update);
-app.delete('/api/lead-labels/:id', authMiddleware, ownerOnly, leadLabels.remove);
+app.post('/api/lead-labels', authMiddleware, requirePermission('crm-config.labels.manage'), leadLabels.create);
+app.put('/api/lead-labels/:id', authMiddleware, requirePermission('crm-config.labels.manage'), leadLabels.update);
+app.delete('/api/lead-labels/:id', authMiddleware, requirePermission('crm-config.labels.manage'), leadLabels.remove);
 
 // Konfigurasi Leads Source per company (tabel `source`, tipe lead). Semua user membaca, owner mengubah.
 const leadSources = new LeadSourceController(new LeadSourceUseCase(prisma));
 app.get('/api/lead-sources', authMiddleware, leadSources.list);
-app.post('/api/lead-sources', authMiddleware, ownerOnly, leadSources.create);
-app.put('/api/lead-sources/:id', authMiddleware, ownerOnly, leadSources.update);
-app.delete('/api/lead-sources/:id', authMiddleware, ownerOnly, leadSources.remove);
+app.post('/api/lead-sources', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadSources.create);
+app.put('/api/lead-sources/:id', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadSources.update);
+app.delete('/api/lead-sources/:id', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadSources.remove);
 
 const leadCampaigns = new LeadCampaignController(new LeadCampaignUseCase(prisma));
 app.get('/api/lead-campaigns', authMiddleware, leadCampaigns.list);
-app.post('/api/lead-campaigns', authMiddleware, ownerOnly, leadCampaigns.create);
-app.put('/api/lead-campaigns/:id', authMiddleware, ownerOnly, leadCampaigns.update);
-app.delete('/api/lead-campaigns/:id', authMiddleware, ownerOnly, leadCampaigns.remove);
+app.post('/api/lead-campaigns', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadCampaigns.create);
+app.put('/api/lead-campaigns/:id', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadCampaigns.update);
+app.delete('/api/lead-campaigns/:id', authMiddleware, requirePermission('crm-config.lead-sources.manage'), leadCampaigns.remove);
 
 // Form Add Lead dari template default: semua user login dapat membaca dan mengirim.
 const leadForm = new LeadFormSubmissionController(new LeadFormSubmissionUseCase(prisma));
@@ -552,38 +710,38 @@ app.post('/api/lead-form/submissions', authMiddleware, dealDocumentUploads, lead
 
 const leadActivityTypes = new LeadActivityTypeController(new LeadActivityTypeUseCase(prisma));
 app.get('/api/lead-activity-types', authMiddleware, leadActivityTypes.list);
-app.post('/api/lead-activity-types', authMiddleware, ownerOnly, leadActivityTypes.create);
-app.put('/api/lead-activity-types/:id', authMiddleware, ownerOnly, leadActivityTypes.update);
-app.delete('/api/lead-activity-types/:id', authMiddleware, ownerOnly, leadActivityTypes.remove);
+app.post('/api/lead-activity-types', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.create);
+app.put('/api/lead-activity-types/:id', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.update);
+app.delete('/api/lead-activity-types/:id', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.remove);
 
 // Konfigurasi pipeline (tahapan Lead/Deal beserta evidence) per company. Semua user membaca, owner mengubah.
 const pipelineStages = new PipelineStageController(new PipelineStageUseCase(prisma));
 app.get('/api/pipeline-stages', authMiddleware, pipelineStages.list);
-app.post('/api/pipeline-stages', authMiddleware, ownerOnly, pipelineStages.create);
-app.put('/api/pipeline-stages/reorder', authMiddleware, ownerOnly, pipelineStages.reorder);
-app.put('/api/pipeline-stages/:id', authMiddleware, ownerOnly, pipelineStages.update);
-app.delete('/api/pipeline-stages/:id', authMiddleware, ownerOnly, pipelineStages.remove);
+app.post('/api/pipeline-stages', authMiddleware, requirePipelinePermission('manage'), pipelineStages.create);
+app.put('/api/pipeline-stages/reorder', authMiddleware, requirePipelinePermission('manage'), pipelineStages.reorder);
+app.put('/api/pipeline-stages/:id', authMiddleware, requirePipelinePermission('manage'), pipelineStages.update);
+app.delete('/api/pipeline-stages/:id', authMiddleware, requirePipelinePermission('manage'), pipelineStages.remove);
 
 // Konfigurasi Form Template (custom field Lead, berversi) per company. Semua user membaca, owner mengubah.
 const formTemplates = new LeadFormTemplateController(new LeadFormTemplateUseCase(prisma));
 app.get('/api/lead-form-templates', authMiddleware, formTemplates.list);
 app.get('/api/lead-form-templates/:id', authMiddleware, formTemplates.get);
 app.get('/api/lead-form-templates/:id/versions', authMiddleware, formTemplates.versions);
-app.post('/api/lead-form-templates', authMiddleware, ownerOnly, formTemplates.create);
-app.post('/api/lead-form-templates/:id/duplicate', authMiddleware, ownerOnly, formTemplates.duplicate);
-app.put('/api/lead-form-templates/:id', authMiddleware, ownerOnly, formTemplates.update);
-app.delete('/api/lead-form-templates/:id', authMiddleware, ownerOnly, formTemplates.remove);
+app.post('/api/lead-form-templates', authMiddleware, requirePermission('crm-config.form-templates.manage'), formTemplates.create);
+app.post('/api/lead-form-templates/:id/duplicate', authMiddleware, requirePermission('crm-config.form-templates.manage'), formTemplates.duplicate);
+app.put('/api/lead-form-templates/:id', authMiddleware, requirePermission('crm-config.form-templates.manage'), formTemplates.update);
+app.delete('/api/lead-form-templates/:id', authMiddleware, requirePermission('crm-config.form-templates.manage'), formTemplates.remove);
 
 // Unit price management (CRM-51, CRM-52, CRM-53). Sementara hanya owner yang menulis.
 const unitPrices = new UnitPriceController(new UnitPriceUseCase(prisma));
-app.get('/api/unit-prices', authMiddleware, unitPrices.list);
-app.post('/api/unit-prices/bulk-adjustments', authMiddleware, ownerOnly, unitPrices.createBulkAdjustment);
-app.get('/api/unit-prices/:unitId', authMiddleware, unitPrices.detail);
-app.get('/api/unit-prices/:unitId/history', authMiddleware, unitPrices.history);
-app.post('/api/unit-prices/:unitId/adjustments', authMiddleware, ownerOnly, unitPrices.createAdjustment);
-app.get('/api/unit-price-adjustments', authMiddleware, unitPrices.listAdjustments);
-app.post('/api/unit-price-adjustments/:id/approve', authMiddleware, ownerOnly, unitPrices.approve);
-app.post('/api/unit-price-adjustments/:id/reject', authMiddleware, ownerOnly, unitPrices.reject);
+app.get('/api/unit-prices', authMiddleware, requirePermission('pricing.view'), unitPrices.list);
+app.post('/api/unit-prices/bulk-adjustments', authMiddleware, requirePermission('pricing.manage'), unitPrices.createBulkAdjustment);
+app.get('/api/unit-prices/:unitId', authMiddleware, requirePermission('pricing.view'), unitPrices.detail);
+app.get('/api/unit-prices/:unitId/history', authMiddleware, requirePermission('pricing.view'), unitPrices.history);
+app.post('/api/unit-prices/:unitId/adjustments', authMiddleware, requirePermission('pricing.manage'), unitPrices.createAdjustment);
+app.get('/api/unit-price-adjustments', authMiddleware, requirePermission('pricing.view'), unitPrices.listAdjustments);
+app.post('/api/unit-price-adjustments/:id/approve', authMiddleware, requirePermission('pricing.manage'), unitPrices.approve);
+app.post('/api/unit-price-adjustments/:id/reject', authMiddleware, requirePermission('pricing.manage'), unitPrices.reject);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', message: 'Hexavara CRM API is running' });

@@ -16,7 +16,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type AdminCompanyUser, useAdminCompany, useDeleteCompanyUser } from "@/hooks/use-super-admin";
-import { roleLabel } from "@/lib/roles";
+import { COMPANY_ROLE_OPTIONS, roleLabel } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { CreateUserDialog, EditCompanyDialog, EditUserDialog } from "../components/company-dialogs";
 import { CompanyLogo, CompanyStatus } from "../components/company-identity";
@@ -35,7 +35,11 @@ export default function AdminCompanyDetailPage() {
   const [deleting, setDeleting] = useState<AdminCompanyUser | null>(null);
   const [query, setQuery] = useState("");
   const users = company.data?.users ?? [];
-  const adminCount = users.filter((user) => user.role === "owner").length;
+  // Jumlah user per role, mis. "1 Admin Perusahaan · 2 Sales · 1 Mandor".
+  const roleSummary = COMPANY_ROLE_OPTIONS.map(({ value, label }) => [label, users.filter((user) => user.role === value).length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => `${count} ${label}`)
+    .join(" · ");
   const keyword = query.trim().toLowerCase();
   const rows = users.filter((user) => `${user.name ?? ""} ${user.email}`.toLowerCase().includes(keyword));
   const name = company.data?.name;
@@ -55,7 +59,7 @@ export default function AdminCompanyDetailPage() {
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <CompanyStatus isActive={company.data.isActive} />
                   <span>
-                    · {adminCount} Admin Perusahaan · {users.length - adminCount} Sales · dibuat {formatDate(company.data.createdAt)}
+                    · {roleSummary || "Belum ada user"} · dibuat {formatDate(company.data.createdAt)}
                   </span>
                   {[company.data.email, company.data.phone, company.data.address].filter(Boolean).map((info) => (
                     <span key={info}>· {info}</span>

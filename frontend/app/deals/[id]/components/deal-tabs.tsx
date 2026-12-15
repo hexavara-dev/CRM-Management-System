@@ -42,7 +42,7 @@ export function DealTabs({
   );
 
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#FAFBFC] p-4">
+    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-surface p-4">
       <div className="mx-auto flex min-h-full min-w-0 max-w-[1500px] flex-col space-y-3">
         {summary}
         <Tabs value={active} onValueChange={openTab} className="flex-1 space-y-3">

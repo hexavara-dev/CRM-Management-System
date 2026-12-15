@@ -54,7 +54,7 @@ function PhotoTile({ url, label, onClick }: { url: string; label: string; onClic
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="group cursor-pointer overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-[#1980C0]"
+      className="group cursor-pointer overflow-hidden rounded-xl border border-neutral-border bg-neutral-focus outline-none transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary"
     >
       <img src={url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-200 group-hover:scale-105" />
     </button>
@@ -69,7 +69,7 @@ function PhotoGroupGrid({ group, onOpen }: { group: PhotoGroup; onOpen: (key: st
   return (
     <div className="space-y-2">
       {group.title && (
-        <h4 className="text-sm font-medium text-[#475467]">
+        <h4 className="text-sm font-medium text-ink-secondary">
           {group.title} ({group.photos.length})
         </h4>
       )}
@@ -93,7 +93,7 @@ function PhotoGroupGrid({ group, onOpen }: { group: PhotoGroup; onOpen: (key: st
 function PhotoSection({ section, onOpen }: { section: Section; onOpen: (key: string) => void }) {
   return (
     <section className="space-y-4">
-      <h3 className="text-base font-semibold text-[#1f1f1f]">{section.title}</h3>
+      <h3 className="text-base font-semibold text-ink">{section.title}</h3>
       {section.groups.map((group) => (
         <PhotoGroupGrid key={group.key} group={group} onOpen={onOpen} />
       ))}
@@ -114,8 +114,8 @@ export function MediaTab({ project }: { project: ProjectDetail }) {
 
   if (total === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
-        <Images className="size-8 text-[#9CA3AF]" />
+      <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
+        <Images className="size-8 text-ink-subtle" />
         Belum ada foto. Tambahkan lewat Ubah Proyek.
       </div>
     );
@@ -137,7 +137,7 @@ export function MediaTab({ project }: { project: ProjectDetail }) {
               onClick={() => setFilter(section.key)}
               className={cn(
                 "h-9 cursor-pointer rounded-full border px-4 text-sm transition",
-                active ? "border-[#1980C0] bg-[#E5F1FA] font-medium text-[#1980C0]" : "border-[#E4E4E7] text-[#475467] hover:bg-[#F4F4F5]",
+                active ? "border-primary bg-primary-surface font-medium text-primary" : "border-neutral-border text-ink-secondary hover:bg-neutral-focus",
               )}
             >
               {section.title} ({section.count.toLocaleString("id-ID")})

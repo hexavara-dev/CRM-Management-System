@@ -55,7 +55,7 @@ export function CoverGuide() {
             setPinned(nextPinned);
             setOpen(nextPinned);
           }}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-[#1980C0] hover:bg-[#E8F3FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1980C0]/40"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-primary hover:bg-primary-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           aria-label="Tampilkan panduan ukuran cover"
           aria-expanded={open}
         >
@@ -264,7 +264,7 @@ export function CoverUpload({
               className="object-cover"
             />
             {item.isPrimary ? (
-              <span className="absolute left-1.5 top-1.5 rounded bg-[#1980C0] px-1.5 py-0.5 text-[9px] font-medium text-white">
+              <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[9px] font-medium text-white">
                 Cover
               </span>
             ) : (
@@ -285,7 +285,7 @@ export function CoverUpload({
                 onClick={() =>
                   setDeleteTarget({ kind: "existing", id: item.id })
                 }
-                className="absolute right-1.5 top-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-[#E4E4E7] bg-white text-[#475467] shadow-sm hover:text-[#D64545]"
+                className="absolute right-1.5 top-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-neutral-border bg-white text-ink-secondary shadow-sm hover:text-danger"
               >
                 <X className="size-3.5" />
               </button>
@@ -305,7 +305,7 @@ export function CoverUpload({
               className="object-cover"
             />
             {idx === 0 && existing.length === 0 && (
-              <span className="absolute left-1.5 top-1.5 rounded bg-[#1980C0] px-1.5 py-0.5 text-[9px] font-medium text-white">
+              <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 py-0.5 text-[9px] font-medium text-white">
                 Cover
               </span>
             )}
@@ -328,7 +328,7 @@ export function CoverUpload({
                   name: item.file.name,
                 })
               }
-              className="absolute right-1.5 top-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-[#E4E4E7] bg-white text-[#475467] shadow-sm hover:text-[#D64545]"
+              className="absolute right-1.5 top-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-neutral-border bg-white text-ink-secondary shadow-sm hover:text-danger"
             >
               <X className="size-3.5" />
             </button>
@@ -340,7 +340,7 @@ export function CoverUpload({
           onClick={() => inputRef.current?.click()}
           className={cn(
             TILE,
-            "flex cursor-pointer flex-col items-center justify-center gap-3 border border-dashed border-[#9ca3af] bg-white text-xs text-[#6b6b6b] hover:border-[#1980C0] hover:text-[#1980C0]",
+            "flex cursor-pointer flex-col items-center justify-center gap-3 border border-dashed border-ink-subtle bg-white text-xs text-ink-muted hover:border-primary hover:text-primary",
           )}
         >
           <ImagePlus className="size-12 text-[#D0D5DD]" strokeWidth={1.5} />
@@ -357,7 +357,7 @@ export function CoverUpload({
         className="hidden"
         onChange={(e) => addFiles(e.target.files)}
       />
-      <p className="text-[10px] text-[#6b6b6b]">
+      <p className="text-[10px] text-ink-muted">
         Format JPEG, PNG, atau WebP dengan ukuran sumber maksimal 30 MB.
       </p>
       {error && (

@@ -47,23 +47,23 @@ export function PhotoPicker({
 
   return (
     <div>
-      <p className="mb-2 flex items-center justify-between gap-2 text-sm font-medium text-[#1f1f1f]">
+      <p className="mb-2 flex items-center justify-between gap-2 text-sm font-medium text-ink">
         <span>{label} (opsional)</span>
-        <span className={cn("text-xs font-normal", photos.length > MAX_TYPE_PHOTOS ? "text-[#D64545]" : "text-[#667085]")}>
+        <span className={cn("text-xs font-normal", photos.length > MAX_TYPE_PHOTOS ? "text-danger" : "text-ink-tertiary")}>
           {photos.length}/{MAX_TYPE_PHOTOS}
         </span>
       </p>
       <div className="flex flex-wrap gap-2">
         {photos.map((photo, index) => (
-          <div key={photo.key} className="group relative size-20 overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#F6F7F9]">
+          <div key={photo.key} className="group relative size-20 overflow-hidden rounded-lg border border-neutral-border bg-[#F6F7F9]">
             <img src={photo.url} alt={`${label} ${index + 1}`} className="size-full object-cover" />
             {index === 0 ? (
-              <span className="absolute left-1 top-1 rounded bg-[#1980C0] px-1.5 py-0.5 text-[10px] font-medium text-white">Utama</span>
+              <span className="absolute left-1 top-1 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-white">Utama</span>
             ) : (
               <button
                 type="button"
                 onClick={() => onChange((current) => [photo, ...current.filter((item) => item.key !== photo.key)])}
-                className="absolute inset-x-1 bottom-1 cursor-pointer rounded bg-white/95 py-0.5 text-[10px] font-medium text-[#1f1f1f] opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                className="absolute inset-x-1 bottom-1 cursor-pointer rounded bg-white/95 py-0.5 text-[10px] font-medium text-ink opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               >
                 Jadikan utama
               </button>
@@ -72,7 +72,7 @@ export function PhotoPicker({
               type="button"
               aria-label={`Hapus ${label.toLowerCase()} ${index + 1}`}
               onClick={() => onChange((current) => current.filter((item) => item.key !== photo.key))}
-              className="absolute right-1 top-1 grid size-5 cursor-pointer place-items-center rounded-full border border-[#E4E4E7] bg-white text-[#475467] hover:text-[#D64545]"
+              className="absolute right-1 top-1 grid size-5 cursor-pointer place-items-center rounded-full border border-neutral-border bg-white text-ink-secondary hover:text-danger"
             >
               <X className="size-3" />
             </button>
@@ -81,7 +81,7 @@ export function PhotoPicker({
         {remaining > 0 && (
           <label
             htmlFor={inputId}
-            className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#8FC9E8] bg-[#E8F3FA] text-[11px] font-medium text-[#1980C0] transition hover:bg-[#D9EEF9] focus-within:ring-2 focus-within:ring-[#1980C0]/40"
+            className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#8FC9E8] bg-primary-surface text-[11px] font-medium text-primary transition hover:bg-[#D9EEF9] focus-within:ring-2 focus-within:ring-primary/40"
           >
             <ImagePlus className="size-5" />
             Tambah foto
@@ -96,7 +96,7 @@ export function PhotoPicker({
           </label>
         )}
       </div>
-      <p className="mt-1.5 text-[11px] text-[#667085]">JPEG, PNG, atau WebP; maksimal 10 MB per foto.</p>
+      <p className="mt-1.5 text-[11px] text-ink-tertiary">JPEG, PNG, atau WebP; maksimal 10 MB per foto.</p>
       {processing && <ImageProcessingOverlay />}
     </div>
   );

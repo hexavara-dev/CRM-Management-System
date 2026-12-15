@@ -189,7 +189,7 @@ export default function DealDetailPage() {
   if (isLoading || stagesQuery.isLoading) {
     return (
       <PageShell>
-        <div className="flex h-full items-center justify-center gap-2 text-sm text-[#667085]">
+        <div className="flex h-full items-center justify-center gap-2 text-sm text-ink-tertiary">
           <Loader2 className="size-4 animate-spin" /> Memuat Detail Deal...
         </div>
       </PageShell>
@@ -198,7 +198,7 @@ export default function DealDetailPage() {
   if (isError || !deal) {
     return (
       <PageShell>
-        <div className="flex h-full items-center justify-center text-sm text-[#667085]">
+        <div className="flex h-full items-center justify-center text-sm text-ink-tertiary">
           Detail Deal tidak ditemukan.
         </div>
       </PageShell>
@@ -432,8 +432,8 @@ export default function DealDetailPage() {
       <Dialog open={lostOpen} onOpenChange={setLostOpen}>
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
           <DialogHeader className="shrink-0 border-b px-6 py-3">
-            <DialogTitle className="flex items-center gap-2.5 text-base text-[#102A56]">
-              {pendingLost ? <ShieldCheck className="size-5 text-[#1769FF]" /> : <TriangleAlert className="size-5 text-[#D92D20]" />}
+            <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+              {pendingLost ? <ShieldCheck className="size-5 text-primary" /> : <TriangleAlert className="size-5 text-danger" />}
               {pendingLost ? "Verifikasi Lost Deal" : "Ajukan Lost Deal"}
             </DialogTitle>
             <DialogDescription>
@@ -445,18 +445,18 @@ export default function DealDetailPage() {
           {pendingLost ? (
             <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-                <div className="rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3">
-                  <p className="text-xs text-[#B54708]">Alasan Lost</p>
-                  <p className="text-sm font-semibold text-[#B54708]">{pendingLost.reason}</p>
-                  <p className="mt-2 text-xs text-[#667085]">Kronologi</p>
-                  <p className="whitespace-pre-wrap text-sm text-[#344054]">{pendingLost.chronology}</p>
-                  <p className="mt-3 border-t border-[#FEDF89] pt-2 text-xs text-[#667085]">
-                    Diajukan oleh <span className="font-medium text-[#344054]">{pendingLost.requestedBy.name || pendingLost.requestedBy.email}</span>
+                <div className="rounded-lg border border-[#FEDF89] bg-warning-bg px-4 py-3">
+                  <p className="text-xs text-warning">Alasan Lost</p>
+                  <p className="text-sm font-semibold text-warning">{pendingLost.reason}</p>
+                  <p className="mt-2 text-xs text-ink-tertiary">Kronologi</p>
+                  <p className="whitespace-pre-wrap text-sm text-ink-secondary">{pendingLost.chronology}</p>
+                  <p className="mt-3 border-t border-[#FEDF89] pt-2 text-xs text-ink-tertiary">
+                    Diajukan oleh <span className="font-medium text-ink-secondary">{pendingLost.requestedBy.name || pendingLost.requestedBy.email}</span>
                   </p>
                 </div>
                 <section>
-                  <label htmlFor="reviewNotes" className="mb-2 block text-xs font-semibold text-[#102A56]">
-                    Catatan Verifikasi <span className="font-normal text-[#667085]">(Opsional)</span>
+                  <label htmlFor="reviewNotes" className="mb-2 block text-xs font-semibold text-ink">
+                    Catatan Verifikasi <span className="font-normal text-ink-tertiary">(Opsional)</span>
                   </label>
                   <Textarea
                     id="reviewNotes"
@@ -466,14 +466,14 @@ export default function DealDetailPage() {
                     onChange={(event) => setReviewNotes(event.target.value)}
                     placeholder="Catatan persetujuan atau penolakan..."
                   />
-                  <p className="mt-1 text-right text-xs text-[#667085]">{reviewNotes.length} / 500</p>
+                  <p className="mt-1 text-right text-xs text-ink-tertiary">{reviewNotes.length} / 500</p>
                 </section>
                 {!canApproveLost ? (
-                  <p className="flex items-center gap-2 rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318]">
+                  <p className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-xs text-danger-pressed">
                     <Info className="size-4 shrink-0" /> Anda tidak memiliki akses untuk memverifikasi Lost Deal.
                   </p>
                 ) : pendingLost.requestedBy.id === user?.id ? (
-                  <p className="flex items-center gap-2 rounded-lg bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318]">
+                  <p className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-xs text-danger-pressed">
                     <Info className="size-4 shrink-0" /> Pengaju tidak dapat memverifikasi pengajuannya sendiri.
                   </p>
                 ) : null}
@@ -483,7 +483,7 @@ export default function DealDetailPage() {
                   Tutup
                 </Button>
                 <div className="flex gap-2">
-                  <Button variant="outline" className="text-[#B42318] hover:text-[#B42318]" onClick={() => reviewLost("reject")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
+                  <Button variant="outline" className="text-danger-pressed hover:text-danger-pressed" onClick={() => reviewLost("reject")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
                     <X className="size-4" /> Tolak
                   </Button>
                   <Button variant="destructive" onClick={() => reviewLost("approve")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
@@ -497,7 +497,7 @@ export default function DealDetailPage() {
             <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 <section>
-                  <p className="mb-2 text-xs font-semibold text-[#102A56]">
+                  <p className="mb-2 text-xs font-semibold text-ink">
                     Alasan Lost <span className="text-red-500">*</span>
                   </p>
                   <SearchableSelect
@@ -510,7 +510,7 @@ export default function DealDetailPage() {
                   />
                 </section>
                 <section>
-                  <label htmlFor="chronology" className="mb-2 block text-xs font-semibold text-[#102A56]">
+                  <label htmlFor="chronology" className="mb-2 block text-xs font-semibold text-ink">
                     Keterangan / Kronologi <span className="text-red-500">*</span>
                   </label>
                   <Textarea
@@ -521,10 +521,10 @@ export default function DealDetailPage() {
                     onChange={(event) => setChronology(event.target.value)}
                     placeholder="Jelaskan kronologi pengajuan Lost..."
                   />
-                  <p className="mt-1 text-right text-xs text-[#667085]">{chronology.length} / 1000</p>
+                  <p className="mt-1 text-right text-xs text-ink-tertiary">{chronology.length} / 1000</p>
                 </section>
-                <p className="flex items-start gap-2 rounded-lg bg-[#F6F8FC] px-3 py-2 text-xs text-[#667085]">
-                  <Info className="mt-0.5 size-4 shrink-0 text-[#1769FF]" />
+                <p className="flex items-start gap-2 rounded-lg bg-neutral-surface px-3 py-2 text-xs text-ink-tertiary">
+                  <Info className="mt-0.5 size-4 shrink-0 text-primary" />
                   Setelah diajukan, Deal tetap aktif sampai pengajuan disetujui oleh user yang berwenang.
                 </p>
               </div>

@@ -147,7 +147,7 @@ export default function LeadDetailPage() {
             onConvertClick={handleOpenConvert}
             onArchiveClick={() => setIsArchiveDialogOpen(true)}
           />
-          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#FAFBFC] p-4">
+          <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-neutral-surface p-4">
             <div className="mx-auto flex min-h-full min-w-0 max-w-[1500px] flex-col space-y-3">
               <LeadSummary lead={lead} />
               <LeadTabs
@@ -180,15 +180,15 @@ export default function LeadDetailPage() {
       />
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-[#D6E4FF] bg-[#FBFCFF] p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
-          <DialogHeader className="border-b border-[#DCE7F8] bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
+        <DialogContent className="grid h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-h-[860px] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-primary/30 bg-neutral-surface p-0 shadow-2xl sm:w-[calc(100vw-4rem)] sm:max-w-[1280px]">
+          <DialogHeader className="border-b border-primary/30 bg-[linear-gradient(110deg,#F7FAFF_0%,#FFFFFF_72%)] px-6 py-5 pr-14">
             <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#0B63F6] shadow-sm">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-surface text-primary shadow-sm">
                 <UserRound className="size-5" />
               </span>
               <div>
-                <DialogTitle className="text-xl font-bold tracking-tight text-[#121B41]">Edit Lead</DialogTitle>
-                <DialogDescription className="mt-1 text-xs text-[#667085]">
+                <DialogTitle className="text-xl font-bold tracking-tight text-ink">Edit Lead</DialogTitle>
+                <DialogDescription className="mt-1 text-xs text-ink-tertiary">
                   Perbarui data Lead sesuai form template saat Lead dibuat.
                 </DialogDescription>
               </div>

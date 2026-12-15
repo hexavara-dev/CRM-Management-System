@@ -26,7 +26,7 @@ import { COMPANY_ROLE_OPTIONS, type CompanyRole, USER_STATUS_OPTIONS } from "@/l
 const name = z.string().trim().min(1, "Wajib diisi.").max(150, "Maksimal 150 karakter.");
 const email = z.string().trim().email("Email tidak valid.").max(255, "Maksimal 255 karakter.");
 const password = z.string().min(8, "Minimal 8 karakter.").max(128, "Maksimal 128 karakter.");
-const role = z.enum(["owner", "member"], { message: "Pilih role." });
+const role = z.enum(["owner", "member", "project_manager", "mandor"], { message: "Pilih role." });
 
 // Informasi dasar company bersifat opsional; string kosong berarti dikosongkan.
 const companyEmail = z.union([z.literal(""), email]);

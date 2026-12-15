@@ -37,14 +37,14 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
   if (pending.isLoading) return <Skeleton className="h-40 rounded-xl" />;
   if (pending.isError) {
     return (
-      <div className="rounded-xl border border-dashed border-[#D64545]/40 py-16 text-center text-sm text-[#D64545]">
+      <div className="rounded-xl border border-dashed border-danger/40 py-16 text-center text-sm text-danger">
         {errorMessage(pending.error, "Gagal memuat pengajuan.")}
       </div>
     );
   }
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
+      <div className="rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
         Tidak ada pengajuan yang menunggu approval.
       </div>
     );
@@ -52,7 +52,7 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-[#E4E4E7]">
+      <div className="rounded-xl border border-neutral-border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -71,13 +71,13 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
             {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="font-medium">{row.unit?.code}</TableCell>
-                <TableCell className="text-[#6b6b6b]">
+                <TableCell className="text-ink-muted">
                   {row.unit?.variant.product.name} · {row.unit?.variant.name}
                 </TableCell>
                 <TableCell className="text-right">{formatPrice(row.priceBefore)}</TableCell>
                 <TableCell className="text-right">
-                  <span className="font-medium text-[#D9822B]">{formatPrice(row.priceAfter)}</span>
-                  <span className="block text-[10px] text-[#6b6b6b]">{formatSigned(row.priceAfter - row.priceBefore)}</span>
+                  <span className="font-medium text-warning">{formatPrice(row.priceAfter)}</span>
+                  <span className="block text-[10px] text-ink-muted">{formatSigned(row.priceAfter - row.priceBefore)}</span>
                 </TableCell>
                 <TableCell className="text-right">{row.minPrice === null ? "-" : formatPrice(row.minPrice)}</TableCell>
                 <TableCell className="whitespace-nowrap">{formatDay(row.effectiveDate)}</TableCell>
@@ -92,7 +92,7 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-7 rounded-lg border-[#D64545] px-2 text-xs text-[#D64545]"
+                        className="h-7 rounded-lg border-danger px-2 text-xs text-danger"
                         disabled={review.isPending}
                         onClick={() => {
                           setNote("");
@@ -104,7 +104,7 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
                       <Button
                         type="button"
                         size="sm"
-                        className="h-7 rounded-lg bg-[#1980C0] px-2 text-xs text-white hover:bg-[#166ea6]"
+                        className="h-7 rounded-lg bg-primary px-2 text-xs text-white hover:bg-primary-hover"
                         disabled={review.isPending}
                         onClick={() => review.mutate({ id: row.id, decision: "approve" })}
                       >
@@ -150,7 +150,7 @@ export function PendingAdjustments({ canWrite }: { canWrite: boolean }) {
             </Button>
             <Button
               type="button"
-              className="bg-[#D64545] text-white hover:bg-[#b93a3a]"
+              className="bg-danger text-white hover:bg-danger-hover"
               disabled={!note.trim() || review.isPending}
               onClick={async () => {
                 if (!rejecting) return;

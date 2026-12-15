@@ -72,6 +72,8 @@ export default function FormSelect({
   const [isOpen, setIsOpen] = useState(false);
   const [internalSearch, setInternalSearch] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Dibaca saat render setelah popover dibuka (trigger sudah terpasang).
+  const dialogContainer = triggerRef.current?.closest<HTMLElement>("[data-slot='dialog-content']") ?? undefined;
   const currentSearch = searchValue ?? internalSearch;
   const {
     control,
@@ -139,11 +141,10 @@ export default function FormSelect({
                 <PopoverContent
                   align="start"
                   // Selalu dirender di dalam modal bila ada, agar daftar tidak tertutup dan tetap bisa di-scroll.
-                  portalContainer={
-                    triggerRef.current?.closest<HTMLElement>(
-                      "[data-slot='dialog-content']",
-                    ) ?? undefined
-                  }
+                  portalContainer={dialogContainer}
+                  // Modal memotong isi yang keluar batasnya: posisikan (balik ke atas bila perlu) di dalam modal.
+                  collisionBoundary={dialogContainer}
+                  collisionPadding={8}
                   className="z-[999] w-[var(--radix-popover-trigger-width)] p-2"
                 >
                   <Input
@@ -155,7 +156,7 @@ export default function FormSelect({
                       else setInternalSearch(event.target.value);
                     }}
                   />
-                  <div className={cn("scrollbar-styled mt-2 max-h-56 overflow-y-auto overscroll-contain", listClassName)}>
+                  <div className={cn("scrollbar-styled mt-2 max-h-[min(14rem,calc(var(--radix-popover-content-available-height)-4rem))] overflow-y-auto overscroll-contain", listClassName)}>
                     {isLoading ? (
                       <div className="px-2 py-3 text-sm text-muted-foreground">
                         Memuat...
@@ -207,7 +208,7 @@ export default function FormSelect({
                       <SelectItem
                         key={option.value}
                         value={option.value}
-                        className={renderOption ? "data-[state=checked]:bg-[#EAF5FF] data-[state=checked]:text-[#1980C0]" : undefined}
+                        className={renderOption ? "data-[state=checked]:bg-primary-surface data-[state=checked]:text-primary" : undefined}
                       >
                         {renderOption
                           ? renderOption(option, option.value === field.value)

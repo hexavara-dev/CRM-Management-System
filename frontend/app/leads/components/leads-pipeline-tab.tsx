@@ -66,7 +66,7 @@ function PipelineCard({ lead, accent, overlay = false }: { lead: Lead; accent: s
       {...(!overlay ? sortable.listeners : {})}
       onClick={() => !overlay && router.push(`/leads/${lead.id}`)}
       className={cn(
-        "group relative cursor-grab overflow-hidden rounded-xl border border-[#EAECF0] bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] active:cursor-grabbing",
+        "group relative cursor-grab overflow-hidden rounded-xl border border-neutral-border bg-white p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.05)] active:cursor-grabbing",
         "transition-[box-shadow,border-color,translate] duration-200 ease-out hover:-translate-y-0.5 hover:border-transparent hover:shadow-[0_10px_24px_-10px_rgba(16,24,40,0.25)]",
         sortable.isDragging && "opacity-[0.18]",
         overlay && "w-[276px] rotate-[1.5deg] cursor-grabbing shadow-2xl ring-2 ring-primary/15",
@@ -80,17 +80,17 @@ function PipelineCard({ lead, accent, overlay = false }: { lead: Lead; accent: s
           {initials(name)}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold text-[#101828] transition-colors group-hover:text-[#0B63F6]">{name}</p>
-          <p className="truncate text-[11px] text-[#667085]">{lead.customer.phoneNumber || "-"}</p>
+          <p className="truncate text-[13px] font-semibold text-ink transition-colors group-hover:text-primary">{name}</p>
+          <p className="truncate text-[11px] text-ink-tertiary">{lead.customer.phoneNumber || "-"}</p>
         </div>
       </div>
 
       <div className="mt-3 space-y-1.5">
-        <span className="block max-w-full truncate rounded-md bg-[#EEF4FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]" title={lead.project?.name || lead.location?.name}>
+        <span className="block max-w-full truncate rounded-md bg-[#EEF4FF] px-2 py-1 text-[11px] font-medium text-primary" title={lead.project?.name || lead.location?.name}>
           {lead.project?.name || lead.location?.name || "Belum pilih product"}
         </span>
         {/* Sumber lengkap sampai campaign, mis. "Meta Ads - Ads Des 2026". */}
-        <p className="break-words text-[11px] leading-4 text-[#475467]">{source}</p>
+        <p className="break-words text-[11px] leading-4 text-ink-secondary">{source}</p>
       </div>
 
       {(lead.labels ?? []).length > 0 && (
@@ -101,12 +101,12 @@ function PipelineCard({ lead, accent, overlay = false }: { lead: Lead; accent: s
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-[#EAECF0] pt-2.5 text-[11px] text-[#475467]">
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-neutral-border pt-2.5 text-[11px] text-ink-secondary">
         <span className="flex min-w-0 items-center gap-1.5">
-          <UserRound className="size-3.5 shrink-0 text-[#98A2B3]" />
-          <span className="truncate font-medium text-[#344054]">{lead.assignedUser?.name || "-"}</span>
+          <UserRound className="size-3.5 shrink-0 text-ink-subtle" />
+          <span className="truncate font-medium text-ink-secondary">{lead.assignedUser?.name || "-"}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#F2F4F7] px-2 py-0.5 font-medium text-[#344054]" title="Last Contact">
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-neutral-focus px-2 py-0.5 font-medium text-ink-secondary" title="Last Contact">
           <Phone className="size-3" />
           {contactAge(lead)}
         </span>
@@ -127,7 +127,7 @@ function StageLane({ stage, leads, dropState }: { stage: PipelineStage; leads: L
         {isTarget && <div className={cn("grid min-h-24 place-items-center rounded-lg border-2 border-dashed px-2 text-center text-xs font-medium transition-all", dropState === "allowed" ? "border-primary/40 bg-primary/[0.05] text-primary" : dropState === "evidence" ? "border-amber-400/60 bg-amber-50 text-amber-800" : "border-destructive/40 bg-destructive/[0.05] text-destructive")}>{dropState === "allowed" ? "Lepaskan untuk memindahkan Lead" : dropState === "evidence" ? "Lepaskan untuk mengisi evidence fase ini" : "Fase ini tidak dapat dilompati"}</div>}
         {shown.map((lead) => <PipelineCard key={lead.id} lead={lead} accent={resolvePipelineColor(stage.color, "#98A2B3")} />)}
       </SortableContext>
-      {leads.length === 0 && !isTarget && <p className="grid min-h-[162px] flex-1 place-items-center rounded-xl border border-dashed border-[#D0D5DD] bg-white/60 px-2 text-center text-xs text-[#98A2B3]">Belum ada Lead</p>}
+      {leads.length === 0 && !isTarget && <p className="grid min-h-[162px] flex-1 place-items-center rounded-xl border border-dashed border-neutral-border bg-white/60 px-2 text-center text-xs text-ink-subtle">Belum ada Lead</p>}
     </KanbanColumn>
   );
 }

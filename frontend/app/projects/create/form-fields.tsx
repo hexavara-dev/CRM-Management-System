@@ -11,7 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 import { FIELD_LABEL } from "./form-styles";
 
-export const REQUIRED = <span className="text-[#D64545]">*</span>;
+export const REQUIRED = <span className="text-danger">*</span>;
 
 export function Field({
   label,

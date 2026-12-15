@@ -6,7 +6,8 @@ import { createTenantDefaults } from '../auth/tenantDefaults.js';
 import { validateProductImage } from '../product/ProductMediaUseCase.js';
 
 /** Role yang bisa diatur super admin di company: Admin Perusahaan (owner) dan Sales (member). */
-export const COMPANY_ROLES = ['owner', 'member'] as const;
+// project_manager dan mandor: role Cost Management (penggabungan CBS).
+export const COMPANY_ROLES = ['owner', 'member', 'project_manager', 'mandor'] as const;
 export type CompanyRole = (typeof COMPANY_ROLES)[number];
 export const SUPER_ADMIN_ROLE = 'super_admin';
 
@@ -179,8 +180,8 @@ export class SuperAdminUseCase {
 
   async updateUser(companyId: string, userId: string, input: CompanyUserUpdate) {
     const user = await this.companyUser(companyId, userId);
-    // Admin aktif yang diturunkan jadi Sales atau dinonaktifkan tidak boleh menjadi yang terakhir.
-    const losesAdmin = user.role === 'owner' && user.isActive && (input.role === 'member' || input.isActive === false);
+    // Admin aktif yang diganti ke role lain atau dinonaktifkan tidak boleh menjadi yang terakhir.
+    const losesAdmin = user.role === 'owner' && user.isActive && ((input.role !== undefined && input.role !== 'owner') || input.isActive === false);
     if (losesAdmin) await this.assertAnotherAdmin(companyId, userId);
     return this.prisma.user.update({
       where: { id: userId },

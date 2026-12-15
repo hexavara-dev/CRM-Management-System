@@ -58,8 +58,8 @@ const COLORS = [
   "#FF8A65",
 ];
 const STATUS_STYLE: Record<string, string> = {
-  Active: "bg-[#E7F6EC] text-[#1E9E55]",
-  Inactive: "bg-[#F1F1F3] text-[#6b6b6b]",
+  Active: "bg-success-bg text-[#1E9E55]",
+  Inactive: "bg-[#F1F1F3] text-ink-muted",
 };
 
 type Props = {
@@ -202,7 +202,7 @@ export function PreviewStep({
               className="size-full object-cover"
             />
           ) : (
-            <div className="grid size-full place-items-center text-[#9CA3AF]">
+            <div className="grid size-full place-items-center text-ink-subtle">
               <ImageIcon className="size-6" />
             </div>
           )}
@@ -215,9 +215,9 @@ export function PreviewStep({
 
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 md:flex-row md:items-start">
           <div className="min-w-0">
-            <div className="text-xs text-[#6b6b6b]">Kode proyek dibuat otomatis saat disimpan.</div>
+            <div className="text-xs text-ink-muted">Kode proyek dibuat otomatis saat disimpan.</div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-xl font-semibold text-[#1f1f1f]">
+              <h3 className="text-xl font-semibold text-ink">
                 {info.name || "-"}
               </h3>
               {info.status && (
@@ -232,7 +232,7 @@ export function PreviewStep({
               )}
             </div>
             {location && (
-              <div className="mt-1 flex items-center gap-1 text-sm text-[#6b6b6b]">
+              <div className="mt-1 flex items-center gap-1 text-sm text-ink-muted">
                 <MapPin className="size-4" />
                 <span className="underline">{location}</span>
               </div>
@@ -269,12 +269,12 @@ export function PreviewStep({
       </div>
 
       {info.description && (
-        <div ref={descriptionRef} className="text-sm leading-relaxed text-[#1f1f1f]">
+        <div ref={descriptionRef} className="text-sm leading-relaxed text-ink">
           <RichTextContent value={info.description} className={cn(!expanded && "line-clamp-2")} />
           {(truncated || expanded) && <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="mt-0.5 cursor-pointer font-medium text-[#1980C0]"
+            className="mt-0.5 cursor-pointer font-medium text-primary"
           >
             {expanded ? "Show Less" : "Read More"}
           </button>}
@@ -294,7 +294,7 @@ export function PreviewStep({
               </div>
             ))
           ) : (
-            <p className="text-sm text-[#9CA3AF]">
+            <p className="text-sm text-ink-subtle">
               Belum ada fasilitas dipilih.
             </p>
           )}
@@ -302,7 +302,7 @@ export function PreviewStep({
 
         <SectionCard title="Unit distribution by house type">
           {typeStats.length === 0 ? (
-            <p className="text-sm text-[#9CA3AF]">
+            <p className="text-sm text-ink-subtle">
               Belum ada slot unit yang ditentukan.
             </p>
           ) : (
@@ -331,10 +331,10 @@ export function PreviewStep({
                 </svg>
                 <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
                   <div className="max-w-20">
-                    <div className="text-lg font-semibold leading-none text-[#1f1f1f]">
+                    <div className="text-lg font-semibold leading-none text-ink">
                       {hovered ? hovered.count : totalUnits}
                     </div>
-                    <div className="mt-0.5 truncate text-xs text-[#6b6b6b]">{hovered ? hovered.name : "Unit"}</div>
+                    <div className="mt-0.5 truncate text-xs text-ink-muted">{hovered ? hovered.name : "Unit"}</div>
                   </div>
                 </div>
               </div>
@@ -355,9 +355,9 @@ export function PreviewStep({
                         className="size-2.5 shrink-0 rounded-full"
                         style={{ background: t.color }}
                       />
-                      <span className="truncate text-[#6b6b6b]">{t.name}</span>
+                      <span className="truncate text-ink-muted">{t.name}</span>
                     </span>
-                    <span className="whitespace-nowrap font-semibold text-[#1f1f1f]">
+                    <span className="whitespace-nowrap font-semibold text-ink">
                       {t.count} Unit (
                       {((t.count / totalUnits) * 100).toFixed(1)}%)
                     </span>
@@ -370,10 +370,10 @@ export function PreviewStep({
 
         <div className="lg:col-span-2">
         <SectionCard title="Unit distribution by blok">
-          <div className="max-h-72 overflow-auto rounded-lg border border-[#E4E4E7]">
+          <div className="max-h-72 overflow-auto rounded-lg border border-neutral-border">
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-10 bg-surface">
-              <tr className="border-b border-[#E4E4E7] text-left text-[#475467]">
+              <tr className="border-b border-neutral-border text-left text-ink-secondary">
                 <th className="px-4 py-2.5 font-medium">Cluster</th>
                 <th className="px-4 py-2.5 font-medium">Blok</th>
                 <th className="px-4 py-2.5 text-right font-medium">Unit Dibuat</th>
@@ -382,7 +382,7 @@ export function PreviewStep({
             <tbody>
               {blokRows.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-4 py-4 text-center text-[#9CA3AF]">
+                  <td colSpan={3} className="px-4 py-4 text-center text-ink-subtle">
                     Belum ada struktur lokasi.
                   </td>
                 </tr>
@@ -393,27 +393,27 @@ export function PreviewStep({
                     <tr
                       key={`group-${cluster}`}
                       onClick={() => toggleGroup(cluster)}
-                      className="cursor-pointer border-t border-[#E4E4E7] bg-white transition-colors first:border-t-0 hover:bg-[#F8FAFC]"
+                      className="cursor-pointer border-t border-neutral-border bg-white transition-colors first:border-t-0 hover:bg-neutral-surface"
                     >
-                      <td className="px-4 py-2.5 font-medium text-[#1f1f1f]">
+                      <td className="px-4 py-2.5 font-medium text-ink">
                         <button type="button" aria-expanded={open} className="flex cursor-pointer items-center gap-2 text-left">
-                          <ChevronDown className={cn("size-4 shrink-0 text-[#6b6b6b] transition-transform", !open && "-rotate-90")} />
+                          <ChevronDown className={cn("size-4 shrink-0 text-ink-muted transition-transform", !open && "-rotate-90")} />
                           {cluster}
                         </button>
                       </td>
-                      <td className="px-4 py-2.5 text-[#6b6b6b]">{rows.length} lokasi</td>
+                      <td className="px-4 py-2.5 text-ink-muted">{rows.length} lokasi</td>
                       <td className="px-4 py-2.5 text-right">
-                        <span className="inline-flex rounded-full bg-[#E8F3FA] px-2 py-0.5 font-semibold text-[#1980C0]">{total} Unit</span>
+                        <span className="inline-flex rounded-full bg-primary-surface px-2 py-0.5 font-semibold text-primary">{total} Unit</span>
                       </td>
                     </tr>,
                     ...(open
                       ? rows.map((r) => (
-                          <tr key={`${cluster}-${r.blok}`} className="border-t border-[#F1F1F3] bg-[#FCFCFD] transition-colors hover:bg-[#F8FAFC]">
+                          <tr key={`${cluster}-${r.blok}`} className="border-t border-[#F1F1F3] bg-[#FCFCFD] transition-colors hover:bg-neutral-surface">
                             <td className="px-4 py-2" />
-                            <td className="py-2 pl-4 pr-4 text-[#475467]">
+                            <td className="py-2 pl-4 pr-4 text-ink-secondary">
                               <span className="border-l-2 border-[#D9DEE5] pl-3">{r.blok}</span>
                             </td>
-                            <td className="px-4 py-2 text-right text-[#475467]">{r.total} Unit</td>
+                            <td className="px-4 py-2 text-right text-ink-secondary">{r.total} Unit</td>
                           </tr>
                         ))
                       : []),
@@ -427,8 +427,8 @@ export function PreviewStep({
         </div>
       </div>
 
-      <div className="flex items-start gap-2 rounded-md border border-[#BFE0F3] bg-[#E8F3FA] px-4 py-2.5 text-sm text-[#1f1f1f]">
-        <Info className="mt-0.5 size-4 shrink-0 text-[#1980C0]" />
+      <div className="flex items-start gap-2 rounded-md border border-[#BFE0F3] bg-primary-surface px-4 py-2.5 text-sm text-ink">
+        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
         <span>The total number of units comprises {summary}.</span>
       </div>
     </section>

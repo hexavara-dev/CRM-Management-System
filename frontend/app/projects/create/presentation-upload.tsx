@@ -42,16 +42,16 @@ export function PresentationUpload({
     <div className="space-y-2">
       {name ? (
         <div className="flex items-center gap-3 rounded-lg border border-[#D9E0E7] bg-white p-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-[#E8F4FF] text-[#1980C0]">
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-[#E8F4FF] text-primary">
             <FileText className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-[#182B49]" title={name}>{name}</p>
-            <p className="text-[11px] text-[#667085]">
+            <p className="text-[11px] text-ink-tertiary">
               {file ? `${formatFileSize(file.size)} · belum disimpan` : "Tersimpan"}
             </p>
           </div>
-          <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-[#D9E0E7] px-3 text-xs font-medium text-[#344054] transition hover:bg-[#F5FAFE] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
+          <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-[#D9E0E7] px-3 text-xs font-medium text-[#344054] transition hover:bg-[#F5FAFE] focus-within:ring-2 focus-within:ring-primary/30">
             Ganti
             <Input type="file" accept={PRESENTATION_ACCEPT} className="sr-only" onChange={(event) => choose(event.target)} />
           </label>
@@ -61,19 +61,19 @@ export function PresentationUpload({
             size="icon"
             onClick={onClear}
             aria-label="Hapus berkas presentasi"
-            className="size-8 text-[#D64545] hover:bg-[#FEF3F2] hover:text-[#D64545]"
+            className="size-8 text-danger hover:bg-[#FEF3F2] hover:text-danger"
           >
             <Trash2 className="size-4" />
           </Button>
         </div>
       ) : (
-        <label className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#9CA3AF] bg-white text-xs text-[#6B6B6B] transition hover:border-[#1980C0] hover:text-[#1980C0] focus-within:ring-2 focus-within:ring-[#1980C0]/30">
+        <label className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-ink-subtle bg-white text-xs text-ink-muted transition hover:border-primary hover:text-primary focus-within:ring-2 focus-within:ring-primary/30">
           <Upload className="size-5" />
           <span>Pilih file presentasi</span>
           <Input type="file" accept={PRESENTATION_ACCEPT} className="sr-only" onChange={(event) => choose(event.target)} />
         </label>
       )}
-      <p className="text-[10px] text-[#6b6b6b]">{PRESENTATION_HINT}</p>
+      <p className="text-[10px] text-ink-muted">{PRESENTATION_HINT}</p>
     </div>
   );
 }

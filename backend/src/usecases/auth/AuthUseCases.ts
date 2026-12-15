@@ -7,6 +7,9 @@ import { createTenantDefaults, DEFAULT_STATUSES } from './tenantDefaults.js';
 // Masa berlaku sesi: token JWT dan cookie memakai nilai yang sama (365 hari).
 export const SESSION_DAYS = 365;
 
+/** Role yang bisa ditambahkan Admin Perusahaan lewat menu Team. */
+export const TEAM_ROLES = ['member', 'project_manager', 'mandor'] as const;
+
 export class AuthUseCases {
   private jwtSecret: string;
 
@@ -181,8 +184,10 @@ export class AuthUseCases {
     };
   }
 
-  async register(password: string, name: string, email: string, tenantId: string) {
+  /** Admin Perusahaan menambah anggota tim: Sales (bawaan), Project Manager, atau Mandor. */
+  async register(password: string, name: string, email: string, tenantId: string, role: unknown = 'member') {
     if (!tenantId) throw new Error('Missing required user fields');
+    if (!(TEAM_ROLES as readonly unknown[]).includes(role)) throw new Error('Invalid role: pilih Sales, Project Manager, atau Mandor');
     this.validateEmail(email);
     this.validatePassword(password);
     if (typeof name !== 'string' || !name.trim() || name.length > 150) {
@@ -196,7 +201,7 @@ export class AuthUseCases {
       password: hashedPassword,
       name: name,
       email: email,
-      role: 'member',
+      role: role as string,
       tenant: { connect: { id: tenantId } },
     });
 
@@ -243,6 +248,16 @@ export class AuthUseCases {
     if (!target) throw new Error('User not found');
     if (requesterId === targetUserId && data.role && data.role !== 'owner') {
       throw new Error('Owners cannot remove their own owner role');
+    }
+    if (target.role === 'owner' && requesterId !== targetUserId) {
+      throw new Error('Unauthorized: akun owner lain tidak dapat diubah');
+    }
+    // Password sendiri wajib lewat Ubah Password (memverifikasi password lama).
+    if (requesterId === targetUserId && data.password) {
+      throw new Error('Unauthorized: gunakan menu Ubah Password untuk mengganti password Anda sendiri');
+    }
+    if (data.role && target.role !== 'owner' && !(TEAM_ROLES as readonly unknown[]).includes(data.role)) {
+      throw new Error('Invalid role: pilih Sales, Project Manager, atau Mandor');
     }
     const updateData: any = {};
     if (data.name) updateData.name = data.name;

@@ -25,7 +25,7 @@ export function CoverGallery({ project }: { project: ProjectDetail }) {
           type="button"
           disabled={!main}
           onClick={() => showImage(0)}
-          className="relative flex aspect-[10/3] cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#F4F4F5] disabled:cursor-default"
+          className="relative flex aspect-[10/3] cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-neutral-focus disabled:cursor-default"
           aria-label={
             main ? "Buka galeri foto product" : "Belum ada foto product"
           }
@@ -52,7 +52,7 @@ export function CoverGallery({ project }: { project: ProjectDetail }) {
                 key={index}
                 disabled={!image}
                 onClick={() => showImage(imageIndex)}
-                className="relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-[#F4F4F5] disabled:cursor-default"
+                className="relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-neutral-focus disabled:cursor-default"
                 aria-label={
                   image ? `Buka foto ${imageIndex + 1}` : "Foto belum tersedia"
                 }

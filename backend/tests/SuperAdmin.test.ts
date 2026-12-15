@@ -16,6 +16,9 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     leadActivityType: { createMany: fn({}) },
     projectFacility: { createMany: fn({}) },
     financingBank: { createMany: fn({}) },
+    role: { findMany: fn([{ id: 'r-owner', code: 'owner' }]) },
+    permission: { findMany: fn([{ id: 'p-1', code: 'leads.view' }]) },
+    rolePermission: { createMany: fn({}) },
   };
   const prisma = {
     company: {
@@ -58,7 +61,7 @@ describe('SuperAdminUseCase', () => {
     const data = tx.user.create.mock.calls[0]![0].data;
     expect(data).toMatchObject({ tenantId: 'c-1', email: 'a@ampro.id', role: 'owner' });
     expect(data.password).not.toBe('rahasia123');
-    for (const model of [tx.status, tx.leadActivityType, tx.projectFacility, tx.financingBank]) expect(model.createMany).toHaveBeenCalled();
+    for (const model of [tx.status, tx.leadActivityType, tx.projectFacility, tx.financingBank, tx.rolePermission]) expect(model.createMany).toHaveBeenCalled();
     expect(result.users).toHaveLength(1);
   });
 
@@ -72,12 +75,15 @@ describe('SuperAdminUseCase', () => {
     await expect(setup({ company: null }).useCase.getCompany('platform')).rejects.toThrow(/Company not found/);
     const { prisma, useCase } = setup({ user: null });
     await expect(useCase.updateUser('c-1', 'super', { name: 'X' })).rejects.toThrow(/User not found/);
-    expect(prisma.user.findFirst.mock.calls.at(-1)![0].where.role).toEqual({ in: ['owner', 'member'] });
+    expect(prisma.user.findFirst.mock.calls.at(-1)![0].where.role).toEqual({ in: ['owner', 'member', 'project_manager', 'mandor'] });
   });
 
   it('keeps at least one company admin', async () => {
     const owner = { user: { id: 'u-1', role: 'owner', isActive: true }, otherAdmins: 0 };
     await expect(setup(owner).useCase.updateUser('c-1', 'u-1', { role: 'member' })).rejects.toThrow(/at least one active company admin/);
+    for (const role of ['project_manager', 'mandor'] as const) {
+      await expect(setup(owner).useCase.updateUser('c-1', 'u-1', { role })).rejects.toThrow(/at least one active company admin/);
+    }
     await expect(setup(owner).useCase.deleteUser('c-1', 'u-1')).rejects.toThrow(/at least one active company admin/);
     const ok = setup({ ...owner, otherAdmins: 1 });
     await ok.useCase.deleteUser('c-1', 'u-1');
@@ -158,7 +164,7 @@ describe('super admin user list', () => {
     const { prisma, useCase } = setup();
     prisma.user.count.mockResolvedValue(0);
     await useCase.listUsers({ page: 1, limit: 10 });
-    expect(prisma.user.findMany.mock.calls[0]![0].where.role).toEqual({ in: ['owner', 'member'] });
+    expect(prisma.user.findMany.mock.calls[0]![0].where.role).toEqual({ in: ['owner', 'member', 'project_manager', 'mandor'] });
     expect(() => validateUserListQuery({ role: 'super_admin' })).toThrow(/role must be one of/);
     expect(() => validateUserListQuery({ status: 'deleted' })).toThrow(/status must be one of/);
     expect(() => validateUserListQuery({ companyId: 'x; drop' })).toThrow(/Invalid companyId/);
@@ -197,5 +203,22 @@ describe('super admin company profile', () => {
     expect(() => validateCompanyUpdate({ phone: 'abc' })).toThrow(/Invalid phone/);
     expect(() => validateCompanyUpdate({ logoUrl: 'x' })).toThrow(/Unsupported field/);
     expect(validateCompanyCreate({ name: 'A', adminName: 'B', adminEmail: 'b@a.id', adminPassword: 'rahasia123', email: 'info@a.id' }).profile).toEqual({ email: 'info@a.id' });
+  });
+});
+
+describe('super admin cost management roles', () => {
+  it('accepts the Project Manager and Mandor roles for company users', () => {
+    for (const role of ['project_manager', 'mandor']) {
+      expect(validateCompanyUserCreate({ name: 'S', email: 's@ampro.id', password: 'rahasia123', role }).role).toBe(role);
+      expect(validateCompanyUserUpdate({ role }).role).toBe(role);
+      expect(validateUserListQuery({ role }).role).toBe(role);
+    }
+  });
+
+  it('turns a sales user into a mandor without an admin check', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.updateUser('c-1', 'u-1', { role: 'mandor' });
+    expect(prisma.user.update.mock.calls[0]![0].data).toEqual({ role: 'mandor' });
+    expect(prisma.user.count).not.toHaveBeenCalled();
   });
 });

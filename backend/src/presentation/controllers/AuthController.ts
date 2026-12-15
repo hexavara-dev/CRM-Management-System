@@ -30,10 +30,10 @@ export class AuthController {
 
   async register(req: Request, res: Response) {
     try {
-      const { password, name, email } = req.body;
+      const { password, name, email, role: newRole } = req.body;
       const { tenantId, role } = (req as any).user || {};
       if (role !== 'owner' || !tenantId) throw new Error('Unauthorized: Only owners can create users');
-      const result = await this.authUseCases.register(password, name, email, tenantId);
+      const result = await this.authUseCases.register(password, name, email, tenantId, newRole);
       return res.status(201).json({ user: result.user });
     } catch (error: any) {
       return respondWithError(res, error);

@@ -55,10 +55,10 @@ function RequiredMark() {
 
 function StatCard({ label, value, detail, tone = "blue" }: { label: string; value: string; detail?: string; tone?: "blue" | "green" | "orange" | "purple" }) {
   const tones = {
-    blue: "bg-[#EFF8FF] text-[#175CD3]", green: "bg-[#ECFDF3] text-[#027A48]",
-    orange: "bg-[#FFF6ED] text-[#C4320A]", purple: "bg-[#F4F3FF] text-[#5925DC]",
+    blue: "bg-primary-surface text-primary", green: "bg-success-bg text-success",
+    orange: "bg-warning-bg text-[#C4320A]", purple: "bg-[#F4F3FF] text-[#5925DC]",
   };
-  return <div className={`min-w-0 rounded-lg p-3 ${tones[tone]}`}><p className="text-xs font-medium opacity-80">{label}</p><p className="mt-1 break-words text-sm font-bold text-[#101828]">{value}</p>{detail && <p className="mt-1 text-[11px] opacity-80">{detail}</p>}</div>;
+  return <div className={`min-w-0 rounded-lg p-3 ${tones[tone]}`}><p className="text-xs font-medium opacity-80">{label}</p><p className="mt-1 break-words text-sm font-bold text-ink">{value}</p>{detail && <p className="mt-1 text-[11px] opacity-80">{detail}</p>}</div>;
 }
 
 export function DealPaymentSummary({
@@ -96,9 +96,9 @@ export function DealPaymentSummary({
   };
 
   return (
-    <section className="rounded-xl border border-[#E4E7EC] bg-white p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECF0] pb-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-[#101828]"><ReceiptText className="size-4 text-[#1570EF]" /> Informasi Transaksi</h2>
+    <section className="rounded-xl border border-neutral-border bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-border pb-3">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink"><ReceiptText className="size-4 text-primary" /> Informasi Transaksi</h2>
         <Button type="button" size="sm" className="h-8 text-xs" onClick={() => setEditing(null)}><Plus className="mr-1 size-3.5" /> Tambah Pembayaran</Button>
       </div>
 
@@ -109,14 +109,14 @@ export function DealPaymentSummary({
         <StatCard label="Jatuh Tempo Berikutnya" value={nextDue ? formatDate(nextDue.dueDate) : "-"} detail={nextDue?.stageName} tone="purple" />
       </div>
 
-      <div className="mt-4 overflow-x-auto overscroll-x-contain rounded-lg border border-[#EAECF0]"><table className="w-full min-w-[560px] table-fixed text-left text-xs"><thead className="bg-[#F9FAFB] text-[#475467]"><tr><th className="w-[18%] px-3 py-2.5 font-medium">Tahap Pembayaran</th><th className="w-[15%] px-3 py-2.5 font-medium">Nominal</th><th className="w-[14%] px-3 py-2.5 font-medium">Tanggal Bayar</th><th className="w-[14%] px-3 py-2.5 font-medium">Jatuh Tempo</th><th className="w-[19%] px-3 py-2.5 font-medium">Status</th><th className="w-[14%] px-3 py-2.5 font-medium">Evidence</th><th className="w-10 px-2 py-2.5"><span className="sr-only">Aksi</span></th></tr></thead><tbody className="divide-y divide-[#EAECF0] text-[#344054]">
-        {payments.length === 0 ? <tr><td colSpan={7} className="px-3 py-8 text-center text-[#667085]">Belum ada tahapan pembayaran.</td></tr> : payments.map((payment) => <tr key={payment.id}>
-          <td className="break-words px-3 py-3 font-semibold text-[#101828]">{payment.stageName}</td><td className="px-3 py-3 font-medium" title={formatRupiah(Number(payment.amount))}>{formatRupiahCompact(Number(payment.amount))}</td><td className="whitespace-nowrap px-3 py-3">{formatDate(payment.paidAt)}</td><td className="whitespace-nowrap px-3 py-3">{formatDate(payment.dueDate)}</td>
-          <td className="px-3 py-3 align-top"><span className={payment.status === "PAID" ? "inline-flex max-w-full whitespace-normal break-words rounded-md bg-[#ECFDF3] px-2 py-1 text-center leading-4 text-[#027A48]" : payment.status === "CANCELLED" ? "inline-flex max-w-full whitespace-normal break-words rounded-md bg-[#FEF3F2] px-2 py-1 text-center leading-4 text-[#B42318]" : "inline-flex max-w-full whitespace-normal break-words rounded-md bg-[#FFFAEB] px-2 py-1 text-center leading-4 text-[#B54708]"}>{statusLabels[payment.status]}</span></td>
-          <td className="min-w-0 px-3 py-3">{payment.evidenceFileUrl ? <a className="inline-flex min-w-0 max-w-full items-center gap-1 font-medium text-[#1570EF] hover:underline" href={payment.evidenceFileUrl} target="_blank" rel="noreferrer" title={payment.evidenceFileName || "Lihat evidence"}><FileText className="size-3.5 shrink-0" /><span className="truncate">{payment.evidenceFileName || "Lihat evidence"}</span></a> : <span className="text-[#98A2B3]">Belum ada</span>}</td>
+      <div className="mt-4 overflow-x-auto overscroll-x-contain rounded-lg border border-neutral-border"><table className="w-full min-w-[560px] table-fixed text-left text-xs"><thead className="bg-neutral-surface text-ink-secondary"><tr><th className="w-[18%] px-3 py-2.5 font-medium">Tahap Pembayaran</th><th className="w-[15%] px-3 py-2.5 font-medium">Nominal</th><th className="w-[14%] px-3 py-2.5 font-medium">Tanggal Bayar</th><th className="w-[14%] px-3 py-2.5 font-medium">Jatuh Tempo</th><th className="w-[19%] px-3 py-2.5 font-medium">Status</th><th className="w-[14%] px-3 py-2.5 font-medium">Evidence</th><th className="w-10 px-2 py-2.5"><span className="sr-only">Aksi</span></th></tr></thead><tbody className="divide-y divide-neutral-border text-ink-secondary">
+        {payments.length === 0 ? <tr><td colSpan={7} className="px-3 py-8 text-center text-ink-tertiary">Belum ada tahapan pembayaran.</td></tr> : payments.map((payment) => <tr key={payment.id}>
+          <td className="break-words px-3 py-3 font-semibold text-ink">{payment.stageName}</td><td className="px-3 py-3 font-medium" title={formatRupiah(Number(payment.amount))}>{formatRupiahCompact(Number(payment.amount))}</td><td className="whitespace-nowrap px-3 py-3">{formatDate(payment.paidAt)}</td><td className="whitespace-nowrap px-3 py-3">{formatDate(payment.dueDate)}</td>
+          <td className="px-3 py-3 align-top"><span className={payment.status === "PAID" ? "inline-flex max-w-full whitespace-normal break-words rounded-md bg-success-bg px-2 py-1 text-center leading-4 text-success" : payment.status === "CANCELLED" ? "inline-flex max-w-full whitespace-normal break-words rounded-md bg-danger-bg px-2 py-1 text-center leading-4 text-danger-pressed" : "inline-flex max-w-full whitespace-normal break-words rounded-md bg-warning-bg px-2 py-1 text-center leading-4 text-warning"}>{statusLabels[payment.status]}</span></td>
+          <td className="min-w-0 px-3 py-3">{payment.evidenceFileUrl ? <a className="inline-flex min-w-0 max-w-full items-center gap-1 font-medium text-primary hover:underline" href={payment.evidenceFileUrl} target="_blank" rel="noreferrer" title={payment.evidenceFileName || "Lihat evidence"}><FileText className="size-3.5 shrink-0" /><span className="truncate">{payment.evidenceFileName || "Lihat evidence"}</span></a> : <span className="text-ink-subtle">Belum ada</span>}</td>
           <td className="px-2 py-3"><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7" aria-label={`Aksi ${payment.stageName}`}><MoreVertical className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setEditing(payment)}><Pencil /> Edit</DropdownMenuItem><DropdownMenuItem onSelect={() => { setEvidenceTarget(payment); setEvidenceFile(null); }}><Upload /> {payment.evidenceFileUrl ? "Ganti evidence" : "Upload evidence"}</DropdownMenuItem><DropdownMenuItem variant="destructive" onSelect={() => setDeleteTarget(payment)}><Trash2 /> Hapus</DropdownMenuItem></DropdownMenuContent></DropdownMenu></td>
         </tr>)}</tbody></table></div>
-      <p className="mt-3 flex gap-2 text-xs leading-relaxed text-[#667085]"><CircleDollarSign className="mt-0.5 size-4 shrink-0 text-[#98A2B3]" />Informasi transaksi ini adalah pedoman pencatatan administrasi, bukan bukti pembayaran resmi dan tidak menggantikan verifikasi oleh pihak keuangan. Bukti pembayaran mengacu pada evidence di setiap tahapan.</p>
+      <p className="mt-3 flex gap-2 text-xs leading-relaxed text-ink-tertiary"><CircleDollarSign className="mt-0.5 size-4 shrink-0 text-ink-subtle" />Informasi transaksi ini adalah pedoman pencatatan administrasi, bukan bukti pembayaran resmi dan tidak menggantikan verifikasi oleh pihak keuangan. Bukti pembayaran mengacu pada evidence di setiap tahapan.</p>
 
       <Dialog open={editing !== undefined} onOpenChange={(open) => !open && !saving && setEditing(undefined)}>
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]">
@@ -137,22 +137,22 @@ export function DealPaymentSummary({
       <Dialog open={!!evidenceTarget} onOpenChange={(open) => !open && !uploadingEvidence && setEvidenceTarget(null)}>
         <DialogContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
           <DialogHeader className="shrink-0 border-b px-6 py-3">
-            <DialogTitle className="flex items-center gap-2.5 text-base text-[#102A56]">
-              <Upload className="size-5 text-[#1769FF]" />
+            <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+              <Upload className="size-5 text-primary" />
               {evidenceTarget?.evidenceFileUrl ? "Ganti Evidence Pembayaran" : "Upload Evidence Pembayaran"}
             </DialogTitle>
             <DialogDescription>Unggah bukti transfer untuk tahap pembayaran ini.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 px-6 py-4">
             {evidenceTarget && (
-              <div className="grid grid-cols-2 gap-3 rounded-lg bg-[#F6F8FC] px-4 py-3 text-xs">
+              <div className="grid grid-cols-2 gap-3 rounded-lg bg-neutral-surface px-4 py-3 text-xs">
                 <div className="min-w-0">
-                  <p className="text-[#667085]">Tahap Pembayaran</p>
-                  <p className="truncate font-semibold text-[#102A56]">{evidenceTarget.stageName}</p>
+                  <p className="text-ink-tertiary">Tahap Pembayaran</p>
+                  <p className="truncate font-semibold text-ink">{evidenceTarget.stageName}</p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[#667085]">Nominal</p>
-                  <p className="truncate font-semibold text-[#102A56]">{formatRupiah(Number(evidenceTarget.amount))}</p>
+                  <p className="text-ink-tertiary">Nominal</p>
+                  <p className="truncate font-semibold text-ink">{formatRupiah(Number(evidenceTarget.amount))}</p>
                 </div>
               </div>
             )}
@@ -160,7 +160,7 @@ export function DealPaymentSummary({
               <FieldLabel required>Bukti Transfer</FieldLabel>
               <EvidencePicker file={evidenceFile} onChange={setEvidenceFile} />
               {evidenceTarget?.evidenceFileUrl && !evidenceFile && (
-                <p className="mt-1 text-xs text-[#667085]">Evidence saat ini ({evidenceTarget.evidenceFileName || "file"}) akan diganti dengan file baru.</p>
+                <p className="mt-1 text-xs text-ink-tertiary">Evidence saat ini ({evidenceTarget.evidenceFileName || "file"}) akan diganti dengan file baru.</p>
               )}
             </section>
           </div>
@@ -178,12 +178,12 @@ export function DealPaymentSummary({
   );
 }
 
-const FIELD = "h-10 w-full rounded-lg border-[#D0D5DD] bg-white text-sm";
+const FIELD = "h-10 w-full rounded-lg border-neutral-border bg-white text-sm";
 const EVIDENCE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
 function FieldLabel({ htmlFor, children, required }: { htmlFor?: string; children: React.ReactNode; required?: boolean }) {
   return (
-    <label htmlFor={htmlFor} className="mb-2 block text-xs font-semibold text-[#102A56]">
+    <label htmlFor={htmlFor} className="mb-2 block text-xs font-semibold text-ink">
       {children}
       {required && <RequiredMark />}
     </label>
@@ -204,8 +204,8 @@ function DateField({ id, value, onChange }: { id: string; value: string; onChang
     <div className="relative">
       <Popover>
         <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" className={`${FIELD} justify-start gap-2 pr-9 font-normal ${selected ? "text-[#101828]" : "text-[#98A2B3]"}`}>
-            <CalendarDays className="size-4 text-[#667085]" />
+          <Button id={id} type="button" variant="outline" className={`${FIELD} justify-start gap-2 pr-9 font-normal ${selected ? "text-ink" : "text-ink-subtle"}`}>
+            <CalendarDays className="size-4 text-ink-tertiary" />
             {selected ? formatDate(selected.toISOString()) : "Pilih tanggal"}
           </Button>
         </PopoverTrigger>
@@ -214,7 +214,7 @@ function DateField({ id, value, onChange }: { id: string; value: string; onChang
         </PopoverContent>
       </Popover>
       {selected && (
-        <button type="button" aria-label="Hapus tanggal" onClick={() => onChange("")} className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#98A2B3] hover:text-[#344054]">
+        <button type="button" aria-label="Hapus tanggal" onClick={() => onChange("")} className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-ink-subtle hover:text-ink-secondary">
           <X className="size-3.5" />
         </button>
       )}
@@ -239,8 +239,8 @@ function PaymentFormBody({
   return (
     <>
       <DialogHeader className="shrink-0 border-b px-6 py-3">
-        <DialogTitle className="flex items-center gap-2.5 text-base text-[#102A56]">
-          <ReceiptText className="size-5 text-[#1769FF]" />
+        <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
+          <ReceiptText className="size-5 text-primary" />
           {isEdit ? "Edit Tahap Pembayaran" : "Tambah Tahap Pembayaran"}
         </DialogTitle>
         <DialogDescription>Catat tahapan pembayaran dan unggah evidence bukti transfer bila tersedia.</DialogDescription>
@@ -276,7 +276,7 @@ function PaymentFormBody({
           </section>
           <section>
             <FieldLabel htmlFor="paymentAmount" required>Nominal</FieldLabel>
-            <RupiahInput id="paymentAmount" required className="h-10 rounded-lg border-[#D0D5DD] bg-white shadow-none" value={form.amount} onValueChange={(value) => update("amount", value)} placeholder="0" />
+            <RupiahInput id="paymentAmount" required className="h-10 rounded-lg border-neutral-border bg-white shadow-none" value={form.amount} onValueChange={(value) => update("amount", value)} placeholder="0" />
           </section>
           <section>
             <FieldLabel required>Status Pembayaran</FieldLabel>
@@ -300,14 +300,14 @@ function PaymentFormBody({
           </section>
           <section className="sm:col-span-2">
             <FieldLabel htmlFor="paymentNotes">Catatan</FieldLabel>
-            <Textarea id="paymentNotes" rows={3} maxLength={500} className="rounded-lg border-[#D0D5DD]" value={form.notes} onChange={(event) => update("notes", event.target.value)} placeholder="Catatan tambahan (opsional)" />
-            <p className="mt-1 text-right text-xs text-[#667085]">{form.notes.length} / 500</p>
+            <Textarea id="paymentNotes" rows={3} maxLength={500} className="rounded-lg border-neutral-border" value={form.notes} onChange={(event) => update("notes", event.target.value)} placeholder="Catatan tambahan (opsional)" />
+            <p className="mt-1 text-right text-xs text-ink-tertiary">{form.notes.length} / 500</p>
           </section>
           <section className="sm:col-span-2">
             <FieldLabel>Evidence Bukti Transfer</FieldLabel>
             <EvidencePicker file={form.evidence} onChange={(file) => update("evidence", file)} />
             {isEdit && hasEvidence && !form.evidence && (
-              <p className="mt-1 text-xs text-[#667085]">Evidence sebelumnya tetap dipakai bila tidak memilih file baru.</p>
+              <p className="mt-1 text-xs text-ink-tertiary">Evidence sebelumnya tetap dipakai bila tidak memilih file baru.</p>
             )}
           </section>
         </div>
@@ -349,16 +349,16 @@ function EvidencePicker({ file, onChange }: { file: File | null; onChange: (file
         }}
       />
       {file ? (
-        <div className="flex items-center gap-3 rounded-md border border-[#E4E7EC] px-3 py-2">
-          <span className={`flex size-8 shrink-0 items-center justify-center rounded ${file.type === "application/pdf" ? "bg-[#FEE4E2] text-[#D92D20]" : "bg-[#EFF6FF] text-[#1769FF]"}`}>
+        <div className="flex items-center gap-3 rounded-md border border-neutral-border px-3 py-2">
+          <span className={`flex size-8 shrink-0 items-center justify-center rounded ${file.type === "application/pdf" ? "bg-danger-bg text-danger" : "bg-primary-surface text-primary"}`}>
             {file.type === "application/pdf" ? <FileText className="size-4" /> : <Paperclip className="size-4" />}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-[#102A56]">{file.name}</p>
-            <p className="text-xs text-[#667085]">{file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}</p>
+            <p className="truncate text-xs font-medium text-ink">{file.name}</p>
+            <p className="text-xs text-ink-tertiary">{file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}</p>
           </div>
           <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Hapus ${file.name}`} onClick={() => onChange(null)}>
-            <Trash2 className="size-4 text-[#D92D20]" />
+            <Trash2 className="size-4 text-danger" />
           </Button>
         </div>
       ) : (
@@ -370,11 +370,11 @@ function EvidencePicker({ file, onChange }: { file: File | null; onChange: (file
             event.preventDefault();
             pick(event.dataTransfer.files);
           }}
-          className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#1769FF]/50 bg-[#F5F9FF] px-4 py-5 text-center transition-colors hover:bg-[#EFF6FF]"
+          className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/50 bg-primary-surface px-4 py-5 text-center transition-colors hover:bg-primary-surface"
         >
-          <Upload className="size-6 text-[#1769FF]" />
-          <span className="text-xs font-semibold text-[#102A56]">Klik untuk upload atau tarik file ke sini</span>
-          <span className="text-xs text-[#667085]">PDF, JPG, PNG, atau WEBP</span>
+          <Upload className="size-6 text-primary" />
+          <span className="text-xs font-semibold text-ink">Klik untuk upload atau tarik file ke sini</span>
+          <span className="text-xs text-ink-tertiary">PDF, JPG, PNG, atau WEBP</span>
         </button>
       )}
     </>

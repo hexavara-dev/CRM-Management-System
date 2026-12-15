@@ -167,24 +167,24 @@ export function AddUnitDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        <DialogHeader className="border-b border-[#E4E4E7] px-5 py-4 text-left">
+        <DialogHeader className="border-b border-neutral-border px-5 py-4 text-left">
           <DialogTitle>Tambah Unit</DialogTitle>
           <DialogDescription className="flex items-center gap-1.5">
-            <MapPin className="size-4 shrink-0 text-[#1980C0]" />
+            <MapPin className="size-4 shrink-0 text-primary" />
             {path ? `${path} > ${location.name}` : location.name}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
           <div className="grid min-h-0 flex-1 overflow-y-auto md:h-[min(56vh,520px)] md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
-            <aside className="flex min-h-0 flex-col border-b border-[#E4E4E7] bg-[#FAFAFB] md:border-r md:border-b-0">
+            <aside className="flex min-h-0 flex-col border-b border-neutral-border bg-[#FAFAFB] md:border-r md:border-b-0">
               <div className="space-y-3 p-4 pb-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#1f1f1f]">Tipe & Varian</h3>
-                  <span className="text-xs text-[#6b6b6b]">{totalLeft} slot tersedia</span>
+                  <h3 className="text-sm font-semibold text-ink">Tipe & Varian</h3>
+                  <span className="text-xs text-ink-muted">{totalLeft} slot tersedia</span>
                 </div>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
                   <Input
                     type="search"
                     value={search}
@@ -199,7 +199,7 @@ export function AddUnitDialog({
               </div>
               <div className="max-h-56 min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4 md:max-h-none">
                 {typeGroups.length === 0 && (
-                  <p className="py-6 text-center text-sm text-[#6b6b6b]">
+                  <p className="py-6 text-center text-sm text-ink-muted">
                     {options.length === 0 ? "Belum ada unit type. Tambahkan dulu di step 2." : "Tidak ada yang cocok."}
                   </p>
                 )}
@@ -216,13 +216,13 @@ export function AddUnitDialog({
                       onClick={() => toggleType(type.name)}
                       className={cn(
                         "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[#EEF0F3]",
-                        hasActive && !open && "bg-[#E8F3FA]",
+                        hasActive && !open && "bg-primary-surface",
                       )}
                     >
-                      <ChevronDown className={cn("size-4 shrink-0 text-[#6b6b6b] transition-transform", !open && "-rotate-90")} />
-                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-[#1f1f1f]">{type.name}</span>
+                      <ChevronDown className={cn("size-4 shrink-0 text-ink-muted transition-transform", !open && "-rotate-90")} />
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink">{type.name}</span>
                       {typeAdding > 0 && <span className="shrink-0 text-xs text-[#1E9E55]">+{typeAdding}</span>}
-                      <span className={cn("shrink-0 text-xs", typeLeft > 0 ? "text-[#1E9E55]" : "text-[#9CA3AF]")}>
+                      <span className={cn("shrink-0 text-xs", typeLeft > 0 ? "text-[#1E9E55]" : "text-ink-subtle")}>
                         {typeLeft > 0 ? `${typeLeft} slot` : "Habis"}
                       </span>
                     </button>
@@ -244,12 +244,12 @@ export function AddUnitDialog({
                           className={cn(
                             "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition",
                             active
-                              ? "border-[#1980C0] bg-[#E8F3FA]"
-                              : "border-[#E4E4E7] bg-white enabled:hover:border-[#1980C0] disabled:cursor-not-allowed",
+                              ? "border-primary bg-primary-surface"
+                              : "border-neutral-border bg-white enabled:hover:border-primary disabled:cursor-not-allowed",
                           )}
                         >
                           <span className="min-w-0">
-                            <span className={cn("block break-words text-sm", active ? "font-medium text-[#1980C0]" : left || adding ? "text-[#1f1f1f]" : "text-[#9CA3AF]")}>
+                            <span className={cn("block break-words text-sm", active ? "font-medium text-primary" : left || adding ? "text-ink" : "text-ink-subtle")}>
                               {variant.name}
                             </span>
                             {adding > 0 && <span className="block text-xs text-[#1E9E55]">+{adding} akan ditambah</span>}
@@ -257,7 +257,7 @@ export function AddUnitDialog({
                           <span
                             className={cn(
                               "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
-                              left > 0 ? "bg-[#E6F6EC] text-[#1E9E55]" : "bg-[#F3F4F6] text-[#9CA3AF]",
+                              left > 0 ? "bg-success-bg text-[#1E9E55]" : "bg-neutral-focus text-ink-subtle",
                             )}
                           >
                             {left > 0 ? `${left} slot` : "Habis"}
@@ -274,18 +274,18 @@ export function AddUnitDialog({
             </aside>
 
             <section className="flex min-h-0 flex-col">
-              <div className="flex flex-col gap-3 border-b border-[#E4E4E7] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 border-b border-neutral-border p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <h3 className="break-words text-sm font-semibold text-[#1f1f1f]">
+                  <h3 className="break-words text-sm font-semibold text-ink">
                     {activeOption ? `${activeOption.type.name} - ${activeOption.variant.name}` : "Pilih tipe dan varian"}
                   </h3>
-                  <p className="text-xs text-[#6b6b6b]">
+                  <p className="text-xs text-ink-muted">
                     {maxAddable > 0 ? `Masih bisa menambah ${maxAddable} unit` : "Tidak ada slot tersisa untuk varian ini"}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <ButtonGroup aria-label="Jumlah unit yang ditambahkan">
-                    <Button type="button" variant="outline" aria-label="Kurangi jumlah unit" disabled={addCount <= 1} onClick={() => setCountInput(String(addCount - 1))} className="size-9 border-[#D9D9DE] px-0 text-[#1980C0]">
+                    <Button type="button" variant="outline" aria-label="Kurangi jumlah unit" disabled={addCount <= 1} onClick={() => setCountInput(String(addCount - 1))} className="size-9 border-[#D9D9DE] px-0 text-primary">
                       <Minus className="size-3.5" />
                     </Button>
                     <Input
@@ -302,11 +302,11 @@ export function AddUnitDialog({
                       }}
                       className="h-9 w-16 rounded-none border-[#D9D9DE] text-center text-sm"
                     />
-                    <Button type="button" variant="outline" aria-label="Tambah jumlah unit" disabled={addCount >= maxAddable} onClick={() => setCountInput(String(addCount + 1))} className="size-9 border-[#D9D9DE] px-0 text-[#1980C0]">
+                    <Button type="button" variant="outline" aria-label="Tambah jumlah unit" disabled={addCount >= maxAddable} onClick={() => setCountInput(String(addCount + 1))} className="size-9 border-[#D9D9DE] px-0 text-primary">
                       <Plus className="size-3.5" />
                     </Button>
                   </ButtonGroup>
-                  <Button type="button" disabled={!canAddActiveType} onClick={addRows} className="h-9 bg-[#1980C0] text-white hover:bg-[#166ea6]">
+                  <Button type="button" disabled={!canAddActiveType} onClick={addRows} className="h-9 bg-primary text-white hover:bg-primary-hover">
                     <Plus className="size-4" />
                     Tambah
                   </Button>
@@ -314,12 +314,12 @@ export function AddUnitDialog({
               </div>
 
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-                {error && <p ref={errorRef} role="alert" className="rounded-lg border border-[#F5C2C2] bg-[#FDECEC] p-3 text-sm text-[#D64545]">{error}</p>}
+                {error && <p ref={errorRef} role="alert" className="rounded-lg border border-[#F5C2C2] bg-danger-bg p-3 text-sm text-danger">{error}</p>}
                 {rows.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#E4E4E7] px-4 py-12 text-center">
-                    <Home className="size-8 text-[#9CA3AF]" />
-                    <p className="text-sm font-medium text-[#1f1f1f]">Belum ada unit yang ditambahkan</p>
-                    <p className="text-xs text-[#6b6b6b]">
+                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-neutral-border px-4 py-12 text-center">
+                    <Home className="size-8 text-ink-subtle" />
+                    <p className="text-sm font-medium text-ink">Belum ada unit yang ditambahkan</p>
+                    <p className="text-xs text-ink-muted">
                       {options.length > 0 && totalLeft === 0
                         ? "Semua slot sudah terpakai. Tambah stock varian di step Unit Type."
                         : "Pilih varian di daftar, isi jumlah, lalu klik Tambah."}
@@ -327,20 +327,20 @@ export function AddUnitDialog({
                   </div>
                 ) : (
                   <>
-                    <p className="text-xs text-[#6b6b6b]">Nomor bisa diubah. Unit berikutnya melanjutkan nomor baris terakhir.</p>
+                    <p className="text-xs text-ink-muted">Nomor bisa diubah. Unit berikutnya melanjutkan nomor baris terakhir.</p>
                     <ul className="space-y-2">
                       {rows.map((r, i) => (
-                        <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_36px] items-center gap-3 rounded-lg border border-[#E4E4E7] px-3 py-2">
+                        <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_36px] items-center gap-3 rounded-lg border border-neutral-border px-3 py-2">
                           <Input required aria-label={`Nomor unit baris ${i + 1}`} value={r.code} onChange={(e) => update(i, { code: e.target.value })} className={cn(INPUT, "h-9 w-full min-w-0")} />
-                          <span className="min-w-0 break-words text-sm text-[#475467]">
-                            {r.type} <span className="text-[#6b6b6b]">({r.typeVariantName})</span>
+                          <span className="min-w-0 break-words text-sm text-ink-secondary">
+                            {r.type} <span className="text-ink-muted">({r.typeVariantName})</span>
                           </span>
                           <UnitStatusSelect
                             value={r.status ?? "Available"}
                             onChange={(status) => update(i, { status })}
                             label={`Status unit ${r.code || `baris ${i + 1}`}`}
                           />
-                          <Button type="button" variant="ghost" size="icon" aria-label={`Hapus ${r.code || "baris"}`} onClick={() => removeRow(i)} className="text-[#D64545] hover:bg-[#FDECEC] hover:text-[#D64545]">
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Hapus ${r.code || "baris"}`} onClick={() => removeRow(i)} className="text-danger hover:bg-danger-bg hover:text-danger">
                             <Trash2 className="size-4" />
                           </Button>
                         </li>
@@ -352,16 +352,16 @@ export function AddUnitDialog({
             </section>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-[#E4E4E7] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[#475467]">
-              <strong className="text-[#1f1f1f]">{rows.length} unit</strong> akan ditambahkan
+          <div className="flex flex-col gap-3 border-t border-neutral-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-ink-secondary">
+              <strong className="text-ink">{rows.length} unit</strong> akan ditambahkan
               {statusCounts.length > 1
                 ? ` (${statusCounts.map(([status, count]) => `${count} ${status}`).join(", ")})`
                 : ` dengan status ${statusCounts[0]?.[0] ?? "Available"}`}
             </p>
             <div className="flex gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="flex-1 sm:flex-none">Batal</Button>
-              <Button type="submit" disabled={rows.length === 0} className="flex-1 bg-[#1980C0] text-white hover:bg-[#166ea6] sm:flex-none">Simpan</Button>
+              <Button type="submit" disabled={rows.length === 0} className="flex-1 bg-primary text-white hover:bg-primary-hover sm:flex-none">Simpan</Button>
             </div>
           </div>
         </form>

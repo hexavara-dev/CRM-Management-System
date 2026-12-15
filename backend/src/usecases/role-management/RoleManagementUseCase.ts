@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 
-const SYSTEM_ROLE_CODES = ['super_admin', 'owner', 'member'] as const;
+const SYSTEM_ROLE_CODES = ['super_admin', 'owner', 'member', 'project_manager', 'mandor'] as const;
 
 const PERMISSION_SELECT = {
   id: true,

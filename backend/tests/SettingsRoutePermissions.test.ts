@@ -26,7 +26,7 @@ describe('CRM settings route permissions', () => {
 
   it('guards generic writes for configuration models', () => {
     expect(source).toContain("const SETTINGS_MODELS = ['stage', 'status', 'source', 'location'];");
-    expect(source).toMatch(/SETTINGS_MODELS\.includes\(modelName\) \? requirePermission\('settings\.manage'\)/);
+    expect(source).toMatch(/SETTINGS_MODELS\.includes\(modelName\)\s*\?\s*requirePermission\('settings\.manage'\)/);
     for (const kind of ['create', 'update', 'delete']) {
       expect(source).toMatch(new RegExp(`const ${kind}Permission = .*: settingsPermission;`));
     }

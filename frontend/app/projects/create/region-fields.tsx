@@ -40,7 +40,7 @@ export function RegionFields({ postal, address, initial }: { postal: ReactNode; 
 
   return (
     <>
-      {error && <p className="text-xs text-[#D64545] md:col-span-2">{error}</p>}
+      {error && <p className="text-xs text-danger md:col-span-2">{error}</p>}
       <RegionSelect
         label="Provinsi"
         name="province"

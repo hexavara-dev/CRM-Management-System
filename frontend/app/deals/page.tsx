@@ -213,7 +213,7 @@ export default function DealsPage() {
             <div className="space-y-0.5">
               <Link
                 href={`/deals/${row.original.id}`}
-                className="block break-words font-semibold text-[#141B34] hover:text-[#0B63F6]"
+                className="block break-words font-semibold text-ink hover:text-primary"
               >
                 {name}
               </Link>
@@ -229,7 +229,7 @@ export default function DealsPage() {
         cell: ({ row }) => {
           const product = row.original.unit?.variant.product.name;
           return product ? (
-            <span title={product} className="block max-w-full truncate rounded-md bg-[#E7F0FF] px-2 py-1 text-[11px] font-medium text-[#0B63F6]">
+            <span title={product} className="block max-w-full truncate rounded-md bg-primary-surface px-2 py-1 text-[11px] font-medium text-primary">
               {product}
             </span>
           ) : (
@@ -250,7 +250,7 @@ export default function DealsPage() {
         header: "Harga Deals",
         size: 130,
         cell: ({ row }) => (
-          <span className="whitespace-nowrap font-semibold text-[#141B34]">
+          <span className="whitespace-nowrap font-semibold text-ink">
             {formatRupiah(row.original.amount ?? row.original.expectedAmount ?? 0)}
           </span>
         ),
@@ -302,7 +302,7 @@ export default function DealsPage() {
           const days = daysSince(row.original.lastActivityAt);
           return (
             <span
-              className="whitespace-nowrap font-semibold text-[#141B34]"
+              className="whitespace-nowrap font-semibold text-ink"
               title={row.original.lastActivityAt ? dateLabel(new Date(row.original.lastActivityAt)) : undefined}
             >
               {days === null ? "-" : `${days} hari`}
@@ -321,7 +321,7 @@ export default function DealsPage() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="icon" className="size-8" aria-label="Aksi Deal">
-                    <MoreVertical className="h-4 w-4 text-[#141B34]" />
+                    <MoreVertical className="h-4 w-4 text-ink" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -329,7 +329,7 @@ export default function DealsPage() {
                   <DropdownMenuItem onSelect={() => router.push(`/deals/${deal.id}?edit=1`)}>Ubah Deal</DropdownMenuItem>
                   {canDeleteDeal && (
                     <DropdownMenuItem
-                      className="text-[#D92D20]"
+                      className="text-danger"
                       onSelect={() => {
                         setRemoveId(deal.id);
                         setConfirmation("");
@@ -396,17 +396,17 @@ export default function DealsPage() {
         </div>
         <main className="hidden min-w-0 space-y-3 p-3 md:block lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
           <Tabs value={tab} onValueChange={setTab} className="min-w-0 space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-[#E4E7EC] bg-[#F7F8FA] p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
+            <TabsList className="h-10 w-fit gap-0.5 overflow-hidden rounded-2xl border border-neutral-border bg-neutral-surface p-1 shadow-[0_1px_2px_rgba(16,24,40,0.06)]">
               <TabsTrigger
                 value="list"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <List className="size-4" />
                 List Deals
               </TabsTrigger>
               <TabsTrigger
                 value="pipeline"
-                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-[#667085] transition-colors hover:text-[#344054] data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[#0B63F6] data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                className="h-8 gap-2 rounded-xl px-4 text-sm font-medium text-ink-tertiary transition-colors hover:text-ink-secondary data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
               >
                 <Columns3 className="size-4" />
                 Pipeline

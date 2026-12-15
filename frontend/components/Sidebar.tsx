@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { usePathname } from "next/navigation";
+import { CostProjectNav, costProjectIdFromPath } from "@/components/CostProjectNav";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,10 +30,13 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Archive,
-  Bell,
+  BookOpen,
+  FileBarChart,
+  TrendingUp,
   CalendarDays,
   Columns3,
   GitBranch,
+  HardHat,
   Handshake,
   ListChecks,
   XCircle,
@@ -48,7 +52,13 @@ import {
   ChartColumn,
   ChevronDown,
   ChevronRight,
+  Construction,
+  Database,
   ClipboardList,
+  CircleDollarSign,
+  Landmark,
+  ArrowLeftRight,
+  Tags,
   CreditCard,
   DollarSign,
   FileClock,
@@ -75,6 +85,8 @@ export type MenuItem = {
   badge?: string | number;
   isActive?: boolean;
   visible?: boolean;
+  /** Label kecil di atas submenu ini (mis. "Master Data" di dalam Finance); tampil saat berganti dari submenu sebelumnya. */
+  section?: string;
   /** Submenu items. When set, the item toggles instead of navigating. */
   children?: Omit<MenuItem, "children">[];
 };
@@ -128,6 +140,14 @@ function isPathActive(pathname: string, url: string) {
   return url === "/" ? pathname === "/" : pathname.startsWith(url);
 }
 
+/** Menu aktif kecuali ada menu sejajar yang URL-nya lebih spesifik dan juga cocok (mis. /cost vs /cost/master). */
+function isMostSpecificActive(pathname: string, item: MenuItem, siblings: MenuItem[]) {
+  if (!isPathActive(pathname, item.url)) return false;
+  return !siblings.some(
+    (other) => other !== item && other.visible && other.url.length > item.url.length && isPathActive(pathname, other.url),
+  );
+}
+
 function isSubmenuPathActive(pathname: string, url: string) {
   return pathname === url;
 }
@@ -139,7 +159,7 @@ function NavParentItem({
   item: MenuItem;
   pathname: string;
 }) {
-  const children = item.children ?? [];
+  const children = (item.children ?? []).filter((child) => child.visible !== false);
   const hasActiveChild = children.some((child) => isPathActive(pathname, child.url));
   const [open, setOpen] = React.useState(hasActiveChild);
 
@@ -158,8 +178,12 @@ function NavParentItem({
         </Collapsible.Trigger>
         <Collapsible.Content>
           <SidebarMenuSub className="mx-0 mt-1 border-l-0 px-0 py-0">
-            {children.map((child) => (
-              <SidebarMenuSubItem key={child.title}>
+            {children.map((child, index) => (
+              <React.Fragment key={child.title}>
+              {child.section && child.section !== children[index - 1]?.section && (
+                <li className="px-2 pt-2 pb-1 text-xs text-ink-muted">{child.section}</li>
+              )}
+              <SidebarMenuSubItem>
                 <SidebarMenuSubButton
                   asChild
                   className={NAV_SUB_BUTTON_CLASS}
@@ -171,6 +195,7 @@ function NavParentItem({
                   </Link>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>
+              </React.Fragment>
             ))}
           </SidebarMenuSub>
         </Collapsible.Content>
@@ -187,13 +212,34 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
     items: [
       { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
       { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
+      { title: "Role & Permission", url: "/admin/permissions", icon: ShieldCheck, visible: true },
     ],
   },
 ];
 
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
+/** URL menu pertama yang terlihat; dipakai untuk mengarahkan user yang tidak punya akses Dashboard. */
+export function firstMenuUrl(admin: boolean, permissions?: string[]): string | null {
+  for (const section of buildMenuSections(admin, permissions)) {
+    if (section.visible === false) continue;
+    for (const item of section.items) {
+      if (item.visible === false) continue;
+      if (!item.children) return item.url;
+      const child = item.children.find((c) => c.visible !== false);
+      if (child) return child.url;
+    }
+  }
+  return null;
+}
+
 export function buildMenuSections(admin: boolean, permissions?: string[]): MenuSection[] {
   const can = (permission: string) => permissions ? permissions.includes(permission) : admin;
+  const hasCostAccess = permissions ? permissions.some((permission) => permission.startsWith("cost.")) : admin;
+  // Setiap menu CRM punya permission "Lihat" sendiri; induk tampil bila salah satu submenu boleh dibuka.
+  const canLeadsMenu = can("leads.view") || can("viewings.view") || can("leads.archive.view");
+  const canDealsMenu = can("deals.view") || can("deals.lost.view");
+  const crmConfig = (menu: string) => can(`crm-config.${menu}.view`);
+  const canCrmConfig = ["labels", "form-templates", "lead-pipeline", "deal-pipeline", "lead-sources", "lead-activities"].some(crmConfig);
   return [
     {
       visible: true,
@@ -202,7 +248,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           title: "Dashboard",
           url: "/",
           icon: ChartColumn,
-          visible: admin,
+          visible: can("dashboard.view"),
         },
         {
           title: "Product Management",
@@ -242,7 +288,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           title: "Pricing Management",
           url: "/pricing",
           icon: FileClock,
-          visible: admin || can("projects.manage"),
+          visible: can("pricing.view"),
           children: [
             { title: "Pricing", url: "/pricing", icon: DollarSign },
           ],
@@ -251,52 +297,78 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
     },
     {
       label: "CRM",
-      visible: true,
+      // Disembunyikan bila tidak ada menu CRM yang boleh dibuka (mis. role Cost Management).
+      visible: canLeadsMenu || canDealsMenu || canCrmConfig,
       items: [
         {
           title: "Leads Management",
           url: "/leads",
           icon: Users,
-          visible: can("leads.view"),
+          visible: canLeadsMenu,
           children: [
-            { title: "Daftar Leads", url: "/leads", icon: ListChecks },
-            { title: "Visit Schedule Leads", url: "/viewings", icon: CalendarCheck2 },
-            { title: "Arsip Leads", url: "/leads/archive", icon: Archive },
+            { title: "Daftar Leads", url: "/leads", icon: ListChecks, visible: can("leads.view") },
+            { title: "Visit Schedule Leads", url: "/viewings", icon: CalendarCheck2, visible: can("viewings.view") },
+            { title: "Arsip Leads", url: "/leads/archive", icon: Archive, visible: can("leads.archive.view") },
           ],
         },
         {
           title: "Deals Management",
           url: "/deals",
           icon: Handshake,
-          visible: can("deals.view"),
+          visible: canDealsMenu,
           children: [
-            { title: "Daftar Deals", url: "/deals", icon: ListChecks },
-            { title: "Lost Deals", url: "/deals/lost", icon: XCircle },
+            { title: "Daftar Deals", url: "/deals", icon: ListChecks, visible: can("deals.view") },
+            { title: "Lost Deals", url: "/deals/lost", icon: XCircle, visible: can("deals.lost.view") },
           ],
         },
         {
           title: "CRM Configuration",
           url: "/crm-configuration",
           icon: Settings2,
-          visible: can("settings.view"),
+          visible: canCrmConfig,
           children: [
-            { title: "Konfigurasi Leads Label", url: "/crm-configuration/leads-label", icon: Tag },
-            { title: "Konfigurasi Form Template", url: "/crm-configuration/form-template", icon: FileText },
-            { title: "Konfigurasi Leads Pipeline", url: "/crm-configuration/leads-pipeline", icon: Columns3 },
-            { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch },
-            { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target },
-            { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays },
+            { title: "Konfigurasi Leads Label", url: "/crm-configuration/leads-label", icon: Tag, visible: crmConfig("labels") },
+            { title: "Konfigurasi Form Template", url: "/crm-configuration/form-template", icon: FileText, visible: crmConfig("form-templates") },
+            { title: "Konfigurasi Leads Pipeline", url: "/crm-configuration/leads-pipeline", icon: Columns3, visible: crmConfig("lead-pipeline") },
+            { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch, visible: crmConfig("deal-pipeline") },
+            { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target, visible: crmConfig("lead-sources") },
+            { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays, visible: crmConfig("lead-activities") },
           ],
         },
       ],
     },
     {
-      label: "Settings",
-      visible: admin,
+      // Penggabungan CBS: menu ditambahkan per tahap sesuai modul yang sudah selesai.
+      label: "Cost Management",
+      visible: hasCostAccess,
       items: [
-        { title: "Team", url: "/team", icon: UserPlus, visible: admin },
-        { title: "Role Management", url: "/settings/roles", icon: ShieldCheck, visible: admin },
-      { title: "Access Control", url: "/settings/access-control", icon: ShieldCheck, visible: admin },
+        { title: "Dashboard", url: "/cost", icon: HardHat, visible: hasCostAccess },
+        { title: "Project Tracking", url: "/cost/projects", icon: Construction, visible: can("cost.projects.view") },
+        {
+          // Laporan keuangan lain (Laba Sales, Piutang, Hutang) ditambahkan per tahap.
+          title: "Finance",
+          url: "/cost/finance",
+          icon: CircleDollarSign,
+          visible: can("cost.finance.view"),
+          children: [
+            { title: "Transaksi Kas & Bank", url: "/cost/finance/transactions", icon: ArrowLeftRight },
+            { title: "Buku Besar", url: "/cost/finance/ledger", icon: BookOpen },
+            { title: "Rekening Kas & Bank", url: "/cost/finance/accounts", icon: Landmark, section: "Master Data" },
+            { title: "Kategori Pengeluaran", url: "/cost/finance/expense-categories", icon: Tags, section: "Master Data" },
+            { title: "Laporan Laba Rugi", url: "/cost/finance/reports/profit-loss", icon: TrendingUp, section: "Laporan Keuangan" },
+            { title: "Laporan Kas & Bank", url: "/cost/finance/reports/cash-bank", icon: FileBarChart, section: "Laporan Keuangan" },
+          ],
+        },
+        { title: "Master Data", url: "/cost/master", icon: Database, visible: can("cost.master.view") },
+      ],
+    },
+    {
+      label: "Settings",
+      visible: admin && (can("users.view") || can("roles.view") || can("access-control.view")),
+      items: [
+        { title: "Team", url: "/team", icon: UserPlus, visible: admin && can("users.view") },
+        { title: "Role Management", url: "/settings/roles", icon: ShieldCheck, visible: admin && can("roles.view") },
+        { title: "Access Control", url: "/settings/access-control", icon: ShieldCheck, visible: admin && can("access-control.view") },
       ],
     },
   ];
@@ -327,6 +399,7 @@ export function AppSidebar({
   };
 
   const admin = isAdmin();
+  const costProjectId = costProjectIdFromPath(pathname);
   const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin, authUser?.permissions);
 
   const handleLogout = () => {
@@ -360,7 +433,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {menuSections.map(
+        {costProjectId ? <CostProjectNav projectId={costProjectId} pathname={pathname} /> : menuSections.map(
           (section) =>
             section.visible && (
               <SidebarGroup key={section.label ?? "primary"}>
@@ -383,7 +456,7 @@ export function AppSidebar({
                             <SidebarMenuButton
                               asChild
                               className={NAV_BUTTON_CLASS}
-                              isActive={isPathActive(pathname, item.url)}
+                              isActive={isMostSpecificActive(pathname, item, section.items)}
                             >
                               <Link href={item.url}>
                                 <item.icon />
@@ -453,12 +526,6 @@ export function AppSidebar({
                     <Link href="/profile" className="cursor-pointer">
                       <User2 className="size-4" />
                       Profile
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/notifications" className="cursor-pointer">
-                      <Bell className="size-4" />
-                      Notifications
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

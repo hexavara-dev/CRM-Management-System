@@ -296,7 +296,7 @@ export function CoverCropDialog({ file, url, format = COVER_FORMAT, onSave, onCa
             step="1"
             value={Math.round(scale * 100)}
             onChange={(event) => setScale(Number(event.target.value) / 100)}
-            className="w-full accent-[#1980C0]"
+            className="w-full accent-primary"
             aria-label="Ukuran area crop"
           />
           <span className="w-10 text-right tabular-nums">
@@ -321,7 +321,7 @@ export function CoverCropDialog({ file, url, format = COVER_FORMAT, onSave, onCa
             type="button"
             disabled={!ready || !!error || saving}
             onClick={save}
-            className="bg-[#1980C0] text-white hover:bg-[#166ea6]"
+            className="bg-primary text-white hover:bg-primary-hover"
           >
             {saving ? "Memproses..." : "Simpan crop"}
           </Button>

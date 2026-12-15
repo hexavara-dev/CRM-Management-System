@@ -72,3 +72,86 @@ describe('AuthUseCases login status', () => {
     ).resolves.toMatchObject({ user: { id: 'u-1' } });
   });
 });
+
+describe('AuthUseCases team members', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  function setup() {
+    const userRepository = {
+      findOne: jest.fn<() => Promise<unknown>>().mockResolvedValue(null),
+      create: jest.fn(async (data: any) => ({ id: 'u-new', ...data })),
+    };
+    return { userRepository, useCases: new AuthUseCases(userRepository as never, {} as never) };
+  }
+
+  it('creates sales by default and cost management roles on request', async () => {
+    const { userRepository, useCases } = setup();
+    await useCases.register('rahasia123', 'A', 'a@b.id', 't-1');
+    await useCases.register('rahasia123', 'B', 'b@b.id', 't-1', 'project_manager');
+    await useCases.register('rahasia123', 'C', 'c@b.id', 't-1', 'mandor');
+    expect(userRepository.create.mock.calls.map(([data]: any) => data.role)).toEqual(['member', 'project_manager', 'mandor']);
+  });
+
+  it('does not let the team page create admins or super admins', async () => {
+    const { userRepository, useCases } = setup();
+    for (const role of ['owner', 'super_admin', 'hacker']) {
+      await expect(useCases.register('rahasia123', 'A', 'a@b.id', 't-1', role)).rejects.toThrow(/Invalid role/);
+    }
+    expect(userRepository.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthUseCases team member update', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'test-only-jwt-secret';
+  });
+
+  const setup = (target: { id: string; role: string }) => {
+    const userRepository = {
+      findOne: jest.fn().mockResolvedValue({ ...target, tenantId: 'tenant-1' }),
+      update: jest.fn().mockImplementation(async (id: unknown, data: unknown) => ({ id, ...(data as object), password: 'hash' })),
+    };
+    return { userRepository, useCases: new AuthUseCases(userRepository as never, {} as never) };
+  };
+
+  it('updates name, team role and password of a member in the same tenant', async () => {
+    const { userRepository, useCases } = setup({ id: 'user-1', role: 'member' });
+    const result = await useCases.updateAccount('owner-1', 'owner', 'tenant-1', 'user-1', {
+      name: 'Budi',
+      role: 'mandor',
+      password: 'Rahasia123!',
+    });
+    expect(userRepository.findOne).toHaveBeenCalledWith({ id: 'user-1', tenantId: 'tenant-1' });
+    const data = userRepository.update.mock.calls[0]?.[1] as { name: string; role: string; password: string };
+    expect(data.name).toBe('Budi');
+    expect(data.role).toBe('mandor');
+    expect(data.password).not.toBe('Rahasia123!');
+    expect(result).not.toHaveProperty('password');
+  });
+
+  it('rejects promoting a member to owner', async () => {
+    const { userRepository, useCases } = setup({ id: 'user-1', role: 'member' });
+    await expect(
+      useCases.updateAccount('owner-1', 'owner', 'tenant-1', 'user-1', { role: 'owner' })
+    ).rejects.toThrow('Invalid role');
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects changing another owner account', async () => {
+    const { userRepository, useCases } = setup({ id: 'owner-2', role: 'owner' });
+    await expect(
+      useCases.updateAccount('owner-1', 'owner', 'tenant-1', 'owner-2', { password: 'Rahasia123!' })
+    ).rejects.toThrow('akun owner lain');
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects resetting the own password without the current password', async () => {
+    const { userRepository, useCases } = setup({ id: 'owner-1', role: 'owner' });
+    await expect(
+      useCases.updateAccount('owner-1', 'owner', 'tenant-1', 'owner-1', { password: 'Rahasia123!' })
+    ).rejects.toThrow('Ubah Password');
+    expect(userRepository.update).not.toHaveBeenCalled();
+  });
+});

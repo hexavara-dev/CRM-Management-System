@@ -72,7 +72,7 @@ function UploadButton({ document, onSelect }: { document: DealDocument; onSelect
         type="button"
         variant="outline"
         size="sm"
-        className="border-[#1980C0] text-[#1980C0] hover:text-[#1980C0]"
+        className="border-primary text-primary hover:text-primary"
         onClick={() => inputRef.current?.click()}
       >
         <Upload className="size-4" />
@@ -106,9 +106,9 @@ export function DealDocumentsTable({
 }) {
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
+      <div className="overflow-x-auto rounded-lg border border-neutral-border">
         <table className="w-full min-w-[820px] text-sm">
-          <thead className="bg-[#F8FAFC] text-left">
+          <thead className="bg-neutral-surface text-left">
             <tr>
               <th className="w-12 px-3 py-2.5 font-medium">No</th>
               <th className="px-3 py-2.5 font-medium" colSpan={2}>Nama Dokumen</th>
@@ -123,25 +123,25 @@ export function DealDocumentsTable({
               const fulfilled = fulfilledNames.has(document.name);
               const missing = !file && !fulfilled && document.isRequired;
               return (
-                <tr key={document.name} className={cn("border-t border-[#EDEDED]", missing && showMissing && "bg-[#FDECEC]")}>
+                <tr key={document.name} className={cn("border-t border-neutral-border", missing && showMissing && "bg-danger-bg")}>
                   <td className="px-3 py-2.5">{index + 1}</td>
-                  <td className="px-3 py-2.5 font-semibold text-[#1f1f1f]">{document.name}</td>
+                  <td className="px-3 py-2.5 font-semibold text-ink">{document.name}</td>
                   <td className="w-24 px-3 py-2.5 text-right">
                     <span
                       className={cn(
                         "rounded-md px-2 py-0.5 text-xs font-medium",
-                        document.isRequired ? "bg-[#FDECEC] text-[#D64545]" : "bg-[#EEF0F4] text-[#475467]",
+                        document.isRequired ? "bg-danger-bg text-danger" : "bg-neutral-focus text-ink-secondary",
                       )}
                     >
                       {document.isRequired ? "Wajib" : "Opsional"}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-[#475467]">{document.description ?? "-"}</td>
+                  <td className="px-3 py-2.5 text-ink-secondary">{document.description ?? "-"}</td>
                   <td className="px-3 py-2.5">
                     <span
                       className={cn(
                         "inline-flex items-center gap-1.5",
-                        file || fulfilled ? "text-[#1E9E55]" : missing ? "text-[#D64545]" : "text-[#6b6b6b]",
+                        file || fulfilled ? "text-[#1E9E55]" : missing ? "text-danger" : "text-ink-muted",
                       )}
                     >
                       {file || fulfilled ? <CircleCheck className="size-4" /> : missing ? <CircleX className="size-4" /> : <CircleMinus className="size-4" />}
@@ -151,9 +151,9 @@ export function DealDocumentsTable({
                   <td className="px-3 py-2">
                     {file ? (
                       <div className="flex items-center gap-2">
-                        <FileText className="size-4 shrink-0 text-[#1980C0]" />
+                        <FileText className="size-4 shrink-0 text-primary" />
                         <span className="min-w-0 flex-1 break-all">
-                          {file.name} <span className="whitespace-nowrap text-[#6b6b6b]">({sizeLabel(file.size)})</span>
+                          {file.name} <span className="whitespace-nowrap text-ink-muted">({sizeLabel(file.size)})</span>
                         </span>
                         <Button type="button" variant="ghost" size="icon-sm" aria-label={`Lihat ${document.name}`} onClick={() => preview(file)}>
                           <Eye className="size-4" />
@@ -163,7 +163,7 @@ export function DealDocumentsTable({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Hapus ${document.name}`}
-                          className="text-[#D64545] hover:text-[#D64545]"
+                          className="text-danger hover:text-danger"
                           onClick={() => onChange(document.name, undefined)}
                         >
                           <Trash2 className="size-4" />
@@ -181,8 +181,8 @@ export function DealDocumentsTable({
           </tbody>
         </table>
       </div>
-      <p className="flex items-start gap-2 rounded-lg bg-[#F6FAFD] p-3 text-sm text-[#475467]">
-        <Info className="mt-0.5 size-4 shrink-0 text-[#1980C0]" />
+      <p className="flex items-start gap-2 rounded-lg bg-neutral-surface p-3 text-sm text-ink-secondary">
+        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
         <span>
           Daftar dokumen mengikuti konfigurasi pipeline {entityLabel} (fase {stageName ?? "-"}{paymentLabel ? `, pembayaran ${paymentLabel}` : ""}).
           <br />

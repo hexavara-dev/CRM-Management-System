@@ -39,22 +39,22 @@ function PriceAdditionsEditor({ variant, onChange }: { variant: VariantDraft; on
     <section className="overflow-hidden rounded-lg border border-[#D9E8F3] bg-[#F8FBFE]">
       <div className="flex items-center justify-between gap-3 px-3 py-2.5">
         <label className="flex cursor-pointer items-start gap-2">
-          <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked ? [{ key: crypto.randomUUID(), name: "", type: "NOMINAL", value: "", description: "" }] : [])} className="mt-0.5 size-4 accent-[#1980C0]" />
-          <span><span className="block text-xs font-semibold text-[#1f1f1f]">Komponen Biaya Tambahan</span><span className="block text-[10px] text-[#667085]">Tambahkan komponen biaya lain sebagai acuan awal harga jual (opsional).</span></span>
+          <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked ? [{ key: crypto.randomUUID(), name: "", type: "NOMINAL", value: "", description: "" }] : [])} className="mt-0.5 size-4 accent-primary" />
+          <span><span className="block text-xs font-semibold text-ink">Komponen Biaya Tambahan</span><span className="block text-[10px] text-ink-tertiary">Tambahkan komponen biaya lain sebagai acuan awal harga jual (opsional).</span></span>
         </label>
-        {enabled && <Button type="button" variant="outline" onClick={add} className="h-7 gap-1 border-[#1980C0] bg-white px-2 text-[11px] text-[#1980C0]"><Plus className="size-3" />Tambah Komponen</Button>}
+        {enabled && <Button type="button" variant="outline" onClick={add} className="h-7 gap-1 border-primary bg-white px-2 text-[11px] text-primary"><Plus className="size-3" />Tambah Komponen</Button>}
       </div>
       {enabled && <div className="border-t border-[#D9E8F3] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-[11px]">
-            <thead className="bg-[#F4F8FC] text-left text-[#475467]"><tr><th className="px-3 py-2">Komponen Biaya</th><th className="px-3 py-2">Tipe</th><th className="px-3 py-2">Nilai</th><th className="px-3 py-2">Keterangan</th><th className="w-10 px-2 py-2" /></tr></thead>
-            <tbody>{variant.priceAdditions.map((addition) => <tr key={addition.key} className="border-t border-[#EEF2F6]"><td className="px-3 py-1.5"><Input required maxLength={150} value={addition.name} placeholder="Contoh: Biaya BPHTB" className="h-8 text-xs" onChange={(event) => update(addition.key, { name: event.target.value })} /></td><td className="px-3 py-1.5"><select value={addition.type} onChange={(event) => update(addition.key, { type: event.target.value as PriceAdditionDraft["type"] })} className="h-8 rounded-md border border-input bg-background px-2 text-xs"><option value="NOMINAL">Nominal</option><option value="PERCENTAGE">Persentase</option></select></td><td className="px-3 py-1.5">{addition.type === "NOMINAL" ? <RupiahInput required value={addition.value} onValueChange={(value) => update(addition.key, { value })} className="h-8 text-xs" /> : <Input required type="number" min="0" max="100" step="0.01" value={addition.value} placeholder="0" className="h-8 text-xs" onChange={(event) => update(addition.key, { value: event.target.value })} />}</td><td className="px-3 py-1.5"><Input maxLength={255} value={addition.description} placeholder={addition.type === "PERCENTAGE" ? "Contoh: 5% dari harga dasar" : "Opsional"} className="h-8 text-xs" onChange={(event) => update(addition.key, { description: event.target.value })} /></td><td className="px-2 py-1.5"><Button type="button" variant="ghost" size="icon" onClick={() => remove(addition.key)} aria-label={`Hapus ${addition.name || "komponen biaya"}`} className="size-7 text-[#D64545]"><Trash2 className="size-3.5" /></Button></td></tr>)}</tbody>
+            <thead className="bg-[#F4F8FC] text-left text-ink-secondary"><tr><th className="px-3 py-2">Komponen Biaya</th><th className="px-3 py-2">Tipe</th><th className="px-3 py-2">Nilai</th><th className="px-3 py-2">Keterangan</th><th className="w-10 px-2 py-2" /></tr></thead>
+            <tbody>{variant.priceAdditions.map((addition) => <tr key={addition.key} className="border-t border-[#EEF2F6]"><td className="px-3 py-1.5"><Input required maxLength={150} value={addition.name} placeholder="Contoh: Biaya BPHTB" className="h-8 text-xs" onChange={(event) => update(addition.key, { name: event.target.value })} /></td><td className="px-3 py-1.5"><select value={addition.type} onChange={(event) => update(addition.key, { type: event.target.value as PriceAdditionDraft["type"] })} className="h-8 rounded-md border border-input bg-background px-2 text-xs"><option value="NOMINAL">Nominal</option><option value="PERCENTAGE">Persentase</option></select></td><td className="px-3 py-1.5">{addition.type === "NOMINAL" ? <RupiahInput required value={addition.value} onValueChange={(value) => update(addition.key, { value })} className="h-8 text-xs" /> : <Input required type="number" min="0" max="100" step="0.01" value={addition.value} placeholder="0" className="h-8 text-xs" onChange={(event) => update(addition.key, { value: event.target.value })} />}</td><td className="px-3 py-1.5"><Input maxLength={255} value={addition.description} placeholder={addition.type === "PERCENTAGE" ? "Contoh: 5% dari harga dasar" : "Opsional"} className="h-8 text-xs" onChange={(event) => update(addition.key, { description: event.target.value })} /></td><td className="px-2 py-1.5"><Button type="button" variant="ghost" size="icon" onClick={() => remove(addition.key)} aria-label={`Hapus ${addition.name || "komponen biaya"}`} className="size-7 text-danger"><Trash2 className="size-3.5" /></Button></td></tr>)}</tbody>
           </table>
         </div>
-        <div className="space-y-1 border-t border-[#D9E8F3] bg-[#E8F3FA] px-3 py-2">
+        <div className="space-y-1 border-t border-[#D9E8F3] bg-primary-surface px-3 py-2">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-[#1f1f1f]">Total Komponen Biaya Tambahan</span>
-            <span className="text-sm font-semibold text-[#1980C0]">{idr(additionsTotal)}</span>
+            <span className="text-xs font-semibold text-ink">Total Komponen Biaya Tambahan</span>
+            <span className="text-sm font-semibold text-primary">{idr(additionsTotal)}</span>
           </div>
         </div>
       </div>}
@@ -122,9 +122,9 @@ export function VariantEditor({
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:grid md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
       <div className="flex shrink-0 flex-col gap-4 md:min-h-0">
         {children}
-        <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-[#E4E4E7]">
-          <div className="flex items-center justify-between gap-2 border-b border-[#E4E4E7] px-3 py-2">
-            <p className="text-sm font-semibold text-[#1f1f1f]">Varian ({variants.length})</p>
+        <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-neutral-border">
+          <div className="flex items-center justify-between gap-2 border-b border-neutral-border px-3 py-2">
+            <p className="text-sm font-semibold text-ink">Varian ({variants.length})</p>
             <Button type="button" variant="outline" className="h-8 text-xs" onClick={add} title="Spesifikasi disalin dari varian terpilih">
               <Plus className="mr-1 size-3.5" />
               Tambah
@@ -140,7 +140,7 @@ export function VariantEditor({
                   key={variant.key}
                   className={cn(
                     "flex items-center rounded-lg border border-transparent",
-                    selected ? "border-[#1980C0] bg-[#E8F3FA]" : "hover:bg-[#F4F4F5]",
+                    selected ? "border-primary bg-primary-surface" : "hover:bg-neutral-focus",
                   )}
                 >
                   <button
@@ -150,10 +150,10 @@ export function VariantEditor({
                     className="min-w-0 flex-1 cursor-pointer px-3 py-2 text-left"
                   >
                     <span className="flex items-center justify-between gap-2">
-                      <span className={cn("text-sm font-semibold", selected ? "text-[#1980C0]" : "text-[#1f1f1f]")}>{label}</span>
-                      <span className="shrink-0 text-xs text-[#667085]">{variant.stock || 0} unit</span>
+                      <span className={cn("text-sm font-semibold", selected ? "text-primary" : "text-ink")}>{label}</span>
+                      <span className="shrink-0 text-xs text-ink-tertiary">{variant.stock || 0} unit</span>
                     </span>
-                    <span className={cn("block text-[11px] leading-4", isComplete(variant) ? "text-[#667085]" : "text-[#B54708]")}>
+                    <span className={cn("block text-[11px] leading-4", isComplete(variant) ? "text-ink-tertiary" : "text-warning")}>
                       {isComplete(variant) ? specSummary(variant.specs, fields) : "Belum lengkap"}
                     </span>
                   </button>
@@ -165,7 +165,7 @@ export function VariantEditor({
                     title={created > 0 ? `${created} unit sudah dibuat dari varian ini` : "Hapus varian"}
                     disabled={variants.length === 1 || created > 0}
                     onClick={() => remove(variant.key)}
-                    className="mr-1 size-8 shrink-0 text-[#D64545] hover:bg-[#FDECEC] hover:text-[#B42318]"
+                    className="mr-1 size-8 shrink-0 text-danger hover:bg-danger-bg hover:text-danger-pressed"
                   >
                     <Trash2 className="size-4" />
                   </Button>
@@ -176,7 +176,7 @@ export function VariantEditor({
         </div>
       </div>
 
-      <div className="shrink-0 rounded-lg border border-[#E4E4E7] p-4 md:min-h-0 md:overflow-y-auto">
+      <div className="shrink-0 rounded-lg border border-neutral-border p-4 md:min-h-0 md:overflow-y-auto">
         {variants.map((variant, index) => {
           const created = createdUnits(variant);
           return (
@@ -186,8 +186,8 @@ export function VariantEditor({
               className={cn("space-y-5", variant.key !== active?.key && "hidden")}
             >
               <div>
-                <p className="text-base font-semibold text-[#1f1f1f]">{variant.name.trim() || `Varian ${index + 1}`}</p>
-                <p className="text-xs text-[#667085]">
+                <p className="text-base font-semibold text-ink">{variant.name.trim() || `Varian ${index + 1}`}</p>
+                <p className="text-xs text-ink-tertiary">
                   {created > 0 ? `${created} unit sudah dibuat dari varian ini.` : "Stok, harga, dan spesifikasi unit untuk varian ini."}
                 </p>
               </div>
@@ -230,7 +230,7 @@ export function VariantEditor({
               </div>
               <PriceAdditionsEditor variant={variant} onChange={(priceAdditions) => update(variant.key, { priceAdditions })} />
               <div>
-                <p className="mb-3 border-t border-[#EDEDED] pt-4 text-sm font-semibold text-[#1f1f1f]">Spesifikasi unit</p>
+                <p className="mb-3 border-t border-[#EDEDED] pt-4 text-sm font-semibold text-ink">Spesifikasi unit</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
                   {fields.map((field) => (
                     <label key={field.code}>

@@ -82,21 +82,21 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
     <section className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-[#1f1f1f]">List Unit Type</h3>
-          <p className="text-xs text-[#6b6b6b]">Below is the list of project types</p>
+          <h3 className="text-base font-semibold text-ink">List Unit Type</h3>
+          <p className="text-xs text-ink-muted">Below is the list of project types</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => open(-1)} className="h-9 gap-1.5 rounded-lg border-[#1980C0] bg-[#E8F3FA] px-4 text-xs text-[#1980C0] hover:bg-[#d6eaf6]">
+        <Button type="button" variant="outline" onClick={() => open(-1)} className="h-9 gap-1.5 rounded-lg border-primary bg-primary-surface px-4 text-xs text-primary hover:bg-[#d6eaf6]">
           <Plus className="size-3.5" />
           Add Unit Type
         </Button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
+      <div className="overflow-x-auto rounded-lg border border-neutral-border">
         <Table className="text-xs">
           <TableHeader>
             <TableRow>
               {["Type", "Gambar", "Varian", "Total Stock", "Mulai Harga", "Action"].map((h) => (
-                <TableHead key={h} className="h-10 whitespace-nowrap text-xs font-medium text-[#1f1f1f]">
+                <TableHead key={h} className="h-10 whitespace-nowrap text-xs font-medium text-ink">
                   {h}
                 </TableHead>
               ))}
@@ -105,7 +105,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center text-[#9CA3AF]">
+                <TableCell colSpan={6} className="h-24 text-center text-ink-subtle">
                   Belum ada unit type. Klik “Add Unit Type” untuk menambahkan.
                 </TableCell>
               </TableRow>
@@ -118,14 +118,14 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
                       type="button"
                       aria-expanded={expanded.has(start + i)}
                       onClick={() => toggleExpanded(start + i)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-[#F4F4F5]"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-neutral-focus"
                     >
                       {expanded.has(start + i) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                       {u.name}
                     </button>
                   </TableCell>
                   <TableCell>
-                    <div className="relative flex size-14 items-center justify-center overflow-hidden rounded-md border border-[#E4E4E7] bg-[#F6F7F9] text-[10px] text-[#9CA3AF]">
+                    <div className="relative flex size-14 items-center justify-center overflow-hidden rounded-md border border-neutral-border bg-[#F6F7F9] text-[10px] text-ink-subtle">
                       {u.photos[0] ? (
                         <Image src={u.photos[0].url} alt={`Gambar ${u.name}`} fill unoptimized className="object-cover" />
                       ) : "No image"}
@@ -137,13 +137,13 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label="Actions" className="cursor-pointer rounded p-1 hover:bg-[#F4F4F5]">
+                        <button type="button" aria-label="Actions" className="cursor-pointer rounded p-1 hover:bg-neutral-focus">
                           <MoreVertical className="size-4" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => open(start + i)}>Edit</DropdownMenuItem>
-                        <DropdownMenuItem className="text-[#D64545]" onSelect={() => {
+                        <DropdownMenuItem className="text-danger" onSelect={() => {
                           if (units.some((unit) => unit.type === u.name)) {
                             toast.error("Hapus unit pada tipe ini terlebih dahulu.");
                             return;
@@ -158,13 +158,13 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
                 </TableRow>
                 {expanded.has(start + i) && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={6} className="bg-[#F8FAFC] p-0">
+                    <TableCell colSpan={6} className="bg-neutral-surface p-0">
                       <div className="p-3">
                         <Table className="text-xs">
                           <TableHeader>
                             <TableRow>
                               {["Varian", ...specifications.map((field) => field.name), "Stock (kuota)", "Harga dasar", "Unit dibuat", "Sisa slot"].map((h) => (
-                                <TableHead key={h} className="h-8 whitespace-nowrap text-xs font-medium text-[#1f1f1f]">{h}</TableHead>
+                                <TableHead key={h} className="h-8 whitespace-nowrap text-xs font-medium text-ink">{h}</TableHead>
                               ))}
                             </TableRow>
                           </TableHeader>
@@ -200,7 +200,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
         </Table>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-[#6b6b6b]">
+      <div className="flex items-center justify-between text-[11px] text-ink-muted">
         <span>
           Showing {items.length === 0 ? 0 : start + 1} - {Math.min(start + PAGE_SIZE, items.length)} of {items.length} properties
         </span>
@@ -213,7 +213,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
               key={p}
               type="button"
               onClick={() => setPage(p)}
-              className={cn("grid size-6 cursor-pointer place-items-center rounded-full border text-[11px]", p === current ? "border-[#1980C0] bg-[#1980C0] text-white" : "border-[#D9D9DE]")}
+              className={cn("grid size-6 cursor-pointer place-items-center rounded-full border text-[11px]", p === current ? "border-primary bg-primary text-white" : "border-[#D9D9DE]")}
             >
               {p}
             </button>
@@ -256,7 +256,7 @@ export function UnitTypeStep({ items, units, onChange, onRename, onVariantRename
               <Button type="button" variant="outline" onClick={() => setEditing(null)} className="h-9 text-xs">
                 Cancel
               </Button>
-              <Button type="submit" className="h-9 bg-[#1980C0] text-xs text-white hover:bg-[#166ea6]">
+              <Button type="submit" className="h-9 bg-primary text-xs text-white hover:bg-primary-hover">
                 Save
               </Button>
             </DialogFooter>

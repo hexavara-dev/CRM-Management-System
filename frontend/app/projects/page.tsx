@@ -26,9 +26,9 @@ const PAGE_SIZE = 9;
 /** Kartu ringkasan: label di kiri, angka besar di kanan (mockup). */
 function SummaryCard({ label, value, color }: { label: string; value: React.ReactNode; color: string }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-white px-4 py-3.5">
+    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-neutral-border bg-white px-4 py-3.5">
       <p className={cn("truncate text-sm font-medium", color)}>{label}</p>
-      <p className="text-3xl font-semibold leading-none text-[#101828]">{value}</p>
+      <p className="text-3xl font-semibold leading-none text-ink">{value}</p>
     </div>
   );
 }
@@ -74,17 +74,17 @@ export default function ProjectsPage() {
             <SummaryCard
               label="Total Product"
               value={data?.summary.total ?? "—"}
-              color="text-[#1E9E55]"
+              color="text-success"
             />
             <SummaryCard
               label="Active"
               value={data?.summary.active ?? "—"}
-              color="text-[#1E9E55]"
+              color="text-success"
             />
             <SummaryCard
               label="In Active"
               value={data?.summary.inactive ?? "—"}
-              color="text-[#D64545]"
+              color="text-danger"
             />
           </div>
 
@@ -103,7 +103,7 @@ export default function ProjectsPage() {
                   className={cn(
                     "h-10 rounded-xl px-5 text-sm",
                     filter === f &&
-                      "border-[#1980C0] bg-[#E5F1FA] text-[#1980C0]",
+                      "border-primary bg-primary-surface text-primary",
                   )}
                 >
                   {f}
@@ -111,7 +111,7 @@ export default function ProjectsPage() {
               ))}
             </div>
             <div className="relative w-full sm:w-auto">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6b6b6b]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
               <Input
                 type="search"
                 value={query}
@@ -128,7 +128,7 @@ export default function ProjectsPage() {
           {isError ? (
             <div className="rounded-xl border border-[#FECACA] bg-[#FFF7F7] px-6 py-12 text-center">
               <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-full bg-[#FEE2E2] text-[#D64545]">
+                <span className="grid size-10 place-items-center rounded-full bg-[#FEE2E2] text-danger">
                   <AlertCircle className="size-5" />
                 </span>
                 <div className="space-y-1">
@@ -148,7 +148,7 @@ export default function ProjectsPage() {
                   size="sm"
                   onClick={() => refetch()}
                   disabled={isFetching}
-                  className="mt-1 border-[#D64545] text-[#991B1B] hover:bg-[#FEE2E2] hover:text-[#991B1B]"
+                  className="mt-1 border-danger text-[#991B1B] hover:bg-[#FEE2E2] hover:text-[#991B1B]"
                 >
                   <RefreshCw
                     className={cn("size-3.5", isFetching && "animate-spin")}
@@ -158,12 +158,12 @@ export default function ProjectsPage() {
               </div>
             </div>
           ) : !data ? (
-            <div role="status" className="grid min-h-[50vh] place-items-center content-center gap-3 text-sm text-[#475467]">
-              <LoaderCircle className="size-10 animate-spin text-[#1980C0]" />
+            <div role="status" className="grid min-h-[50vh] place-items-center content-center gap-3 text-sm text-ink-secondary">
+              <LoaderCircle className="size-10 animate-spin text-primary" />
               Memuat daftar product...
             </div>
           ) : projects.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#E4E4E7] py-16 text-center text-sm text-[#6b6b6b]">
+            <div className="rounded-xl border border-dashed border-neutral-border py-16 text-center text-sm text-ink-muted">
               {data.summary.total === 0
                 ? "Belum ada product. Klik Add Product untuk membuat product pertama."
                 : "Tidak ada product yang cocok dengan pencarian atau filter."}

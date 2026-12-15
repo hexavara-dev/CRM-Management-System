@@ -2,11 +2,11 @@ import { cn } from "@/lib/utils";
 import type { AdjustmentStatus, UnitStatus } from "@/hooks/use-unit-prices";
 
 const UNIT_STYLE: Record<UnitStatus, string> = {
-  AVAILABLE: "border-[#D9822B] text-[#D9822B] bg-[#FFF1E0]",
-  RESERVED: "border-[#1980C0] text-[#1980C0] bg-[#E5F1FA]",
+  AVAILABLE: "border-warning text-warning bg-warning-bg",
+  RESERVED: "border-primary text-primary bg-primary-surface",
   BOOKED: "border-[#7C5CD6] text-[#7C5CD6] bg-[#F1ECFF]",
-  SOLD: "border-[#1E9E55] text-[#1E9E55] bg-[#E6F6EC]",
-  BLOCKED: "border-[#6b6b6b] text-[#6b6b6b] bg-[#F3F3F3]",
+  SOLD: "border-success text-success bg-success-bg",
+  BLOCKED: "border-ink-muted text-ink-muted bg-neutral-focus",
 };
 
 export const UNIT_STATUS_LABEL: Record<UnitStatus, string> = {
@@ -18,9 +18,9 @@ export const UNIT_STATUS_LABEL: Record<UnitStatus, string> = {
 };
 
 const ADJUSTMENT_STYLE: Record<AdjustmentStatus, string> = {
-  PENDING: "border-[#D9822B] text-[#D9822B] bg-[#FFF1E0]",
-  APPROVED: "border-[#1E9E55] text-[#1E9E55] bg-[#E6F6EC]",
-  REJECTED: "border-[#D64545] text-[#D64545] bg-[#FDECEC]",
+  PENDING: "border-warning text-warning bg-warning-bg",
+  APPROVED: "border-success text-success bg-success-bg",
+  REJECTED: "border-danger text-danger bg-danger-bg",
 };
 
 const ADJUSTMENT_LABEL: Record<AdjustmentStatus, string> = {
