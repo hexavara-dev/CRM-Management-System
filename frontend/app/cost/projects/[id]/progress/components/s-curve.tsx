@@ -29,7 +29,7 @@ export function SCurve({ curve }: { curve: CostProgressOverview["curve"] }) {
     tooltip: { shared: true, y: { formatter: (value) => (value === null || value === undefined ? "-" : `${value.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`) } },
   };
   const series = [
-    { name: "Rencana ideal", data: curve.map((point) => point.planned) },
+    { name: "Rencana (kurva S standar)", data: curve.map((point) => point.planned) },
     { name: "Aktual", data: curve.map((point) => point.actual) },
   ];
   return <ApexChart type="line" height={300} options={options} series={series} />;

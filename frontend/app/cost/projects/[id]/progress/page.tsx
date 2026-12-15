@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { Activity, CalendarCheck, Gauge, History, ListChecks, Plus, Target, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
+import { Activity, CalendarCheck, Gauge, History, Info, ListChecks, Plus, Target, Trash2, TrendingUp, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -14,6 +14,7 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type CostProgressReport, useCostProgress, useCostProgressMutations, useCostProgressReports } from "@/hooks/use-cost-progress";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
@@ -39,7 +40,7 @@ function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: 
   );
 }
 
-function Section({ icon: Icon, title, subtitle, action, children }: { icon: LucideIcon; title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+function Section({ icon: Icon, title, subtitle, info, action, children }: { icon: LucideIcon; title: string; subtitle?: string; info?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -47,6 +48,18 @@ function Section({ icon: Icon, title, subtitle, action, children }: { icon: Luci
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
             <Icon className="size-4 text-primary" />
             {title}
+            {info && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="button" className="cursor-help text-ink-muted hover:text-ink" aria-label={`Cara hitung ${title}`}>
+                    <Info className="size-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-sm space-y-1.5 text-xs leading-relaxed font-normal">
+                  {info}
+                </TooltipContent>
+              </Tooltip>
+            )}
           </h2>
           {subtitle && <p className="text-sm text-ink-muted">{subtitle}</p>}
         </div>
@@ -86,6 +99,11 @@ export default function CostProgressPage() {
   const data = overview.data;
   const notFound = isAxiosError(overview.error) && overview.error.response?.status === 404;
   const items = data?.items ?? [];
+  // Bobot sama dengan backend (projectProgress): nilai RAB ÷ total RAB pekerjaan bervolume, rata bila RAB masih 0.
+  const measurable = items.filter((item) => Number(item.volume) > 0);
+  const totalRab = measurable.reduce((sum, item) => sum + Number(item.total), 0);
+  const weightOf = (item: (typeof items)[number]) =>
+    Number(item.volume) > 0 ? (totalRab > 0 ? (Number(item.total) / totalRab) * 100 : 100 / measurable.length) : null;
   const termins = data?.termins ?? [];
   const reports = history.data?.reports ?? [];
   const deviation = Number(data?.summary.deviation ?? 0);
@@ -121,7 +139,7 @@ export default function CostProgressPage() {
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <SummaryCard icon={Gauge} label="Progres aktual" value={formatPercent(data.summary.progress)} note={`${data.summary.completedItems} dari ${data.summary.itemCount} pekerjaan selesai`} />
-                <SummaryCard icon={Target} label="Rencana ideal hari ini" value={formatPercent(data.summary.plannedToday)} note={`${formatDate(data.project.startDate)} – ${formatDate(data.project.endDate)}`} tone="gray" />
+                <SummaryCard icon={Target} label="Rencana hari ini" value={formatPercent(data.summary.plannedToday)} note={`${formatDate(data.project.startDate)} – ${formatDate(data.project.endDate)}`} tone="gray" />
                 <SummaryCard
                   icon={TrendingUp}
                   label="Selisih"
@@ -141,7 +159,20 @@ export default function CostProgressPage() {
               <Section
                 icon={Activity}
                 title="Kurva S"
-                subtitle="Garis putus-putus adalah rencana ideal sepanjang jadwal proyek; garis biru adalah progres aktual."
+                subtitle="Garis biru: progres aktual dari laporan lapangan. Garis putus-putus: rencana kurva S standar dari tanggal mulai sampai selesai proyek."
+                info={
+                  <>
+                    <p>
+                      <b>Aktual</b> = Σ (bobot pekerjaan × progres pekerjaan), dihitung ulang setiap ada laporan progres.
+                    </p>
+                    <p>
+                      <b>Rencana</b> adalah kurva S standar (lambat di awal, cepat di tengah, melambat di akhir) yang hanya
+                      dihitung dari tanggal mulai dan selesai proyek, bukan dari jadwal tiap pekerjaan. Di tengah jadwal
+                      nilainya 50%.
+                    </p>
+                    <p>Selisih positif berarti lebih cepat dari rencana, negatif berarti terlambat.</p>
+                  </>
+                }
                 action={
                   canCreate && (
                     <Button
@@ -174,7 +205,25 @@ export default function CostProgressPage() {
                 )}
               </Section>
 
-              <Section icon={ListChecks} title="Progres per Pekerjaan" subtitle="Bobot progres proyek mengikuti nilai RAB setiap pekerjaan.">
+              <Section
+                icon={ListChecks}
+                title="Progres per Pekerjaan"
+                subtitle="Pekerjaan dengan nilai RAB lebih besar punya bobot lebih besar terhadap progres proyek."
+                info={
+                  <>
+                    <p>
+                      <b>Progres</b> = Dikerjakan ÷ Volume (maks. 100%).
+                    </p>
+                    <p>
+                      <b>Bobot</b> = RAB pekerjaan ÷ total RAB. Bila RAB masih 0, semua pekerjaan berbobot sama.
+                      Pekerjaan bervolume 0 tidak dihitung.
+                    </p>
+                    <p>
+                      <b>Progres proyek</b> = Σ (Bobot × Progres).
+                    </p>
+                  </>
+                }
+              >
                 {items.length === 0 ? (
                   <Empty>Belum ada pekerjaan.</Empty>
                 ) : (
@@ -184,6 +233,7 @@ export default function CostProgressPage() {
                         <TableRow className="bg-neutral-surface">
                           <TableHead className="w-16">Kode</TableHead>
                           <TableHead className="min-w-48">Pekerjaan</TableHead>
+                          <TableHead className="text-right">Bobot</TableHead>
                           <TableHead className="text-right">Volume</TableHead>
                           <TableHead className="text-right">Dikerjakan</TableHead>
                           <TableHead className="text-right">Sisa</TableHead>
@@ -195,6 +245,12 @@ export default function CostProgressPage() {
                           <TableRow key={item.id}>
                             <TableCell className="text-ink-secondary tabular-nums">{item.code}</TableCell>
                             <TableCell className="break-words">{item.description}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap tabular-nums">
+                              {(() => {
+                                const weight = weightOf(item);
+                                return weight === null ? "-" : formatPercent(weight);
+                              })()}
+                            </TableCell>
                             <TableCell className="text-right whitespace-nowrap tabular-nums">
                               {formatVolume(item.volume)} {item.unit}
                             </TableCell>
@@ -216,8 +272,25 @@ export default function CostProgressPage() {
                 title="Realisasi per Termin"
                 subtitle={
                   data.project.isTerminByProgress
-                    ? "Volume dikerjakan diisikan ke alokasi termin berurutan. Termin siap ditagih bila progres proyek mencapai persentasenya."
-                    : "Volume dikerjakan diisikan ke alokasi termin berurutan."
+                    ? "Pekerjaan yang selesai mengisi Termin 1 lebih dulu, sisanya baru masuk termin berikutnya. Termin siap ditagih bila progres proyek mencapai syaratnya."
+                    : "Pekerjaan yang selesai mengisi Termin 1 lebih dulu, sisanya baru masuk termin berikutnya."
+                }
+                info={
+                  <>
+                    <p>
+                      <b>Harga per satuan</b> = RAB pekerjaan ÷ volume pekerjaan.
+                    </p>
+                    <p>
+                      <b>Nilai Rencana</b> = Σ (volume yang dialokasikan ke termin × harga per satuan).
+                    </p>
+                    <p>
+                      <b>Nilai Dikerjakan</b> = Σ (volume terlaporkan yang masuk ke termin × harga per satuan). Volume
+                      terlaporkan diisikan berurutan: Termin 1 dipenuhi dulu, kelebihannya ke termin berikutnya.
+                    </p>
+                    <p>
+                      <b>Realisasi</b> = Nilai Dikerjakan ÷ Nilai Rencana.
+                    </p>
+                  </>
                 }
               >
                 {termins.length === 0 ? (
