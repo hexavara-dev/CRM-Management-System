@@ -22,6 +22,7 @@ import {
 import { DataTable } from "@/components/ui/data-table";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { useUsers } from "@/hooks/use-users";
 import FormSelect from "@/components/ui/form-select";
 import { roleLabel, TEAM_ROLE_OPTIONS } from "@/lib/roles";
@@ -38,6 +39,9 @@ export default function TeamPage() {
   const { user, register } = useAuth();
   const { users, isLoading, deleteUser, isCreating, isDeleting, updateUser, isUpdating } = useUsers();
   const currentUserId = user?.id;
+  const canCreate = hasPermission(user, "users.create");
+  const canUpdate = hasPermission(user, "users.update");
+  const canDelete = hasPermission(user, "users.delete");
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resettingUser, setResettingUser] = useState<User | null>(null);
 
@@ -84,7 +88,7 @@ export default function TeamPage() {
         cell: ({ row }) => {
           const user = row.original;
           // Akun owner (termasuk diri sendiri) tidak diubah dari sini; password sendiri lewat Ubah Password.
-          const editable = user.role !== "owner" && user.id !== currentUserId;
+          const editable = canUpdate && user.role !== "owner" && user.id !== currentUserId;
           return (
             <div className="flex items-center justify-end gap-1">
               {editable && (
@@ -103,19 +107,21 @@ export default function TeamPage() {
                   </Button>
                 </>
               )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleDelete(user.id)}
-              >
-                <Trash2 className="h-4 w-4 text-red-500" />
-              </Button>
+              {canDelete && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleDelete(user.id)}
+                >
+                  <Trash2 className="h-4 w-4 text-red-500" />
+                </Button>
+              )}
             </div>
           );
         },
       },
     ],
-    [handleDelete, currentUserId],
+    [handleDelete, currentUserId, canUpdate, canDelete],
   );
 
   const form = useForm<CreateUserFormData>({
@@ -165,7 +171,7 @@ export default function TeamPage() {
             <h1 className="text-lg font-semibold">Team Management</h1>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
-                <Button onClick={() => form.reset()}>
+                <Button onClick={() => form.reset()} className={canCreate ? undefined : "hidden"}>
                   <Plus className="mr-2 h-4 w-4" />
                   Add User
                 </Button>

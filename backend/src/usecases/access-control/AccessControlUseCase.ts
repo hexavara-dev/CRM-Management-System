@@ -94,4 +94,11 @@ export class AccessControlUseCase {
 
     return this.getUserAccess(companyId, userId);
   }
+
+  /** Hapus semua override user sehingga aksesnya kembali mengikuti permission role. */
+  async resetUserAccess(companyId: string, userId: string) {
+    await this.getUserAccess(companyId, userId);
+    await this.prisma.userPermission.deleteMany({ where: { companyId, userId } });
+    return this.getUserAccess(companyId, userId);
+  }
 }

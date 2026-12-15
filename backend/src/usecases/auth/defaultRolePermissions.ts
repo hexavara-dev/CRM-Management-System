@@ -53,7 +53,12 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, typeof ALL_PERMISSIONS | r
     'leads.view',
     'leads.create',
     'leads.update',
+    'leads.archive.view',
+    'leads.archive.manage',
+    'viewings.view',
+    'viewings.manage',
     'deals.view',
+    'deals.lost.view',
     'deals.create',
     'deals.update',
     'projects.view',
@@ -71,4 +76,30 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, typeof ALL_PERMISSIONS | r
     'cost.progress.view',
     'cost.progress.create',
   ],
+};
+
+/**
+ * Permission per menu (migrasi 20261215090000) -> permission yang selama ini membuka menu tersebut.
+ * Dipakai migrasi untuk backfill dan test agar default role tenant baru konsisten dengan company lama.
+ */
+export const MENU_PERMISSION_SOURCES: Readonly<Record<string, string>> = {
+  'pricing.view': 'projects.manage',
+  'pricing.manage': 'projects.manage',
+  'viewings.view': 'leads.view',
+  'viewings.manage': 'leads.update',
+  'leads.archive.view': 'leads.view',
+  'leads.archive.manage': 'leads.update',
+  'deals.lost.view': 'deals.view',
+  'crm-config.labels.view': 'settings.view',
+  'crm-config.labels.manage': 'settings.manage',
+  'crm-config.form-templates.view': 'settings.view',
+  'crm-config.form-templates.manage': 'settings.manage',
+  'crm-config.lead-pipeline.view': 'settings.view',
+  'crm-config.lead-pipeline.manage': 'settings.manage',
+  'crm-config.deal-pipeline.view': 'settings.view',
+  'crm-config.deal-pipeline.manage': 'settings.manage',
+  'crm-config.lead-sources.view': 'settings.view',
+  'crm-config.lead-sources.manage': 'settings.manage',
+  'crm-config.lead-activities.view': 'settings.view',
+  'crm-config.lead-activities.manage': 'settings.manage',
 };

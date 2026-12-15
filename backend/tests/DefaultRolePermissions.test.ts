@@ -78,3 +78,16 @@ describe('createDefaultRolePermissions', () => {
     expect(granted('r-mandor')).toEqual(['p-cost-view']);
   });
 });
+
+describe('menu permissions', () => {
+  it('gives each default role the menu permissions whose source permission it already has', async () => {
+    const { MENU_PERMISSION_SOURCES } = await import('../src/usecases/auth/defaultRolePermissions.js');
+    for (const role of ['member', 'project_manager', 'mandor']) {
+      const granted = list(role);
+      for (const [code, source] of Object.entries(MENU_PERMISSION_SOURCES)) {
+        expect([role, code, granted.includes(code)]).toEqual([role, code, granted.includes(source)]);
+      }
+      expect(granted).not.toContain('dashboard.view');
+    }
+  });
+});

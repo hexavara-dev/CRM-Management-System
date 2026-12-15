@@ -13,6 +13,7 @@ import {
 } from "@/types/auth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { firstMenuUrl } from "@/components/Sidebar";
 import { isCostOnlyPagePath, isCostOnlyRole, isSuperAdminPath, SUPER_ADMIN } from "@/lib/roles";
 
 interface AuthContextType {
@@ -97,6 +98,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else if (!realSuperAdmin && pathname.startsWith("/admin")) router.replace("/");
     // Project Manager dan Mandor hanya memakai modul Cost Management.
     else if (isCostOnlyRole(realUser.role) && !isCostOnlyPagePath(pathname)) router.replace("/cost");
+    // Tanpa izin Dashboard, arahkan ke menu pertama yang boleh diakses.
+    else if (!realSuperAdmin && pathname === "/" && user && !user.permissions?.includes("dashboard.view")) {
+      const target = firstMenuUrl(user.role === "owner", user.permissions);
+      if (target && target !== "/") router.replace(target);
+    }
   }, [user, realUser, realSuperAdmin, acting, isLoading, router, pathname]);
 
   const loginMutation = useMutation({

@@ -30,7 +30,6 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Archive,
-  Bell,
   BookOpen,
   FileBarChart,
   TrendingUp,
@@ -213,14 +212,34 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
     items: [
       { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
       { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
+      { title: "Role & Permission", url: "/admin/permissions", icon: ShieldCheck, visible: true },
     ],
   },
 ];
 
 /** Single source of truth for the sidebar menu and the page breadcrumb. */
+/** URL menu pertama yang terlihat; dipakai untuk mengarahkan user yang tidak punya akses Dashboard. */
+export function firstMenuUrl(admin: boolean, permissions?: string[]): string | null {
+  for (const section of buildMenuSections(admin, permissions)) {
+    if (section.visible === false) continue;
+    for (const item of section.items) {
+      if (item.visible === false) continue;
+      if (!item.children) return item.url;
+      const child = item.children.find((c) => c.visible !== false);
+      if (child) return child.url;
+    }
+  }
+  return null;
+}
+
 export function buildMenuSections(admin: boolean, permissions?: string[]): MenuSection[] {
   const can = (permission: string) => permissions ? permissions.includes(permission) : admin;
   const hasCostAccess = permissions ? permissions.some((permission) => permission.startsWith("cost.")) : admin;
+  // Setiap menu CRM punya permission "Lihat" sendiri; induk tampil bila salah satu submenu boleh dibuka.
+  const canLeadsMenu = can("leads.view") || can("viewings.view") || can("leads.archive.view");
+  const canDealsMenu = can("deals.view") || can("deals.lost.view");
+  const crmConfig = (menu: string) => can(`crm-config.${menu}.view`);
+  const canCrmConfig = ["labels", "form-templates", "lead-pipeline", "deal-pipeline", "lead-sources", "lead-activities"].some(crmConfig);
   return [
     {
       visible: true,
@@ -229,7 +248,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           title: "Dashboard",
           url: "/",
           icon: ChartColumn,
-          visible: admin,
+          visible: can("dashboard.view"),
         },
         {
           title: "Product Management",
@@ -269,7 +288,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
           title: "Pricing Management",
           url: "/pricing",
           icon: FileClock,
-          visible: admin || can("projects.manage"),
+          visible: can("pricing.view"),
           children: [
             { title: "Pricing", url: "/pricing", icon: DollarSign },
           ],
@@ -279,41 +298,41 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
     {
       label: "CRM",
       // Disembunyikan bila tidak ada menu CRM yang boleh dibuka (mis. role Cost Management).
-      visible: can("leads.view") || can("deals.view") || can("settings.view"),
+      visible: canLeadsMenu || canDealsMenu || canCrmConfig,
       items: [
         {
           title: "Leads Management",
           url: "/leads",
           icon: Users,
-          visible: can("leads.view"),
+          visible: canLeadsMenu,
           children: [
-            { title: "Daftar Leads", url: "/leads", icon: ListChecks },
-            { title: "Visit Schedule Leads", url: "/viewings", icon: CalendarCheck2 },
-            { title: "Arsip Leads", url: "/leads/archive", icon: Archive },
+            { title: "Daftar Leads", url: "/leads", icon: ListChecks, visible: can("leads.view") },
+            { title: "Visit Schedule Leads", url: "/viewings", icon: CalendarCheck2, visible: can("viewings.view") },
+            { title: "Arsip Leads", url: "/leads/archive", icon: Archive, visible: can("leads.archive.view") },
           ],
         },
         {
           title: "Deals Management",
           url: "/deals",
           icon: Handshake,
-          visible: can("deals.view"),
+          visible: canDealsMenu,
           children: [
-            { title: "Daftar Deals", url: "/deals", icon: ListChecks },
-            { title: "Lost Deals", url: "/deals/lost", icon: XCircle },
+            { title: "Daftar Deals", url: "/deals", icon: ListChecks, visible: can("deals.view") },
+            { title: "Lost Deals", url: "/deals/lost", icon: XCircle, visible: can("deals.lost.view") },
           ],
         },
         {
           title: "CRM Configuration",
           url: "/crm-configuration",
           icon: Settings2,
-          visible: can("settings.view"),
+          visible: canCrmConfig,
           children: [
-            { title: "Konfigurasi Leads Label", url: "/crm-configuration/leads-label", icon: Tag },
-            { title: "Konfigurasi Form Template", url: "/crm-configuration/form-template", icon: FileText },
-            { title: "Konfigurasi Leads Pipeline", url: "/crm-configuration/leads-pipeline", icon: Columns3 },
-            { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch },
-            { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target },
-            { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays },
+            { title: "Konfigurasi Leads Label", url: "/crm-configuration/leads-label", icon: Tag, visible: crmConfig("labels") },
+            { title: "Konfigurasi Form Template", url: "/crm-configuration/form-template", icon: FileText, visible: crmConfig("form-templates") },
+            { title: "Konfigurasi Leads Pipeline", url: "/crm-configuration/leads-pipeline", icon: Columns3, visible: crmConfig("lead-pipeline") },
+            { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch, visible: crmConfig("deal-pipeline") },
+            { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target, visible: crmConfig("lead-sources") },
+            { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays, visible: crmConfig("lead-activities") },
           ],
         },
       ],
@@ -345,11 +364,11 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
     },
     {
       label: "Settings",
-      visible: admin,
+      visible: admin && (can("users.view") || can("roles.view") || can("access-control.view")),
       items: [
-        { title: "Team", url: "/team", icon: UserPlus, visible: admin },
-        { title: "Role Management", url: "/settings/roles", icon: ShieldCheck, visible: admin },
-      { title: "Access Control", url: "/settings/access-control", icon: ShieldCheck, visible: admin },
+        { title: "Team", url: "/team", icon: UserPlus, visible: admin && can("users.view") },
+        { title: "Role Management", url: "/settings/roles", icon: ShieldCheck, visible: admin && can("roles.view") },
+        { title: "Access Control", url: "/settings/access-control", icon: ShieldCheck, visible: admin && can("access-control.view") },
       ],
     },
   ];
@@ -507,12 +526,6 @@ export function AppSidebar({
                     <Link href="/profile" className="cursor-pointer">
                       <User2 className="size-4" />
                       Profile
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/notifications" className="cursor-pointer">
-                      <Bell className="size-4" />
-                      Notifications
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

@@ -14,7 +14,7 @@ describe('Deal route permissions', () => {
   it.each([
     ['get', '/api/deal/:id/history', 'deals.view'],
     ['get', '/api/deal/:id/payments', 'deals.view'],
-    ['get', '/api/deal-lost-requests', 'deals.view'],
+    ['get', '/api/deal-lost-requests', 'deals.lost.view'],
     ['post', '/api/deal/:id/upload', 'deals.update'],
     ['get', '/api/deal/:id/lost-requests', 'deals.view'],
     ['post', '/api/deal/:id/payments', 'deals.update'],

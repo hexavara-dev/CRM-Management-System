@@ -121,6 +121,27 @@ export const requireSuperAdmin = (req: Request, res: Response, next: NextFunctio
   next();
 };
 
+/**
+ * Rute Super Admin per company (`:companyId`): company harus ada dan bukan company platform Super Admin.
+ * Dipasang setelah requireSuperAdmin.
+ */
+export const requireManagedCompany = async (req: Request, res: Response, next: NextFunction) => {
+  const companyId = req.params.companyId;
+  if (typeof companyId !== 'string' || !/^[0-9a-f-]{36}$/i.test(companyId)) {
+    return res.status(400).json({ error: 'companyId tidak valid.' });
+  }
+  try {
+    const company = await prisma.company.findFirst({
+      where: { id: companyId, users: { none: { role: SUPER_ADMIN } } },
+      select: { id: true },
+    });
+    if (!company) return res.status(404).json({ error: 'Company tidak ditemukan.' });
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const requireRole = (role: string) => {
   return (req: Request, res: Response, next: NextFunction) => {
     if ((req as any).user.role !== role) {
@@ -142,6 +163,38 @@ export const requirePermission = (permissionCode: string) => {
 
     try {
       if (!(await hasPermission({ role, userId, tenantId: companyId }, permissionCode))) {
+        return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};
+
+/**
+ * Konfigurasi pipeline: Leads Pipeline dan Deals Pipeline punya permission sendiri.
+ * Entity diambil dari body (create/reorder) atau dari fase yang diubah (update/delete) dalam tenant yang sama.
+ */
+export const requirePipelinePermission = (action: 'view' | 'manage') => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const user = (req as any).user;
+    if (typeof user?.role !== 'string' || typeof user?.userId !== 'string' || typeof user?.tenantId !== 'string') {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
+    }
+    try {
+      let entity: unknown = req.body?.entity;
+      const id = req.params?.id;
+      if (typeof id === 'string' && id !== 'reorder') {
+        const stage = await prisma.stage.findFirst({ where: { id, tenantId: user.tenantId }, select: { entityType: true } });
+        if (!stage) return res.status(404).json({ error: 'Fase pipeline tidak ditemukan.' });
+        entity = stage.entityType;
+      }
+      if (entity !== 'lead' && entity !== 'deal') {
+        return res.status(400).json({ error: 'Jenis pipeline harus lead atau deal.' });
+      }
+      const code = `crm-config.${entity === 'lead' ? 'lead' : 'deal'}-pipeline.${action}`;
+      if (!(await hasPermission(user, code))) {
         return res.status(403).json({ error: 'Anda tidak memiliki akses untuk melakukan tindakan ini.' });
       }
       next();
