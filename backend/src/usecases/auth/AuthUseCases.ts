@@ -249,6 +249,16 @@ export class AuthUseCases {
     if (requesterId === targetUserId && data.role && data.role !== 'owner') {
       throw new Error('Owners cannot remove their own owner role');
     }
+    if (target.role === 'owner' && requesterId !== targetUserId) {
+      throw new Error('Unauthorized: akun owner lain tidak dapat diubah');
+    }
+    // Password sendiri wajib lewat Ubah Password (memverifikasi password lama).
+    if (requesterId === targetUserId && data.password) {
+      throw new Error('Unauthorized: gunakan menu Ubah Password untuk mengganti password Anda sendiri');
+    }
+    if (data.role && target.role !== 'owner' && !(TEAM_ROLES as readonly unknown[]).includes(data.role)) {
+      throw new Error('Invalid role: pilih Sales, Project Manager, atau Mandor');
+    }
     const updateData: any = {};
     if (data.name) updateData.name = data.name;
     if (data.role) updateData.role = data.role;

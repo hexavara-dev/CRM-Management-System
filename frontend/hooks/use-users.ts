@@ -2,6 +2,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { toast } from "sonner";
+import { apiErrorMessage } from "@/lib/api-error";
 import { ApiResponse } from "@/types/api";
 import { User } from "@/types/user";
 
@@ -62,8 +63,21 @@ export function useUsers() {
     },
   });
 
+  // Owner mengubah nama/role atau mengatur ulang password anggota (tenant & aturan dicek backend).
+  const updateUserMutation = useMutation({
+    mutationFn: async (data: { userId: string; name?: string; role?: string; password?: string }) =>
+      (await api.put<User>("/api/auth/update-account", data)).data,
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      toast.success(variables.password ? "Password berhasil diatur ulang" : "Data anggota berhasil diperbarui");
+    },
+    onError: (error: unknown) => toast.error(apiErrorMessage(error, "Gagal memperbarui anggota")),
+  });
+
   return {
     users: usersQuery.data?.data ?? [],
+    updateUser: updateUserMutation.mutateAsync,
+    isUpdating: updateUserMutation.isPending,
     isLoading: usersQuery.isLoading,
     createUser: createUserMutation.mutateAsync,
     deleteUser: deleteUserMutation.mutateAsync,

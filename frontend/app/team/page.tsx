@@ -28,14 +28,18 @@ import { roleLabel, TEAM_ROLE_OPTIONS } from "@/lib/roles";
 import type { User } from "@/types/user";
 import { createUserSchema, CreateUserFormData } from "@/schemas/user.schema";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
+import { EditMemberDialog, ResetPasswordDialog } from "./components/member-dialogs";
 import { useCallback, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import type { ColumnDef } from "@tanstack/react-table";
 
 export default function TeamPage() {
   const { user, register } = useAuth();
-  const { users, isLoading, deleteUser, isCreating, isDeleting } = useUsers();
+  const { users, isLoading, deleteUser, isCreating, isDeleting, updateUser, isUpdating } = useUsers();
+  const currentUserId = user?.id;
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [resettingUser, setResettingUser] = useState<User | null>(null);
 
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -79,8 +83,26 @@ export default function TeamPage() {
         header: () => <div className="text-right">Actions</div>,
         cell: ({ row }) => {
           const user = row.original;
+          // Akun owner (termasuk diri sendiri) tidak diubah dari sini; password sendiri lewat Ubah Password.
+          const editable = user.role !== "owner" && user.id !== currentUserId;
           return (
             <div className="flex items-center justify-end gap-1">
+              {editable && (
+                <>
+                  <Button variant="ghost" size="icon" aria-label={`Edit ${user.email}`} title="Edit" onClick={() => setEditingUser(user)}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Atur ulang password ${user.email}`}
+                    title="Atur Ulang Password"
+                    onClick={() => setResettingUser(user)}
+                  >
+                    <KeyRound className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
@@ -93,7 +115,7 @@ export default function TeamPage() {
         },
       },
     ],
-    [handleDelete],
+    [handleDelete, currentUserId],
   );
 
   const form = useForm<CreateUserFormData>({
@@ -233,6 +255,8 @@ export default function TeamPage() {
         description="Are you sure you want to delete this user? This action cannot be undone."
         loading={isDeleting}
       />
+      <EditMemberDialog member={editingUser} saving={isUpdating} onClose={() => setEditingUser(null)} onSave={updateUser} />
+      <ResetPasswordDialog member={resettingUser} saving={isUpdating} onClose={() => setResettingUser(null)} onSave={updateUser} />
     </SidebarProvider>
   );
 }
