@@ -21,7 +21,7 @@ const percentOf = (value: Prisma.Decimal, base: Prisma.Decimal) => (base.isZero(
  * Laporan Laba Rugi (basis kas):
  * - Pemasukan = pembayaran deal PAID dalam periode + transaksi Finance INCOME CONFIRMED.
  * - Pengeluaran = transaksi Finance EXPENSE CONFIRMED per kategori.
- * - Total Penjualan (Sales Order) = nilai Deal Won yang closing dalam periode, sebagai pembagi "% dari Penjualan".
+ * - Persentase tiap baris dihitung dari Total Pemasukan.
  * Filter Sales/Customer hanya berlaku untuk data deal; filter Rekening hanya untuk transaksi Finance.
  */
 export class FinanceProfitLossReportUseCase {
@@ -44,8 +44,7 @@ export class FinanceProfitLossReportUseCase {
     const paidFrom = new Date(filters.from.getTime() - JAKARTA_OFFSET_MS);
     const paidUntil = new Date(filters.to.getTime() + DAY_MS - JAKARTA_OFFSET_MS);
 
-    const wonStage = await this.prisma.stage.findFirst({ where: { tenantId, entityType: 'deal', isWonStage: true }, select: { id: true } });
-    const [payments, otherIncome, expenses, salesOrders, options] = await Promise.all([
+    const [payments, otherIncome, expenses, options] = await Promise.all([
       this.prisma.dealPayment.aggregate({
         where: { tenantId, status: 'PAID', paidAt: { gte: paidFrom, lt: paidUntil }, deal: dealScope },
         _sum: { amount: true },
@@ -53,13 +52,6 @@ export class FinanceProfitLossReportUseCase {
       }),
       this.prisma.financeTransaction.aggregate({ where: { ...finance, type: 'INCOME' }, _sum: { amount: true }, _count: { _all: true } }),
       this.prisma.financeTransaction.groupBy({ by: ['categoryId'], where: { ...finance, type: 'EXPENSE' }, _sum: { amount: true }, _count: { _all: true } }),
-      wonStage
-        ? this.prisma.lead.aggregate({
-            where: { ...dealScope, stageId: wonStage.id, closingDate: { gte: filters.from, lte: filters.to } },
-            _sum: { amount: true },
-            _count: { _all: true },
-          })
-        : Promise.resolve(null),
       this.options(tenantId),
     ]);
 
@@ -80,7 +72,6 @@ export class FinanceProfitLossReportUseCase {
       .sort((a, b) => b.total.comparedTo(a.total));
     const expenseTotal = expenseRows.reduce((sum, row) => sum.plus(row.total), ZERO);
     const expenseCount = expenseRows.reduce((sum, row) => sum + row.count, 0);
-    const salesTotal = salesOrders?._sum.amount ?? ZERO;
     const net = incomeTotal.minus(expenseTotal);
 
     return {
@@ -89,16 +80,15 @@ export class FinanceProfitLossReportUseCase {
         expense: { total: money(expenseTotal), count: expenseCount },
         net: money(net),
         margin: percentOf(net, incomeTotal),
-        salesOrder: { total: money(salesTotal), count: salesOrders?._count._all ?? 0 },
-        incomePercent: percentOf(incomeTotal, salesTotal),
-        expensePercent: percentOf(expenseTotal, salesTotal),
-        netPercent: percentOf(net, salesTotal),
+        incomePercent: percentOf(incomeTotal, incomeTotal),
+        expensePercent: percentOf(expenseTotal, incomeTotal),
+        netPercent: percentOf(net, incomeTotal),
       },
       income: [
-        { key: 'deal-payments', name: 'Penjualan (Pembayaran Deal)', total: money(paymentTotal), count: payments._count._all, percent: percentOf(paymentTotal, salesTotal) },
-        { key: 'other-income', name: 'Pemasukan Lain', total: money(otherIncomeTotal), count: otherIncome._count._all, percent: percentOf(otherIncomeTotal, salesTotal) },
+        { key: 'deal-payments', name: 'Penjualan (Pembayaran Deal)', total: money(paymentTotal), count: payments._count._all, percent: percentOf(paymentTotal, incomeTotal) },
+        { key: 'other-income', name: 'Pemasukan Lain', total: money(otherIncomeTotal), count: otherIncome._count._all, percent: percentOf(otherIncomeTotal, incomeTotal) },
       ],
-      expense: expenseRows.map((row) => ({ ...row, total: money(row.total), percent: percentOf(row.total, salesTotal) })),
+      expense: expenseRows.map((row) => ({ ...row, total: money(row.total), percent: percentOf(row.total, incomeTotal) })),
       options,
     };
   }

@@ -42,7 +42,6 @@ const amount = (value: string | number, negative = false) => {
   return negative || number < 0 ? `(${text})` : text;
 };
 const percent = (value: number) => `${PERCENT.format(value)}%`;
-const rupiah = (value: string) => `Rp ${NUMBER.format(Number(value))}`;
 
 type Group = "income" | "expense";
 type Line = { key: string; name: string; total: string; percent: number };
@@ -70,13 +69,12 @@ async function exportExcel(report: FinanceProfitLossReport, period: string, filt
     ["Total Pemasukan", summary.income.total, `${summary.income.count} transaksi`],
     ["Total Pengeluaran", summary.expense.total, `${summary.expense.count} transaksi`],
     ["Laba Bersih", summary.net, `Margin ${percent(summary.margin)}`],
-    ["Total Penjualan (Sales Order)", summary.salesOrder.total, `${summary.salesOrder.count} deal`],
   ] as const) {
     const row = sheet.addRow([label, Number(value), note]);
     row.getCell(2).numFmt = "#,##0;(#,##0)";
   }
   sheet.addRow([]);
-  const header = sheet.addRow(["Kategori", "Nominal (Rp)", "% dari Penjualan"]);
+  const header = sheet.addRow(["Kategori", "Nominal (Rp)", "% dari Pemasukan"]);
   header.font = { bold: true, color: { argb: "FFFFFFFF" } };
   header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2D86B9" } };
   const add = (label: string, value: number, share: number, bold = false) => {
@@ -278,11 +276,10 @@ export default function FinanceProfitLossPage() {
             </Popover>
           </FilterBar>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <SummaryCard label="Total Pemasukan" value={summary?.income.total} note={`${summary?.income.count ?? 0} Transaksi`} tone="success" loading={report.isLoading} />
             <SummaryCard label="Total Pengeluaran" value={summary?.expense.total} note={`${summary?.expense.count ?? 0} Transaksi`} tone="danger" loading={report.isLoading} />
             <SummaryCard label="Laba Bersih" value={summary?.net} note={`Margin ${percent(summary?.margin ?? 0)}`} tone="info" loading={report.isLoading} />
-            <SummaryCard label="Total Penjualan (Sales Order)" value={summary?.salesOrder.total} note={`${summary?.salesOrder.count ?? 0} Sales Order`} tone="info" loading={report.isLoading} />
           </div>
           <p className="-mt-2 text-xs text-ink-muted italic">
             Basis kas: Penjualan = pembayaran deal yang sudah lunas; Pemasukan Lain & Pengeluaran = transaksi kas & bank yang dikonfirmasi. Jangan mencatat ulang pembayaran deal sebagai
@@ -297,7 +294,7 @@ export default function FinanceProfitLossPage() {
                   <TableRow>
                     <TableHead className="text-xs tracking-wide uppercase">Kategori</TableHead>
                     <TableHead className="text-right text-xs tracking-wide uppercase">Nominal (Rp)</TableHead>
-                    <TableHead className="w-48 text-right text-xs tracking-wide uppercase">% dari Penjualan</TableHead>
+                    <TableHead className="w-48 text-right text-xs tracking-wide uppercase">% dari Pemasukan</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -331,7 +328,6 @@ export default function FinanceProfitLossPage() {
                 </TableBody>
               </Table>
             </div>
-            {summary && <p className="text-xs text-ink-muted">Total Penjualan (Sales Order) sebagai pembagi persentase: {rupiah(summary.salesOrder.total)}.</p>}
           </section>
         </main>
       </SidebarInset>

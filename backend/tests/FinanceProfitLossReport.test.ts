@@ -13,9 +13,8 @@ const filters = (over: Partial<FinanceProfitLossFilters> = {}): FinanceProfitLos
   ...over,
 });
 
-function setup(over: { wonStage?: unknown; sales?: unknown; payments?: bigint | null; salesTotal?: string | null } = {}) {
+function setup(over: { sales?: unknown; payments?: bigint | null } = {}) {
   const prisma: any = {
-    stage: { findFirst: fn(over.wonStage === undefined ? { id: 'won' } : over.wonStage) },
     dealPayment: { aggregate: fn({ _sum: { amount: over.payments === undefined ? 600n : over.payments }, _count: { _all: 2 } }) },
     financeTransaction: {
       aggregate: fn({ _sum: { amount: D('400') }, _count: { _all: 1 } }),
@@ -24,7 +23,6 @@ function setup(over: { wonStage?: unknown; sales?: unknown; payments?: bigint | 
         { categoryId: 'c-1', _sum: { amount: D('250') }, _count: { _all: 3 } },
       ]),
     },
-    lead: { aggregate: fn({ _sum: { amount: over.salesTotal === undefined ? D('2000') : over.salesTotal === null ? null : D(over.salesTotal) }, _count: { _all: 1 } }) },
     financeExpenseCategory: { findMany: fn([{ id: 'c-1', code: 'HPP', name: 'Pembelian Barang (HPP)' }]) },
     user: { findMany: fn([{ id: 'u-1', name: null, email: 's@x.id' }]), findFirst: fn(over.sales === undefined ? { id: 'u-1' } : over.sales) },
     customer: { findMany: fn([{ id: 'cu-1', firstName: 'Budi', lastName: 'S' }]), findFirst: fn({ id: 'cu-1' }) },
@@ -34,7 +32,7 @@ function setup(over: { wonStage?: unknown; sales?: unknown; payments?: bigint | 
 }
 
 describe('FinanceProfitLossReportUseCase', () => {
-  it('pemasukan = pembayaran deal + INCOME; pengeluaran per kategori; persentase dari penjualan', async () => {
+  it('pemasukan = pembayaran deal + INCOME; pengeluaran per kategori; persentase dari total pemasukan', async () => {
     const { useCase } = setup();
     const result = await useCase.report('t-1', filters());
     expect(result.summary).toEqual({
@@ -42,14 +40,13 @@ describe('FinanceProfitLossReportUseCase', () => {
       expense: { total: '300.00', count: 4 },
       net: '700.00',
       margin: 70,
-      salesOrder: { total: '2000.00', count: 1 },
-      incomePercent: 50,
-      expensePercent: 15,
-      netPercent: 35,
+      incomePercent: 100,
+      expensePercent: 30,
+      netPercent: 70,
     });
     expect(result.income.map((row) => [row.key, row.total, row.percent])).toEqual([
-      ['deal-payments', '600.00', 30],
-      ['other-income', '400.00', 20],
+      ['deal-payments', '600.00', 60],
+      ['other-income', '400.00', 40],
     ]);
     expect(result.expense.map((row) => [row.name, row.total, row.count])).toEqual([
       ['Pembelian Barang (HPP)', '250.00', 3],
@@ -65,14 +62,13 @@ describe('FinanceProfitLossReportUseCase', () => {
     expect(paymentWhere.deal).toEqual({ tenantId: 't-1', isDeal: true, assignedUserId: 'u-1', customerId: 'cu-1' });
     expect(paymentWhere.paidAt).toEqual({ gte: new Date('2026-11-30T17:00:00Z'), lt: new Date('2026-12-31T17:00:00Z') });
     expect(prisma.financeTransaction.aggregate.mock.calls[0][0].where).toMatchObject({ tenantId: 't-1', status: 'CONFIRMED', type: 'INCOME', accountId: 'a-1' });
-    expect(prisma.lead.aggregate.mock.calls[0][0].where).toMatchObject({ stageId: 'won', assignedUserId: 'u-1' });
   });
 
-  it('tanpa tahapan Won atau penjualan 0 → persentase 0', async () => {
-    const { prisma, useCase } = setup({ wonStage: null });
+  it('tanpa pemasukan → persentase 0', async () => {
+    const { prisma, useCase } = setup({ payments: null });
+    prisma.financeTransaction.aggregate.mockResolvedValue({ _sum: { amount: null }, _count: { _all: 0 } });
     const result = await useCase.report('t-1', filters());
-    expect(prisma.lead.aggregate).not.toHaveBeenCalled();
-    expect(result.summary.salesOrder).toEqual({ total: '0.00', count: 0 });
+    expect(result.summary.expensePercent).toBe(0);
     expect(result.income[0]!.percent).toBe(0);
   });
 

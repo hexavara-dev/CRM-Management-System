@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ArrowLeftToLine, ArrowRightToLine, CalendarDays, ChevronDown, Eye, Plus, Search, SlidersHorizontal, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ArrowLeftToLine, ArrowRightToLine, CalendarDays, ChevronDown, Eye, Minus, Plus, Search, SlidersHorizontal, Wallet, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { DateRange } from "react-day-picker";
@@ -230,14 +230,15 @@ export default function FinanceTransactionsPage() {
               </div>
               {canManage && (
                 <div className="flex flex-wrap gap-2">
-                  {tab === "INCOME" ? (
+                  {(tab === "ALL" || tab === "INCOME") && (
                     <Button type="button" size="action" onClick={() => setDialog({ type: "INCOME" })}>
                       <Plus className="size-4" />
                       Penerimaan Uang
                     </Button>
-                  ) : (
+                  )}
+                  {(tab === "ALL" || tab === "EXPENSE" || tab === "TRANSFER") && (
                     <Button type="button" size="action" onClick={() => setDialog({ type: "EXPENSE" })}>
-                      <Plus className="size-4" />
+                      <Minus className="size-4" />
                       Pengeluaran Uang
                     </Button>
                   )}

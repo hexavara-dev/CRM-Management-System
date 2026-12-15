@@ -32,7 +32,6 @@ export interface FinanceProfitLossReport {
     expense: Total;
     net: string;
     margin: number;
-    salesOrder: Total;
     incomePercent: number;
     expensePercent: number;
     netPercent: number;
