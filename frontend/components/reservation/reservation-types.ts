@@ -44,6 +44,8 @@ export type Reservation = {
   hierarchy: { id: string; name: string; type: string }[];
   /** Lead pemesan; null untuk reservasi lama yang dibuat sebelum terhubung ke leads. */
   leadId: string | null;
+  /** Reservasi otomatis milik Deal: status, unit, dan harga mengikuti Deal (ubah dari halaman Deal). */
+  fromDeal: boolean;
   customerEmail: string | null;
   customerPhone: string | null;
   expiresAt: string | null;

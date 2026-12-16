@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useEffect } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -299,7 +300,7 @@ export function ReservationDetailDialog({
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle>
-            {mode === "edit" ? "Ubah Reservasi" : "Detail Reservasi"}
+            {mode === "edit" && !reservation?.fromDeal ? "Ubah Reservasi" : "Detail Reservasi"}
           </DialogTitle>
           <DialogDescription>
             {reservation?.refCode ?? "Memuat data reservasi..."}
@@ -322,18 +323,29 @@ export function ReservationDetailDialog({
           </div>
         ) : !reservation ? (
           <p className="py-8 text-center text-sm">Reservasi tidak ditemukan.</p>
-        ) : mode === "detail" ? (
+        ) : mode === "detail" || reservation.fromDeal ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+              {reservation.fromDeal && (
+                <p className="mb-4 rounded-lg border border-brand-300 bg-primary-surface px-3 py-2 text-sm text-brand-700">
+                  Reservasi ini dibuat otomatis dari Deal. Unit, harga, dan statusnya mengikuti Deal, jadi perubahan dilakukan dari halaman Deal.
+                </p>
+              )}
               <Details reservation={reservation} />
             </div>
             <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-x-0 border-b-0 border-t px-6 py-4">
               <Button type="button" variant="outline" onClick={onClose}>
                 Tutup
               </Button>
-              <Button type="button" onClick={() => onModeChange("edit")}>
-                Ubah Reservasi
-              </Button>
+              {reservation.fromDeal && reservation.leadId ? (
+                <Button asChild>
+                  <Link href={`/deals/${reservation.leadId}`}>Buka Deal</Link>
+                </Button>
+              ) : (
+                <Button type="button" onClick={() => onModeChange("edit")}>
+                  Ubah Reservasi
+                </Button>
+              )}
             </DialogFooter>
           </>
         ) : (

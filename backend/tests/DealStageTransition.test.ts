@@ -54,6 +54,7 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     productUnit: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    reservation: { findFirst: jest.fn<(...args: any[]) => any>().mockResolvedValue(null), create: jest.fn<(...args: any[]) => any>().mockResolvedValue({ id: 'r-1' }), update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}), updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 0 }) },
     dealActivity: { create: jest.fn().mockResolvedValue({}) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };

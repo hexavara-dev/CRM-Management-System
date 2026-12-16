@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { MoreVertical } from "lucide-react";
+import Link from "next/link";
 import { TablePagination } from "@/components/ui/table-pagination";
 import type { Reservation, ReservationStatus } from "./reservation-types";
 
@@ -64,6 +65,15 @@ function SalesCell({ sales }: { sales: Reservation["sales"] }) {
   );
 }
 
+/** Penanda reservasi yang dibuat dan dikelola otomatis oleh Deal. */
+function DealBadge() {
+  return (
+    <Badge variant="outline" className="border-brand-300 bg-primary-surface text-brand-700" title="Status, unit, dan harga mengikuti Deal">
+      Dari Deal
+    </Badge>
+  );
+}
+
 function RowActions({ reservation, onDetail, onEdit }: { reservation: Reservation; onDetail: (reservation: Reservation) => void; onEdit: (reservation: Reservation) => void }) {
   const unit = reservation.unit;
   return (
@@ -84,7 +94,13 @@ function RowActions({ reservation, onDetail, onEdit }: { reservation: Reservatio
         <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
           <DropdownMenuGroup>
             <DropdownMenuItem onSelect={() => onDetail(reservation)}>Lihat detail</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onEdit(reservation)}>Ubah reservasi</DropdownMenuItem>
+            {reservation.fromDeal && reservation.leadId ? (
+              <DropdownMenuItem asChild>
+                <Link href={`/deals/${reservation.leadId}`}>Buka deal</Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={() => onEdit(reservation)}>Ubah reservasi</DropdownMenuItem>
+            )}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -203,7 +219,10 @@ export function ReservationTable({
                   <SalesCell sales={reservation.sales} />
                 </TableCell>
                 <TableCell className="px-3 py-2.5">
-                  <StatusBadge status={reservation.status} />
+                  <div className="flex flex-wrap items-center gap-1">
+                    <StatusBadge status={reservation.status} />
+                    {reservation.fromDeal && <DealBadge />}
+                  </div>
                 </TableCell>
                 <TableCell className="px-3 py-2.5">
                   <RowActions reservation={reservation} onDetail={onDetail} onEdit={onEdit} />
@@ -231,6 +250,7 @@ export function ReservationTable({
                     {reservation.unit}
                   </Badge>
                   <StatusBadge status={reservation.status} />
+                  {reservation.fromDeal && <DealBadge />}
                 </div>
                 <h2 className="mt-3 font-semibold text-navy-900">
                   {reservation.customer}

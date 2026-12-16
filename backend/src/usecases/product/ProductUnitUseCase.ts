@@ -13,6 +13,8 @@ export type UnitListFilters = {
   /** Location node; units of its descendants are included. */
   categoryId?: string;
   status?: ProductUnitStatus;
+  /** Sertakan juga unit yang sedang direservasi lead ini (dipakai saat lead dikonversi menjadi Deal). */
+  reservedForLeadId?: string;
 };
 
 export type UnitPhotoFilters = Pick<UnitListFilters, 'page' | 'limit' | 'search' | 'variantId'> & { typeVariantId?: string };
@@ -74,7 +76,16 @@ export class ProductUnitUseCase {
         in: await categoryWithDescendants(this.prisma, tenantId, filters.categoryId),
       };
     }
-    if (filters.status) where.status = filters.status;
+    if (filters.status && filters.reservedForLeadId) {
+      where.AND = [{
+        OR: [
+          { status: filters.status },
+          { reservations: { some: { tenantId, leadId: filters.reservedForLeadId, status: { in: ['ACTIVE', 'PAYMENT_PENDING'] } } } },
+        ],
+      }];
+    } else if (filters.status) {
+      where.status = filters.status;
+    }
 
     const [rows, total] = await Promise.all([
       this.prisma.productUnit.findMany({

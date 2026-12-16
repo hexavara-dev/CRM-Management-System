@@ -56,7 +56,17 @@ const reservationInclude = {
     },
   },
   sales: { select: { id: true, name: true, email: true } },
+  lead: { select: { isDeal: true, unitClaimed: true, unitId: true } },
 } as const satisfies Prisma.ReservationInclude;
+
+const HELD: ReservationStatus[] = ['ACTIVE', 'PAYMENT_PENDING', 'COMPLETED'];
+
+/** Reservasi yang sedang dipegang Deal: status & unitnya mengikuti Deal, jadi tidak diubah dari menu Reservasi. */
+function heldByDeal(row: { unitId: string; status: ReservationStatus; lead: { isDeal: boolean; unitClaimed: boolean; unitId: string | null } | null }) {
+  return Boolean(row.lead?.isDeal && row.lead.unitClaimed && row.lead.unitId === row.unitId && HELD.includes(row.status));
+}
+
+const HELD_BY_DEAL = 'Conflict: Reservasi ini mengikuti Deal. Ubah unit, harga, atau statusnya dari halaman Deal.';
 
 type ReservationWithRelations = Prisma.ReservationGetPayload<{
   include: typeof reservationInclude;
@@ -199,6 +209,7 @@ function responseOf(row: ReservationWithRelations) {
     },
     status: statusLabels[row.status],
     statusCode: row.status,
+    fromDeal: heldByDeal(row),
     period: periodOf(row.reservedAt),
     expiresAt: row.expiresAt,
     notes: row.notes,
@@ -431,9 +442,10 @@ export class ReservationUseCase {
     await this.prisma.$transaction(async (tx) => {
       const current = await tx.reservation.findFirst({
         where: { id, tenantId },
-        select: { id: true, unitId: true, status: true, price: true, leadId: true, reservedAt: true, expiresAt: true },
+        select: { id: true, unitId: true, status: true, price: true, leadId: true, reservedAt: true, expiresAt: true, lead: { select: { isDeal: true, unitClaimed: true, unitId: true } } },
       });
       if (!current) throw new Error(RESERVATION_NOT_FOUND);
+      if (heldByDeal(current)) throw new Error(HELD_BY_DEAL);
 
       // Lead hanya diperiksa bila diganti; pemesan disalin ulang dari lead baru.
       let customer: { leadId: string; customerName: string; customerEmail: string | null; customerPhone: string | null } | null = null;
