@@ -25,6 +25,11 @@ export const RELATION_FIELD_TYPES = [
   'LEAD_LABEL',
   'GENDER',
   'STAGE',
+  // Form Deal
+  'LEAD',
+  'UNIT',
+  'PAYMENT_METHOD',
+  'DEAL_STAGE',
 ] as const;
 
 /** Pengelompok field; tidak menyimpan data. */
@@ -88,13 +93,41 @@ export const SYSTEM_FIELDS = {
 export type SystemFieldKey = keyof typeof SYSTEM_FIELDS;
 export const SYSTEM_FIELD_KEYS = Object.keys(SYSTEM_FIELDS) as SystemFieldKey[];
 
-/** Kunci field yang tidak boleh dipakai custom field. */
-export const RESERVED_FIELD_KEYS = SYSTEM_FIELD_KEYS;
+/**
+ * Katalog field sistem form Deal. Field yang selalu ada dipakai logika Deal (reservasi unit, harga,
+ * evidence per jenis pembayaran, closing) sehingga tidak dapat dihapus; label dan urutannya dapat diatur.
+ */
+export const DEAL_SYSTEM_FIELDS = {
+  deal_lead: { label: 'Lead', type: 'LEAD', always: true, forceRequired: true },
+  deal_project: { label: 'Project', type: 'PROJECT', always: true, forceRequired: true },
+  deal_unit: { label: 'Unit / Properti', type: 'UNIT', always: true, forceRequired: true, requires: 'deal_project' },
+  deal_amount: { label: 'Harga Deal', type: 'CURRENCY', always: true, forceRequired: true },
+  /** Termasuk pilihan bank untuk KPR. */
+  deal_payment: { label: 'Jenis Pembayaran', type: 'PAYMENT_METHOD', always: true, forceRequired: true },
+  deal_closing: { label: 'Target Closing', type: 'DATE', always: true, forceRequired: true },
+  /** Tampilan saja: Deal baru selalu masuk tahapan default Deal. */
+  deal_stage: { label: 'Fase Deal', type: 'DEAL_STAGE', always: true },
+  deal_notes: { label: 'Catatan', type: 'TEXTAREA' },
+} as const satisfies Record<string, SystemDefinition>;
 
-const definitionOf = (key: SystemFieldKey): SystemDefinition => SYSTEM_FIELDS[key];
+export type DealSystemFieldKey = keyof typeof DEAL_SYSTEM_FIELDS;
+export const DEAL_SYSTEM_FIELD_KEYS = Object.keys(DEAL_SYSTEM_FIELDS) as DealSystemFieldKey[];
+export type AnySystemFieldKey = SystemFieldKey | DealSystemFieldKey;
+
+/** Form yang dikonfigurasi template. */
+export const FORM_ENTITIES = ['lead', 'deal'] as const;
+export type FormEntity = (typeof FORM_ENTITIES)[number];
+
+const CATALOGS: Record<FormEntity, Record<string, SystemDefinition>> = { lead: SYSTEM_FIELDS, deal: DEAL_SYSTEM_FIELDS };
+
+/** Kunci field yang tidak boleh dipakai custom field (milik form mana pun). */
+export const RESERVED_FIELD_KEYS: string[] = [...SYSTEM_FIELD_KEYS, ...DEAL_SYSTEM_FIELD_KEYS];
+
+const definitionOf = (key: AnySystemFieldKey): SystemDefinition =>
+  (SYSTEM_FIELDS as Record<string, SystemDefinition>)[key] ?? (DEAL_SYSTEM_FIELDS as Record<string, SystemDefinition>)[key]!;
 
 /** Bentuk field sistem dengan pengaturan bawaan. */
-export function systemField(key: SystemFieldKey): FormField {
+export function systemField(key: AnySystemFieldKey): FormField {
   const def = definitionOf(key);
   return {
     key,
@@ -115,13 +148,18 @@ export const STANDARD_FIELDS = {
   email: systemField('email'),
 };
 
-const LEADING_KEYS: SystemFieldKey[] = ['name', 'phone', 'email'];
-const TRAILING_KEYS: SystemFieldKey[] = SYSTEM_FIELD_KEYS.filter(
-  (key) => definitionOf(key).always && !LEADING_KEYS.includes(key)
-);
+const LEAD_LEADING_KEYS: SystemFieldKey[] = ['name', 'phone', 'email'];
+/** Field yang selalu ada tetapi tidak dikirim: ditambahkan di awal (leading) atau akhir (trailing). */
+const ORDER: Record<FormEntity, { leading: AnySystemFieldKey[]; trailing: AnySystemFieldKey[] }> = {
+  lead: {
+    leading: LEAD_LEADING_KEYS,
+    trailing: SYSTEM_FIELD_KEYS.filter((key) => definitionOf(key).always && !LEAD_LEADING_KEYS.includes(key)),
+  },
+  deal: { leading: DEAL_SYSTEM_FIELD_KEYS.filter((key) => definitionOf(key).always), trailing: [] },
+};
 
-const isSystemKey = (key: string | null | undefined): key is SystemFieldKey =>
-  !!key && Object.prototype.hasOwnProperty.call(SYSTEM_FIELDS, key);
+const isSystemKey = (key: string | null | undefined, entity: FormEntity = 'lead'): key is AnySystemFieldKey =>
+  !!key && Object.prototype.hasOwnProperty.call(CATALOGS[entity], key);
 
 const isRelationType = (type: string) => (RELATION_FIELD_TYPES as readonly string[]).includes(type);
 
@@ -140,9 +178,11 @@ export type FormTemplateInput = {
   isDefault?: boolean;
   showDealCreationOption?: boolean;
   fields?: FormFieldInput[];
+  /** Hanya saat membuat; default lead. */
+  entityType?: FormEntity;
 };
 
-export type FormTemplateFilters = { search?: string; isActive?: boolean; page: number; limit: number };
+export type FormTemplateFilters = { search?: string; isActive?: boolean; entity?: FormEntity; page: number; limit: number };
 
 export type Actor = { tenantId: string; userId: string };
 
@@ -171,13 +211,13 @@ export function fieldKeyOf(label: string) {
  * - Kunci custom field dari klien dipertahankan (agar field yang sama tetap terhubung
  *   antar-versi); kunci baru dibuat dari label dan dibuat unik.
  */
-export function assignFieldKeys(fields: FormFieldInput[]): FormField[] {
+export function assignFieldKeys(fields: FormFieldInput[], entity: FormEntity = 'lead'): FormField[] {
   const used = new Set<string>(RESERVED_FIELD_KEYS);
   const kept = fields.map((field) => field.key?.trim() || null);
-  const systemSeen = new Set<SystemFieldKey>();
+  const systemSeen = new Set<AnySystemFieldKey>();
   for (const [index, key] of kept.entries()) {
     if (!key) continue;
-    if (isSystemKey(key)) {
+    if (isSystemKey(key, entity)) {
       if (systemSeen.has(key)) throw new Error(`Invalid field key "${key}": it is duplicated`);
       systemSeen.add(key);
       continue;
@@ -189,7 +229,7 @@ export function assignFieldKeys(fields: FormFieldInput[]): FormField[] {
     used.add(key);
   }
   for (const key of systemSeen) {
-    const requires = definitionOf(key).requires as SystemFieldKey | undefined;
+    const requires = definitionOf(key).requires as AnySystemFieldKey | undefined;
     if (requires && !systemSeen.has(requires) && !definitionOf(requires).always) {
       throw new Error(`Invalid fields: ${key} requires ${requires}`);
     }
@@ -197,7 +237,7 @@ export function assignFieldKeys(fields: FormFieldInput[]): FormField[] {
 
   const result = fields.map((field, index): FormField => {
     let key = kept[index];
-    if (isSystemKey(key)) {
+    if (isSystemKey(key, entity)) {
       const base = systemField(key);
       return {
         ...base,
@@ -239,40 +279,44 @@ export function assignFieldKeys(fields: FormFieldInput[]): FormField[] {
       options: field.options,
     };
   });
-  const leading = LEADING_KEYS.filter((key) => !systemSeen.has(key)).map(systemField);
-  const trailing = TRAILING_KEYS.filter((key) => !systemSeen.has(key)).map(systemField);
+  const leading = ORDER[entity].leading.filter((key) => !systemSeen.has(key)).map(systemField);
+  const trailing = ORDER[entity].trailing.filter((key) => !systemSeen.has(key)).map(systemField);
   return [...leading, ...result, ...trailing];
 }
 
-const fieldsOf = (value: Prisma.JsonValue | undefined): FormField[] =>
+export const fieldsOf = (value: Prisma.JsonValue | undefined): FormField[] =>
   Array.isArray(value) ? (value as unknown as FormField[]) : [];
 
 /** Versi lama tanpa field yang selalu ada: ditambahkan di awal (standar) atau akhir (sistem). */
-const withStandardFields = (fields: FormField[]): FormField[] => [
-  ...LEADING_KEYS.filter((key) => !fields.some((f) => f.key === key)).map(systemField),
+export const withStandardFields = (fields: FormField[], entity: FormEntity = 'lead'): FormField[] => [
+  ...ORDER[entity].leading.filter((key) => !fields.some((f) => f.key === key)).map(systemField),
   ...fields,
-  ...TRAILING_KEYS.filter((key) => !fields.some((f) => f.key === key)).map(systemField),
+  ...ORDER[entity].trailing.filter((key) => !fields.some((f) => f.key === key)).map(systemField),
 ];
+
+/** Entity tersimpan; nilai lain dianggap lead (data lama). */
+export const entityOf = (value: string | null | undefined): FormEntity => (value === 'deal' ? 'deal' : 'lead');
 
 const isUniqueViolation = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
-/** Template form Lead milik satu company, dengan field yang disimpan per versi. */
+/** Template form Lead/Deal milik satu company, dengan field yang disimpan per versi. */
 export class LeadFormTemplateUseCase {
   constructor(private prisma: PrismaClient) {}
 
-  private async currentVersions(ids: (string | null)[]) {
+  private async currentVersions(ids: (string | null)[], entity: FormEntity) {
     const versionIds = ids.filter((id): id is string => !!id);
     if (versionIds.length === 0) return new Map<string, { version: number; isLocked: boolean; fields: FormField[] }>();
     const versions = await this.prisma.leadFormTemplateVersion.findMany({
       where: { id: { in: versionIds } },
       select: { id: true, version: true, isLocked: true, fields: true },
     });
-    return new Map(versions.map((v) => [v.id, { version: v.version, isLocked: v.isLocked, fields: withStandardFields(fieldsOf(v.fields)) }]));
+    return new Map(versions.map((v) => [v.id, { version: v.version, isLocked: v.isLocked, fields: withStandardFields(fieldsOf(v.fields), entity) }]));
   }
 
   async list(tenantId: string, filters: FormTemplateFilters) {
-    const where: Prisma.LeadFormTemplateWhereInput = { tenantId };
+    const entity = filters.entity ?? 'lead';
+    const where: Prisma.LeadFormTemplateWhereInput = { tenantId, entityType: entity };
     if (filters.search) where.name = { contains: filters.search };
     if (filters.isActive !== undefined) where.isActive = filters.isActive;
     const [rows, total] = await Promise.all([
@@ -285,7 +329,7 @@ export class LeadFormTemplateUseCase {
       }),
       this.prisma.leadFormTemplate.count({ where }),
     ]);
-    const versions = await this.currentVersions(rows.map((r) => r.currentVersionId));
+    const versions = await this.currentVersions(rows.map((r) => r.currentVersionId), entity);
     const data = rows.map((row) => {
       const current = row.currentVersionId ? versions.get(row.currentVersionId) : undefined;
       return {
@@ -294,12 +338,13 @@ export class LeadFormTemplateUseCase {
         description: row.description,
         icon: row.icon,
         color: row.color,
+        entityType: entity,
         isDefault: row.isDefault,
         isActive: row.isActive,
         showDealCreationOption: row.showDealCreationOption,
         version: current?.version ?? 1,
         // Termasuk field standar/sistem; section tidak dihitung.
-        fieldCount: (current?.fields ?? withStandardFields([])).filter(isDataField).length,
+        fieldCount: (current?.fields ?? withStandardFields([], entity)).filter(isDataField).length,
         updatedAt: row.updatedAt,
         updatedBy: row.updatedBy,
       };
@@ -321,9 +366,11 @@ export class LeadFormTemplateUseCase {
 
   async get(id: string, tenantId: string) {
     const template = await this.find(id, tenantId);
-    const current = (await this.currentVersions([template.currentVersionId])).get(template.currentVersionId ?? '');
+    const entity = entityOf(template.entityType);
+    const current = (await this.currentVersions([template.currentVersionId], entity)).get(template.currentVersionId ?? '');
     return {
       id: template.id,
+      entityType: entity,
       name: template.name,
       description: template.description,
       icon: template.icon,
@@ -339,7 +386,7 @@ export class LeadFormTemplateUseCase {
     };
   }
 
-  /** Semua versi template (terbaru dahulu) beserta jumlah Lead yang memakainya. */
+  /** Semua versi template (terbaru dahulu) beserta jumlah Lead/Deal yang memakainya. */
   async versions(id: string, tenantId: string) {
     const template = await this.find(id, tenantId);
     const rows = await this.prisma.leadFormTemplateVersion.findMany({
@@ -352,9 +399,10 @@ export class LeadFormTemplateUseCase {
         fields: true,
         createdAt: true,
         createdBy: userSelect,
-        _count: { select: { leads: true } },
+        _count: { select: { leads: true, deals: true } },
       },
     });
+    const entity = entityOf(template.entityType);
     return rows.map((row) => ({
       id: row.id,
       version: row.version,
@@ -363,46 +411,52 @@ export class LeadFormTemplateUseCase {
       createdAt: row.createdAt,
       createdBy: row.createdBy,
       leadCount: row._count.leads,
-      fields: withStandardFields(fieldsOf(row.fields)),
+      dealCount: row._count.deals,
+      /** Jumlah data yang memakai versi ini sesuai jenis template. */
+      usageCount: entity === 'deal' ? row._count.deals : row._count.leads,
+      fields: withStandardFields(fieldsOf(row.fields), entity),
     }));
   }
 
-  /** Nama unik per company; kolasi database tidak membedakan huruf besar/kecil. */
-  private async assertUniqueName(tenantId: string, name: string, exceptId?: string) {
+  /** Nama unik per company per entity; kolasi database tidak membedakan huruf besar/kecil. */
+  private async assertUniqueName(tenantId: string, entity: FormEntity, name: string, exceptId?: string) {
     const existing = await this.prisma.leadFormTemplate.findFirst({
-      where: { tenantId, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: { tenantId, entityType: entity, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
     if (existing) throw new Error(`Form template "${name}" already exists`);
   }
 
-  /** Melepas tanda default dari template lain milik company. */
-  private clearDefault(tx: Prisma.TransactionClient, tenantId: string, exceptId?: string) {
+  /** Melepas tanda default dari template lain milik company dengan entity yang sama. */
+  private clearDefault(tx: Prisma.TransactionClient, tenantId: string, entity: FormEntity, exceptId?: string) {
     return tx.leadFormTemplate.updateMany({
-      where: { tenantId, isDefault: true, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: { tenantId, entityType: entity, isDefault: true, ...(exceptId ? { id: { not: exceptId } } : {}) },
       data: { isDefault: false, defaultGuard: null },
     });
   }
 
   async create(actor: Actor, input: FormTemplateInput) {
     const name = input.name as string;
-    await this.assertUniqueName(actor.tenantId, name);
-    const fields = assignFieldKeys(input.fields ?? []);
+    const entity = input.entityType ?? 'lead';
+    await this.assertUniqueName(actor.tenantId, entity, name);
+    const fields = assignFieldKeys(input.fields ?? [], entity);
     const isDefault = input.isDefault ?? false;
     if (isDefault && input.isActive === false) throw new Error('Default form template must be active (conflict)');
 
     const created = await this.prisma.$transaction(async (tx) => {
-      if (isDefault) await this.clearDefault(tx, actor.tenantId);
+      if (isDefault) await this.clearDefault(tx, actor.tenantId, entity);
       const template = await tx.leadFormTemplate.create({
         data: {
           tenantId: actor.tenantId,
+          entityType: entity,
           name,
           description: input.description ?? null,
           icon: input.icon as string,
           color: (input.color as string).toUpperCase(),
           isActive: isDefault ? true : (input.isActive ?? true),
           isDefault,
-          showDealCreationOption: input.showDealCreationOption ?? false,
+          // Opsi buat Deal hanya untuk form Lead.
+          showDealCreationOption: entity === 'lead' ? (input.showDealCreationOption ?? false) : false,
           defaultGuard: isDefault ? DEFAULT_GUARD : null,
           updatedById: actor.userId,
         },
@@ -424,7 +478,8 @@ export class LeadFormTemplateUseCase {
 
   async update(id: string, actor: Actor, input: FormTemplateInput) {
     const template = await this.find(id, actor.tenantId);
-    if (input.name !== undefined) await this.assertUniqueName(actor.tenantId, input.name, id);
+    const entity = entityOf(template.entityType);
+    if (input.name !== undefined) await this.assertUniqueName(actor.tenantId, entity, input.name, id);
     if (input.isDefault === false && template.isDefault) {
       throw new Error('Choose another default form template instead of unsetting it (conflict)');
     }
@@ -432,7 +487,7 @@ export class LeadFormTemplateUseCase {
     if (willBeDefault && input.isActive === false) {
       throw new Error('Default form template cannot be deactivated (conflict)');
     }
-    const fields = input.fields !== undefined ? assignFieldKeys(input.fields) : undefined;
+    const fields = input.fields !== undefined ? assignFieldKeys(input.fields, entity) : undefined;
 
     const data: Prisma.LeadFormTemplateUncheckedUpdateInput = { updatedById: actor.userId };
     if (input.name !== undefined) data.name = input.name;
@@ -440,7 +495,7 @@ export class LeadFormTemplateUseCase {
     if (input.icon !== undefined) data.icon = input.icon;
     if (input.color !== undefined) data.color = input.color.toUpperCase();
     if (input.isActive !== undefined) data.isActive = input.isActive;
-    if (input.showDealCreationOption !== undefined) data.showDealCreationOption = input.showDealCreationOption;
+    if (input.showDealCreationOption !== undefined && entity === 'lead') data.showDealCreationOption = input.showDealCreationOption;
     if (input.isDefault && !template.isDefault) {
       data.isDefault = true;
       data.defaultGuard = DEFAULT_GUARD;
@@ -448,12 +503,12 @@ export class LeadFormTemplateUseCase {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      if (data.isDefault) await this.clearDefault(tx, actor.tenantId, id);
+      if (data.isDefault) await this.clearDefault(tx, actor.tenantId, entity, id);
       if (fields) {
         const current = template.currentVersionId
           ? await tx.leadFormTemplateVersion.findFirst({ where: { id: template.currentVersionId } })
           : null;
-        // Belum dipakai Lead: snapshot yang sama diperbarui. Syarat isLocked=false dicek ulang saat menulis,
+        // Belum dipakai Lead/Deal: snapshot yang sama diperbarui. Syarat isLocked=false dicek ulang saat menulis,
         // karena Lead bisa mengunci versi ini di antara pembacaan di atas dan penulisan ini.
         const updatedInPlace =
           current && !current.isLocked
@@ -465,7 +520,7 @@ export class LeadFormTemplateUseCase {
               ).count === 1
             : false;
         if (!updatedInPlace) {
-          // Sudah dipakai Lead: versi lama dipertahankan, perubahan menjadi versi baru.
+          // Sudah dipakai Lead/Deal: versi lama dipertahankan, perubahan menjadi versi baru.
           const last = await tx.leadFormTemplateVersion.findFirst({
             where: { templateId: id },
             orderBy: { version: 'desc' },
@@ -489,12 +544,12 @@ export class LeadFormTemplateUseCase {
   }
 
   /** Nama salinan yang belum dipakai: "X (Salinan)", "X (Salinan 2)", ... */
-  private async copyName(tenantId: string, name: string) {
+  private async copyName(tenantId: string, entity: FormEntity, name: string) {
     const base = `${name} (Salinan`.slice(0, 135);
     const taken = new Set(
       (
         await this.prisma.leadFormTemplate.findMany({
-          where: { tenantId, name: { startsWith: base } },
+          where: { tenantId, entityType: entity, name: { startsWith: base } },
           select: { name: true },
         })
       ).map((t) => t.name.toLowerCase()),
@@ -508,7 +563,8 @@ export class LeadFormTemplateUseCase {
   async duplicate(id: string, actor: Actor) {
     const source = await this.get(id, actor.tenantId);
     return this.create(actor, {
-      name: await this.copyName(actor.tenantId, source.name),
+      entityType: source.entityType,
+      name: await this.copyName(actor.tenantId, source.entityType, source.name),
       description: source.description,
       icon: source.icon,
       color: source.color,
@@ -526,7 +582,7 @@ export class LeadFormTemplateUseCase {
     if (template.isDefault) throw new Error('The default form template cannot be deleted (conflict)');
     const locked = await this.prisma.leadFormTemplateVersion.count({ where: { templateId: id, isLocked: true } });
     if (locked > 0) {
-      throw new Error('Form template is already used by leads and cannot be deleted; deactivate it instead (conflict)');
+      throw new Error('Form template is already used by leads or deals and cannot be deleted; deactivate it instead (conflict)');
     }
     await this.prisma.leadFormTemplate.delete({ where: { id } });
   }

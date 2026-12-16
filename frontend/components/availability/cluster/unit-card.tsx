@@ -14,13 +14,15 @@ export function ClusterUnitCard({
   clusterId: string;
 }) {
   const sold = unit.status === "sold";
+  const reserved = unit.status === "reserved";
+  const blocked = unit.status === "blocked";
   const typeLabel = unit.variant?.trim()
     ? `${formatUnitType(unit.type)} - ${unit.variant.trim()}`
     : formatUnitType(unit.type);
   return (
     <Link
       href={unitPath(availabilityId, clusterId, unit.id)}
-      className={`relative overflow-hidden rounded-xl border border-[#e6eaf0] text-left transition hover:-translate-y-0.5 hover:shadow-sm ${sold ? "unit-sold-pattern" : "bg-white"}`}
+      className={`relative overflow-hidden rounded-xl border border-[#e6eaf0] text-left transition hover:-translate-y-0.5 hover:shadow-sm ${sold ? "unit-sold-pattern" : reserved ? "unit-reserved-pattern border-[#fde2c8]" : blocked ? "unit-blocked-pattern border-[#dfe3ea]" : "bg-white"}`}
     >
       <div className="relative z-10 p-3.5">
         <div className="flex flex-wrap items-start gap-1.5">

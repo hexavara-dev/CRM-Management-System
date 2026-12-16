@@ -3,6 +3,8 @@
 import { Badge } from "@/components/ui/badge";
 import { usePathname } from "next/navigation";
 import { CostProjectNav, costProjectIdFromPath } from "@/components/CostProjectNav";
+import { TemplateNav } from "@/components/TemplateNav";
+import { templateCategoryIdFromPath } from "@/lib/template-sections";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +44,7 @@ import {
   XCircle,
   Settings2,
   ShieldCheck,
+  Layers,
   Sparkles,
   Tag,
   Users,
@@ -213,6 +216,7 @@ export const SUPER_ADMIN_MENU: MenuSection[] = [
       { title: "Kelola Company", url: "/admin/companies", icon: Building2, visible: true },
       { title: "User Management", url: "/admin/users", icon: UserCog, visible: true },
       { title: "Role & Permission", url: "/admin/permissions", icon: ShieldCheck, visible: true },
+      { title: "Kategori Bisnis", url: "/admin/business-categories", icon: Layers, visible: true },
     ],
   },
 ];
@@ -400,6 +404,8 @@ export function AppSidebar({
 
   const admin = isAdmin();
   const costProjectId = costProjectIdFromPath(pathname);
+  // Di halaman Atur Template, sidebar Super Admin berganti ke menu template kategori bisnis.
+  const templateCategoryId = authUser?.role === SUPER_ADMIN ? templateCategoryIdFromPath(pathname) : null;
   const menuSections = authUser?.role === SUPER_ADMIN ? SUPER_ADMIN_MENU : buildMenuSections(admin, authUser?.permissions);
 
   const handleLogout = () => {
@@ -433,7 +439,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        {costProjectId ? <CostProjectNav projectId={costProjectId} pathname={pathname} /> : menuSections.map(
+        {templateCategoryId ? <TemplateNav categoryId={templateCategoryId} pathname={pathname} /> : costProjectId ? <CostProjectNav projectId={costProjectId} pathname={pathname} /> : menuSections.map(
           (section) =>
             section.visible && (
               <SidebarGroup key={section.label ?? "primary"}>

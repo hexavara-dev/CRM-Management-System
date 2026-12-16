@@ -4,6 +4,7 @@ import { assertDealPrice, assertUnitSellable, lockDeal, syncDealUnit } from './d
 import type { IRepository } from '../../domain/repositories/IRepository.js';
 import type { CreateDealDTO, UpdateDealDTO } from '../../presentation/dtos/DealDTO.js';
 import { DEAL_LEAD_INCLUDE, dealLookup, presentDeal, restoredLeadState } from './dealLead.js';
+import { DealFormUseCase } from '../crm/DealFormUseCase.js';
 
 const publicUser = { id: true, name: true, email: true } as const;
 
@@ -255,7 +256,25 @@ export class DealUseCases {
     const data: Prisma.LeadUncheckedUpdateInput = {};
     const fields: (keyof UpdateDealDTO)[] = ['amount', 'assignedUserId', 'dealType', 'expectedAmount', 'currency', 'expectedClosingDate', 'unitId', 'paymentMethod', 'bankName', 'financingBankId'];
     for (const key of fields) if (dto[key] !== undefined) (data as Record<string, unknown>)[key] = dto[key];
-    if (dto.notes !== undefined) data.dealNotes = dto.notes;
+    if (this.prisma && (dto.customValues !== undefined || dto.notes !== undefined)) {
+      // Custom field dan Catatan mengikuti versi template Deal saat Deal dibuat.
+      const row = await this.prisma.lead.findFirst({
+        where: { id: String(beforeRow.id), tenantId },
+        select: { dealFormTemplateVersionId: true },
+      });
+      const form = await new DealFormUseCase(this.prisma).valuesForUpdate(
+        tenantId,
+        { dealFormTemplateVersionId: row?.dealFormTemplateVersionId ?? null },
+        { customValues: dto.customValues, notes: dto.notes },
+        actorId
+      );
+      if (form.customValues !== undefined) data.dealCustomValues = form.customValues as Prisma.InputJsonValue;
+      if ('notes' in form) data.dealNotes = form.notes;
+      // Deal lama tanpa versi: mulai memakai versi yang dipakai validasi ini.
+      if (!row?.dealFormTemplateVersionId) data.dealFormTemplateVersionId = form.versionId;
+    } else if (dto.notes !== undefined) {
+      data.dealNotes = dto.notes;
+    }
     if (dto.paymentMethod === 'CASH') {
       data.bankName = null;
       data.financingBankId = null;
@@ -270,7 +289,7 @@ export class DealUseCases {
     if (!this.prisma) return this.dealRepository.update(id, data);
     const changes: Record<string, { old: unknown; new: unknown }> = {};
     for (const [key, newValue] of Object.entries(data)) {
-      const apiKey = key === 'dealNotes' ? 'notes' : key;
+      const apiKey = key === 'dealNotes' ? 'notes' : key === 'dealCustomValues' ? 'customValues' : key;
       const oldValue = beforeRow[apiKey];
       if (oldValue !== newValue) changes[apiKey] = { old: oldValue ?? null, new: newValue ?? null };
     }

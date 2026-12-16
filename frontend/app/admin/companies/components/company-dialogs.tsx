@@ -12,6 +12,7 @@ import {
   type AdminCompanyDetail,
   type AdminCompanyUser,
   useAdminCompanies,
+  useBusinessCategories,
   useCreateCompany,
   useCreateCompanyUser,
   useRemoveCompanyLogo,
@@ -34,7 +35,7 @@ const phone = z.union([z.literal(""), z.string().trim().regex(/^[0-9+()\-\s]{6,3
 const address = z.string().trim().max(255, "Maksimal 255 karakter.");
 const profileFields = { email: companyEmail, phone, address };
 
-const companySchema = z.object({ name, ...profileFields, adminName: name, adminEmail: email, adminPassword: password });
+const companySchema = z.object({ name, ...profileFields, businessCategoryId: z.string(), adminName: name, adminEmail: email, adminPassword: password });
 const companyEditSchema = z.object({ name, ...profileFields, status: z.enum(["active", "inactive"]) });
 const userSchema = z.object({
   companyId: z.string().min(1, "Pilih company."),
@@ -45,6 +46,9 @@ const userSchema = z.object({
   status: z.enum(["active", "inactive"]),
 });
 const editSchema = z.object({ name, role, status: z.enum(["active", "inactive"]), password: z.union([z.literal(""), password]) });
+
+/** Nilai pilihan "tanpa kategori"; Select tidak menerima value kosong. */
+const NO_CATEGORY = "none";
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
 
@@ -144,12 +148,13 @@ export function EditCompanyDialog({ company, onClose }: { company: AdminCompanyD
 
 export function CreateCompanyDialog({ open, onOpenChange }: DialogProps) {
   const create = useCreateCompany();
+  const categories = useBusinessCategories();
   const form = useForm<z.infer<typeof companySchema>>({
     resolver: zodResolver(companySchema),
-    defaultValues: { name: "", email: "", phone: "", address: "", adminName: "", adminEmail: "", adminPassword: "" },
+    defaultValues: { name: "", email: "", phone: "", address: "", businessCategoryId: NO_CATEGORY, adminName: "", adminEmail: "", adminPassword: "" },
   });
-  const submit = form.handleSubmit(async (data) => {
-    await create.mutateAsync(data);
+  const submit = form.handleSubmit(async ({ businessCategoryId, ...data }) => {
+    await create.mutateAsync({ ...data, ...(businessCategoryId !== NO_CATEGORY ? { businessCategoryId } : {}) });
     form.reset();
     onOpenChange(false);
   });
@@ -159,12 +164,22 @@ export function CreateCompanyDialog({ open, onOpenChange }: DialogProps) {
         <DialogHeader>
           <DialogTitle>Tambah Company</DialogTitle>
           <DialogDescription>
-            Company baru dibuat beserta Admin Perusahaan pertamanya. Data bawaan (status, aktivitas, fasilitas, bank) ikut dibuat.
+            Company baru dibuat beserta Admin Perusahaan pertamanya. Konfigurasi disalin dari template kategori bisnis yang dipilih; tanpa kategori, dipakai data bawaan.
           </DialogDescription>
         </DialogHeader>
         <FormProvider {...form}>
           <form onSubmit={submit} className="grid gap-4">
             <FormInput name="name" label="Nama Company" placeholder="PT Contoh Properti" />
+            <FormSelect
+              name="businessCategoryId"
+              label="Kategori Bisnis"
+              placeholder="Pilih kategori bisnis"
+              isLoading={categories.isLoading}
+              options={[
+                { value: NO_CATEGORY, label: "Tanpa kategori (data bawaan)" },
+                ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name })),
+              ]}
+            />
             <CompanyProfileFields />
             <p className="-mb-2 text-sm font-semibold text-[#1f1f1f]">Admin Perusahaan</p>
             <FormInput name="adminName" label="Nama" placeholder="Nama admin" />

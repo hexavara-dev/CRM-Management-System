@@ -37,6 +37,7 @@ export type DealPayload = {
   bankName?: string | null;
   notes?: string | null;
   financingBankId?: string | null;
+  customValues?: Record<string, unknown>;
 };
 export type DealStageTransitionPayload = {
   id: string;

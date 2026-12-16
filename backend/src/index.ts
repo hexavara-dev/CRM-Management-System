@@ -93,6 +93,8 @@ import { LeadCampaignUseCase } from './usecases/crm/LeadCampaignUseCase.js';
 import { LeadCampaignController } from './presentation/controllers/LeadCampaignController.js';
 import { LeadFormSubmissionUseCase } from './usecases/crm/LeadFormSubmissionUseCase.js';
 import { LeadFormSubmissionController } from './presentation/controllers/LeadFormSubmissionController.js';
+import { DealFormUseCase } from './usecases/crm/DealFormUseCase.js';
+import { DealFormController } from './presentation/controllers/DealFormController.js';
 import { PipelineStageUseCase } from './usecases/crm/PipelineStageUseCase.js';
 import { PipelineStageController } from './presentation/controllers/PipelineStageController.js';
 import { LeadFormTemplateUseCase } from './usecases/crm/LeadFormTemplateUseCase.js';
@@ -110,7 +112,9 @@ import { CustomerProfileController } from './presentation/controllers/CustomerPr
 import { FinancingBankUseCase } from './usecases/deal/FinancingBankUseCase.js';
 import { FinancingBankController } from './presentation/controllers/FinancingBankController.js';
 import { SuperAdminController } from './presentation/controllers/SuperAdminController.js';
+import { BusinessCategoryController } from './presentation/controllers/BusinessCategoryController.js';
 import { SuperAdminUseCase } from './usecases/admin/SuperAdminUseCase.js';
+import { BusinessCategoryUseCase } from './usecases/admin/BusinessCategoryUseCase.js';
 import { AccessControlController } from './presentation/controllers/AccessControlController.js';
 import { AccessControlUseCase } from './usecases/access-control/AccessControlUseCase.js';
 import { RoleManagementController } from './presentation/controllers/RoleManagementController.js';
@@ -472,6 +476,13 @@ app.post('/api/admin/companies/:companyId/users', authMiddleware, superAdminOnly
 app.put('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.updateUser);
 app.delete('/api/admin/companies/:companyId/users/:userId', authMiddleware, superAdminOnly, superAdmin.deleteUser);
 
+// Kategori bisnis: company template per kategori, disalin ke company baru berkategori tersebut.
+const businessCategories = new BusinessCategoryController(new BusinessCategoryUseCase(prisma));
+app.get('/api/admin/business-categories', authMiddleware, superAdminOnly, businessCategories.list);
+app.post('/api/admin/business-categories', authMiddleware, superAdminOnly, businessCategories.create);
+app.put('/api/admin/business-categories/:id', authMiddleware, superAdminOnly, businessCategories.update);
+app.delete('/api/admin/business-categories/:id', authMiddleware, superAdminOnly, businessCategories.remove);
+
 // Access Control: owner mengatur permission khusus untuk user dalam company aktif.
 const accessControl = new AccessControlController(new AccessControlUseCase(prisma));
 const accessControlOwnerOnly = requireRole('owner');
@@ -707,6 +718,10 @@ app.delete('/api/lead-campaigns/:id', authMiddleware, requirePermission('crm-con
 const leadForm = new LeadFormSubmissionController(new LeadFormSubmissionUseCase(prisma));
 app.get('/api/lead-form', authMiddleware, leadForm.defaultForm);
 app.post('/api/lead-form/submissions', authMiddleware, dealDocumentUploads, leadForm.submit);
+// Form Tambah/Edit Deal dari template Deal (CRM Configuration → Form Template → Deals).
+const dealForm = new DealFormController(new DealFormUseCase(prisma));
+app.get('/api/deal-form', authMiddleware, requirePermission('deals.view'), dealForm.defaultForm);
+app.get('/api/deal/:id/form', authMiddleware, requirePermission('deals.view'), dealForm.dealForm);
 
 const leadActivityTypes = new LeadActivityTypeController(new LeadActivityTypeUseCase(prisma));
 app.get('/api/lead-activity-types', authMiddleware, leadActivityTypes.list);

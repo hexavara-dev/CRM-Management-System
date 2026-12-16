@@ -49,18 +49,18 @@ import {
   Type,
   Database,
 } from "lucide-react";
-import { AppSidebar } from "@/components/Sidebar";
-import { ConfigNavbar } from "../config-header";
+import { ConfigShell, useConfigHref } from "../config-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorText } from "@/components/ui/error-text";
 import { LabelText } from "@/components/ui/label-text";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import {
   CHOICE_TYPES,
-  SYSTEM_FIELD_KEYS,
+  FORM_ENTITY_LABEL,
+  systemKeysOf,
+  type FormEntity,
   isSystemKey,
   systemDefinition,
   systemField,
@@ -76,6 +76,7 @@ import { LEAD_LABEL_ICONS, LabelIcon } from "../leads-label/label-icons";
 import { Switch } from "../leads-label/toggle";
 import {
   ADD_LEAD_DIALOG_WIDTH,
+  DEFAULT_DEAL_TEMPLATE_FIELDS,
   DEFAULT_TEMPLATE_FIELDS,
   FULL_WIDTH_TYPES,
   FieldControl,
@@ -112,8 +113,8 @@ const TYPE_META = Object.fromEntries(PALETTE.map((p) => [p.type, p])) as Record<
   (typeof PALETTE)[number]
 >;
 
-/** Field sistem opsional yang dapat ditambahkan dari palet. */
-const OPTIONAL_SYSTEM_KEYS = SYSTEM_FIELD_KEYS.filter((key) => !systemDefinition(key).always);
+/** Field sistem opsional (per jenis form) yang dapat ditambahkan dari palet. */
+const optionalSystemKeys = (entity: FormEntity) => systemKeysOf(entity).filter((key) => !systemDefinition(key).always);
 
 const isSection = (field: { type: FormFieldType }) => field.type === "SECTION";
 const systemKeyOf = (field: { key?: string; standard?: boolean }) =>
@@ -379,8 +380,14 @@ function SectionSettings({ field, error, onChange }: { field: EditorField; error
 }
 
 /** Editor template form 3 kolom: informasi & palet, kanvas preview, pengaturan field. */
-export function TemplateEditor({ template, canWrite }: { template?: FormTemplate; canWrite: boolean }) {
+export function TemplateEditor({ template, canWrite, entity: newEntity = "lead" }: { template?: FormTemplate; canWrite: boolean; entity?: FormEntity }) {
   const router = useRouter();
+  const configHref = useConfigHref();
+  // Jenis form tidak berubah setelah dibuat; template baru mengikuti tab daftar.
+  const entity = template?.entityType ?? newEntity;
+  const noun = FORM_ENTITY_LABEL[entity];
+  const listUrl = entity === "deal" ? `${LIST_URL}?entity=deal` : LIST_URL;
+  const OPTIONAL_SYSTEM_KEYS = optionalSystemKeys(entity);
   const save = useSaveFormTemplate();
 
   const initialInfo = useMemo<Info>(
@@ -395,7 +402,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
     }),
     [template],
   );
-  const initialFields = useMemo(() => (template ? template.fields : DEFAULT_TEMPLATE_FIELDS).map(toEditor), [template]);
+  const initialFields = useMemo(() => (template ? template.fields : entity === "deal" ? DEFAULT_DEAL_TEMPLATE_FIELDS : DEFAULT_TEMPLATE_FIELDS).map(toEditor), [template, entity]);
   const [info, setInfo] = useState<Info>(initialInfo);
   const [fields, setFields] = useState<EditorField[]>(initialFields);
   const [selected, setSelected] = useState<string | null>(initialFields[0]?.uid ?? null);
@@ -494,7 +501,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
 
   const leave = () => {
     if (dirty && !window.confirm("Perubahan belum disimpan. Tinggalkan halaman ini?")) return;
-    router.push(LIST_URL);
+    router.push(configHref(listUrl));
   };
 
   const submit = async () => {
@@ -514,24 +521,22 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
           color: info.color.toUpperCase(),
           isActive: info.isActive,
           isDefault: info.isDefault,
-          showDealCreationOption: info.showDealCreationOption,
+          showDealCreationOption: entity === "lead" && info.showDealCreationOption,
           fields: fields.map(toField).map(toPayloadField),
+          ...(template ? {} : { entityType: entity }),
         },
       });
       saved.current = snapshot;
-      router.push(template ? LIST_URL : `${LIST_URL}/${result.id}`);
+      router.push(configHref(template ? listUrl : `${LIST_URL}/${result.id}`));
     } catch {
       // Pesan error ditampilkan oleh mutation.
     }
   };
 
-  const title = template ? "Edit Form Template" : "Tambah Form Template";
+  const title = `${template ? "Edit" : "Tambah"} Form Template ${noun}`;
 
   return (
-    <SidebarProvider className="overflow-hidden">
-      <AppSidebar />
-      <SidebarInset className="w-0">
-        <ConfigNavbar />
+    <ConfigShell>
         <div className="space-y-4 p-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-4">
@@ -540,7 +545,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
               </span>
               <div>
                 <h1 className="type-h3 text-[#1f1f1f]">{title}</h1>
-                <p className="text-sm text-[#475467]">Atur dan susun field pada form sesuai kebutuhan pengumpulan data Lead.</p>
+                <p className="text-sm text-[#475467]">{`Atur dan susun field pada form sesuai kebutuhan pengumpulan data ${noun}.`}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -564,8 +569,8 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
             <p className="flex items-start gap-2 rounded-lg bg-[#E5F1FA] px-3 py-2 text-sm text-[#1980C0]">
               <Info className="mt-0.5 size-4 shrink-0" />
               {template.versionLocked
-                ? `Versi ${template.version} sudah dipakai Lead. Menyimpan perubahan field akan membuat versi baru; Lead yang sudah ada tetap memakai versi ${template.version}.`
-                : `Versi ${template.version}. Belum dipakai Lead, perubahan field langsung memperbarui versi ini.`}
+                ? `Versi ${template.version} sudah dipakai ${noun}. Menyimpan perubahan field akan membuat versi baru; ${noun} yang sudah ada tetap memakai versi ${template.version}.`
+                : `Versi ${template.version}. Belum dipakai ${noun}, perubahan field langsung memperbarui versi ini.`}
             </p>
           )}
           {submitted && hasErrors(errors) && (
@@ -592,7 +597,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
                       <LabelText className="mb-1.5 block">
                         Nama Template <span className="text-[#D64545]">*</span>
                       </LabelText>
-                      <input value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} maxLength={150} placeholder="Contoh: Form Lead Properti" className={inputClass(shown.name)} />
+                      <input value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} maxLength={150} placeholder={`Contoh: Form ${noun} Properti`} className={inputClass(shown.name)} />
                       {shown.name && <ErrorText className="mt-1">{shown.name}</ErrorText>}
                     </div>
                     <div>
@@ -663,9 +668,10 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
                           <span className="text-sm text-[#1f1f1f]">Template default</span>
                         </div>
                         <p className="mt-1 text-xs text-[#6b6b6b]">
-                          {template?.isDefault ? "Untuk memindahkan, jadikan template lain sebagai default." : "Dipakai otomatis saat menambah Lead."}
+                          {template?.isDefault ? "Untuk memindahkan, jadikan template lain sebagai default." : `Dipakai otomatis saat menambah ${noun}.`}
                         </p>
                       </div>
+                      {entity === "lead" && (
                       <div className="border-t border-[#EAECF0] pt-3">
                         <div className="flex items-center gap-3">
                           <Switch
@@ -680,6 +686,7 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
                           Menampilkan checkbox di footer Add Lead untuk membuka form Deal setelah Lead berhasil disimpan.
                         </p>
                       </div>
+                      )}
                     </div>
                   </fieldset>
                 ) : (
@@ -950,17 +957,16 @@ export function TemplateEditor({ template, canWrite }: { template?: FormTemplate
             </Card>
           </div>
         </div>
-      </SidebarInset>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className={cn("max-h-[90vh] gap-5 overflow-y-auto p-4 sm:p-6", ADD_LEAD_DIALOG_WIDTH)}>
           <DialogHeader>
             <DialogTitle>Preview Form</DialogTitle>
-            <DialogDescription>Tampilan form saat sales menambah Lead (belum disimpan).</DialogDescription>
+            <DialogDescription>{`Tampilan form saat sales menambah ${noun} (belum disimpan).`}</DialogDescription>
           </DialogHeader>
           <FormPreview title={info.name.trim() || "Nama template"} fields={fields.map(toField)} />
         </DialogContent>
       </Dialog>
-    </SidebarProvider>
+    </ConfigShell>
   );
 }

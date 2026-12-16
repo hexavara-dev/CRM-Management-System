@@ -7,6 +7,8 @@ import { isCostOnlyRole } from '../../usecases/auth/defaultRolePermissions.js';
 const SUPER_ADMIN = 'super_admin';
 /** Cookie berisi id company yang sedang dibuka super admin. */
 export const ACT_AS_COOKIE = 'actAsCompany';
+/** Header berisi id company template yang sedang diatur super admin (huruf kecil, sesuai req.headers). */
+export const TEMPLATE_HEADER = 'x-template-company';
 
 export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
   req: Request,
@@ -77,10 +79,22 @@ export const createAuthMiddleware = (prismaClient: PrismaClient) => async (
     // Super admin bisa membuka company lain (cookie actAsCompany) dengan hak Admin Perusahaan.
     // Hanya berlaku untuk akun super_admin; role asli tetap tersedia lewat superAdmin.
     if (user.role === SUPER_ADMIN) {
+      // Halaman "Atur Template" mengirim header ini; hanya company template kategori bisnis yang bisa dibuka.
+      const templateHeader = req.headers[TEMPLATE_HEADER];
+      if (templateHeader !== undefined) {
+        const templateId = Array.isArray(templateHeader) ? undefined : templateHeader;
+        const template = templateId && /^[0-9a-f-]{36}$/i.test(templateId)
+          ? await prismaClient.company.findFirst({ where: { id: templateId, isTemplate: true }, select: { id: true } })
+          : null;
+        if (!template) return res.status(404).json({ error: 'Template kategori bisnis tidak ditemukan.' });
+        (req as any).user = { userId: user.id, tenantId: template.id, role: 'owner', superAdmin: true, actingAs: template.id, template: true };
+        return next();
+      }
       const companyId = cookieValue(ACT_AS_COOKIE);
       if (companyId && /^[0-9a-f-]{36}$/i.test(companyId)) {
+        // Template tidak dibuka lewat "Buka Company", hanya lewat halaman Atur Template.
         const company = await prismaClient.company.findFirst({
-          where: { id: companyId, users: { none: { role: SUPER_ADMIN } } },
+          where: { id: companyId, isTemplate: false, users: { none: { role: SUPER_ADMIN } } },
           select: { id: true },
         });
         if (!company) return res.status(404).json({ error: 'Company yang dibuka tidak ditemukan.' });
@@ -131,8 +145,9 @@ export const requireManagedCompany = async (req: Request, res: Response, next: N
     return res.status(400).json({ error: 'companyId tidak valid.' });
   }
   try {
+    // Company template kategori bisnis tidak dikelola dari sini (dibuka lewat "Atur Template").
     const company = await prisma.company.findFirst({
-      where: { id: companyId, users: { none: { role: SUPER_ADMIN } } },
+      where: { id: companyId, isTemplate: false, users: { none: { role: SUPER_ADMIN } } },
       select: { id: true },
     });
     if (!company) return res.status(404).json({ error: 'Company tidak ditemukan.' });

@@ -27,7 +27,12 @@ export type RelationFieldType =
   | "USER"
   | "LEAD_LABEL"
   | "GENDER"
-  | "STAGE";
+  | "STAGE"
+  // Form Deal
+  | "LEAD"
+  | "UNIT"
+  | "PAYMENT_METHOD"
+  | "DEAL_STAGE";
 
 export type FormFieldType = CustomFieldType | RelationFieldType | "SECTION";
 
@@ -100,13 +105,38 @@ export const SYSTEM_FIELDS = {
   lead_stage: { label: "Tahapan Pipeline", type: "STAGE", source: "Pipeline Leads (kosong = tahapan default)" },
 } satisfies Record<string, SystemFieldDefinition>;
 
-export type SystemFieldKey = keyof typeof SYSTEM_FIELDS;
-export const SYSTEM_FIELD_KEYS = Object.keys(SYSTEM_FIELDS) as SystemFieldKey[];
+/** Sama dengan DEAL_SYSTEM_FIELDS di backend. Field yang selalu ada dipakai logika Deal dan tidak dapat dihapus. */
+export const DEAL_SYSTEM_FIELDS = {
+  deal_lead: { label: "Lead", type: "LEAD", always: true, forceRequired: true, source: "Lead yang belum menjadi Deal" },
+  deal_project: { label: "Project", type: "PROJECT", always: true, forceRequired: true, source: "Product Management" },
+  deal_unit: { label: "Unit / Properti", type: "UNIT", always: true, forceRequired: true, requires: "deal_project", source: "Unit tersedia dari project yang dipilih" },
+  deal_amount: { label: "Harga Deal", type: "CURRENCY", always: true, forceRequired: true, source: "Data Deal (minimal harga resmi unit)" },
+  deal_payment: { label: "Jenis Pembayaran", type: "PAYMENT_METHOD", always: true, forceRequired: true, source: "Tunai / KPR / KPR Syariah (+ bank untuk KPR)" },
+  deal_closing: { label: "Target Closing", type: "DATE", always: true, forceRequired: true, source: "Data Deal" },
+  deal_stage: { label: "Fase Deal", type: "DEAL_STAGE", always: true, source: "Pipeline Deals (selalu tahapan pertama)" },
+  deal_notes: { label: "Catatan", type: "TEXTAREA", source: "Data Deal" },
+} satisfies Record<string, SystemFieldDefinition>;
+
+export type LeadSystemFieldKey = keyof typeof SYSTEM_FIELDS;
+export type DealSystemFieldKey = keyof typeof DEAL_SYSTEM_FIELDS;
+export type SystemFieldKey = LeadSystemFieldKey | DealSystemFieldKey;
+/** Field sistem form Lead. */
+export const SYSTEM_FIELD_KEYS = Object.keys(SYSTEM_FIELDS) as LeadSystemFieldKey[];
+export const DEAL_SYSTEM_FIELD_KEYS = Object.keys(DEAL_SYSTEM_FIELDS) as DealSystemFieldKey[];
+
+/** Form yang dikonfigurasi template. */
+export type FormEntity = "lead" | "deal";
+export const FORM_ENTITY_LABEL: Record<FormEntity, string> = { lead: "Lead", deal: "Deal" };
+/** Nilai `?entity=` di URL; selain deal dianggap lead. */
+export const entityParam = (value: string | null | undefined): FormEntity => (value === "deal" ? "deal" : "lead");
+export const systemKeysOf = (entity: FormEntity): SystemFieldKey[] => (entity === "deal" ? DEAL_SYSTEM_FIELD_KEYS : SYSTEM_FIELD_KEYS);
+
+const ALL_SYSTEM_FIELDS: Record<string, SystemFieldDefinition> = { ...SYSTEM_FIELDS, ...DEAL_SYSTEM_FIELDS };
 
 export const isSystemKey = (key: string | undefined | null): key is SystemFieldKey =>
-  !!key && Object.prototype.hasOwnProperty.call(SYSTEM_FIELDS, key);
+  !!key && Object.prototype.hasOwnProperty.call(ALL_SYSTEM_FIELDS, key);
 
-export const systemDefinition = (key: SystemFieldKey): SystemFieldDefinition => SYSTEM_FIELDS[key];
+export const systemDefinition = (key: SystemFieldKey): SystemFieldDefinition => ALL_SYSTEM_FIELDS[key]!;
 
 /** Field sistem dengan pengaturan bawaan. */
 export function systemField(key: SystemFieldKey): FormField {
@@ -127,6 +157,7 @@ type UserRef = { id: string; name: string | null } | null;
 
 export interface FormTemplateSummary {
   id: string;
+  entityType: FormEntity;
   name: string;
   description: string | null;
   icon: string;
@@ -151,7 +182,7 @@ export interface FormTemplateList {
 }
 
 export type FormTemplateStatus = "active" | "inactive";
-export type FormTemplateFilters = { search?: string; status?: FormTemplateStatus; page: number; limit: number };
+export type FormTemplateFilters = { entity: FormEntity; search?: string; status?: FormTemplateStatus; page: number; limit: number };
 
 export type FormTemplatePayload = {
   name: string;
@@ -162,6 +193,8 @@ export type FormTemplatePayload = {
   isDefault: boolean;
   showDealCreationOption: boolean;
   fields: FormField[];
+  /** Hanya saat membuat template. */
+  entityType?: FormEntity;
 };
 
 const KEY = "form-templates";
@@ -197,6 +230,9 @@ export interface FormTemplateVersion {
   createdAt: string;
   createdBy: { id: string; name: string | null } | null;
   leadCount: number;
+  dealCount: number;
+  /** Jumlah Lead/Deal yang memakai versi ini sesuai jenis template. */
+  usageCount: number;
   fields: FormField[];
 }
 

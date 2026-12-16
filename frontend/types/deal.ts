@@ -21,6 +21,9 @@ export interface Deal {
   lostReason?: string | null;
   lostNotes?: string | null;
   notes?: string | null;
+  /** Versi template Deal saat Deal dibuat dan isian field tambahannya. */
+  formTemplateVersionId?: string | null;
+  customValues?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt?: string;
   confirmedAt?: string | null;

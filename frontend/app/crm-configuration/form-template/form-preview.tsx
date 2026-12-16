@@ -38,6 +38,20 @@ export const DEFAULT_TEMPLATE_FIELDS: FormField[] = [
   systemField("lead_temperature"),
 ];
 
+/** Susunan awal template Deal baru; sama dengan form Tambah Deal standar (STANDARD_DEAL_FORM di backend). */
+export const DEFAULT_DEAL_TEMPLATE_FIELDS: FormField[] = [
+  section("section_pilih_lead", "Pilih Lead", "user"),
+  systemField("deal_lead"),
+  section("section_informasi_deal", "Informasi Deal", "file-text"),
+  systemField("deal_project"),
+  systemField("deal_unit"),
+  systemField("deal_amount"),
+  systemField("deal_payment"),
+  systemField("deal_closing"),
+  systemField("deal_stage"),
+  systemField("deal_notes"),
+];
+
 /** Tipe yang memakai lebar penuh di form dua kolom. */
 export const FULL_WIDTH_TYPES: FormFieldType[] = ["TEXTAREA", "MULTISELECT", "RADIO", "SECTION"];
 
@@ -69,6 +83,10 @@ const RELATION_PLACEHOLDERS: Partial<Record<FormFieldType, string>> = {
   LEAD_LABEL: "Pilih satu atau beberapa label",
   GENDER: "Pilih jenis kelamin",
   STAGE: "Tahapan default",
+  LEAD: "Pilih Lead",
+  UNIT: "Pilih unit dari project",
+  PAYMENT_METHOD: "Tunai / KPR / KPR Syariah",
+  DEAL_STAGE: "Tahapan pertama Deal (otomatis)",
 };
 
 // Satu baris; teks yang terlalu panjang terpotong agar tinggi kontrol tetap.

@@ -1,10 +1,17 @@
 import axios, { AxiosError } from "axios";
 import { UninterceptedApiError } from "@/types/api";
 import { apiErrorMessage } from "@/lib/api-error";
+import { getTemplateScope, TEMPLATE_HEADER, usesTemplateScope } from "@/lib/template-scope";
 
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL_DEV || "http://localhost:3000",
   withCredentials: true,
+});
+
+api.interceptors.request.use((config) => {
+  const templateId = getTemplateScope();
+  if (templateId && usesTemplateScope(config.url)) config.headers.set(TEMPLATE_HEADER, templateId);
+  return config;
 });
 
 api.interceptors.response.use(

@@ -76,10 +76,11 @@ export default function AdminCompaniesPage() {
               </div>
             ) : (
               <div className={cn("overflow-x-auto rounded-xl border border-[#E4E4E7]", companies.isFetching && "opacity-70")}>
-                <Table className="min-w-[720px]">
+                <Table className="min-w-[840px]">
                   <TableHeader>
                     <TableRow className="bg-[#F8FAFC]">
                       <TableHead>Nama Company</TableHead>
+                      <TableHead>Kategori Bisnis</TableHead>
                       <TableHead className="text-right">Admin Perusahaan</TableHead>
                       <TableHead className="text-right">Sales</TableHead>
                       <TableHead>Status</TableHead>
@@ -99,6 +100,7 @@ export default function AdminCompaniesPage() {
                             </span>
                           </span>
                         </TableCell>
+                        <TableCell className="text-sm">{company.businessCategory?.name ?? <span className="text-muted-foreground">—</span>}</TableCell>
                         <TableCell className="text-right">{company.adminCount}</TableCell>
                         <TableCell className="text-right">{company.salesCount}</TableCell>
                         <TableCell>

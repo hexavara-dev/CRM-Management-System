@@ -8,7 +8,7 @@ import { LabelIcon } from "../leads-label/label-icons";
 import { ADD_LEAD_DIALOG_WIDTH, FormPreview } from "./form-preview";
 import { cn } from "@/lib/utils";
 
-/** Pratinjau form sebuah template seperti yang dilihat sales saat menambah Lead. */
+/** Pratinjau form sebuah template seperti yang dilihat sales saat menambah Lead/Deal. */
 export function PreviewDialog({ id, onOpenChange }: { id?: string; onOpenChange: (open: boolean) => void }) {
   const template = useFormTemplate(id);
   const data = template.data;
@@ -20,7 +20,7 @@ export function PreviewDialog({ id, onOpenChange }: { id?: string; onOpenChange:
           <div>
             <DialogTitle>{data?.name ?? "Preview Template"}</DialogTitle>
             <DialogDescription>
-              {data ? `Preview form Add Lead · Versi ${data.version}` : "Memuat template"}
+              {data ? `Preview form ${data.entityType === "deal" ? "Tambah Deal" : "Add Lead"} · Versi ${data.version}` : "Memuat template"}
             </DialogDescription>
           </div>
         </DialogHeader>

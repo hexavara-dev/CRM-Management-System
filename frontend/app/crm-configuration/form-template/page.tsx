@@ -1,15 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Copy, Eye, FileText, History, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { AppSidebar } from "@/components/Sidebar";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight, Copy, Eye, FileText, Handshake, History, Info, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -17,13 +16,16 @@ import {
   useDeleteFormTemplate,
   useDuplicateFormTemplate,
   useFormTemplates,
+  entityParam,
+  FORM_ENTITY_LABEL,
+  type FormEntity,
   type FormTemplateStatus,
   type FormTemplateSummary,
 } from "@/hooks/use-form-templates";
 import { errorMessage } from "@/hooks/use-projects";
 import { pageItems } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { ConfigHeader, ConfigNavbar } from "../config-header";
+import { ConfigHeader, ConfigShell, useConfigHref } from "../config-header";
 import { LabelIcon } from "../leads-label/label-icons";
 import { PreviewDialog } from "./preview-dialog";
 import { VersionsDialog } from "./versions-dialog";
@@ -39,7 +41,38 @@ const formatDateTime = (value: string) => {
   return `${day}, ${time.replace(".", ":")}`;
 };
 
+/** Tab jenis form; disimpan di URL agar kembali ke tab yang sama setelah menyimpan template. */
+const ENTITY_TABS: { value: FormEntity; label: string; icon: typeof UserPlus; info: string }[] = [
+  {
+    value: "lead",
+    label: "Leads",
+    icon: UserPlus,
+    info: "Template form (custom field) yang digunakan saat menambah Lead. Field standar seperti Nama, Nomor HP, dan Email sudah tersedia secara default.",
+  },
+  {
+    value: "deal",
+    label: "Deals",
+    icon: Handshake,
+    info: "Template form yang digunakan saat menambah dan mengedit Deal. Field Lead, Project, Unit, Harga, Jenis Pembayaran, dan Target Closing selalu ada; Dokumen Persyaratan mengikuti evidence tahapan pertama Deal.",
+  },
+];
+
+
 export default function FormTemplatePage() {
+  return (
+    <Suspense>
+      <FormTemplateList />
+    </Suspense>
+  );
+}
+
+function FormTemplateList() {
+  const configHref = useConfigHref();
+  const router = useRouter();
+  const pathname = usePathname();
+  const entity = entityParam(useSearchParams().get("entity"));
+  const entityTab = ENTITY_TABS.find((tab) => tab.value === entity)!;
+  const noun = FORM_ENTITY_LABEL[entity];
   const { user } = useAuth();
   const canWrite = user?.role === "owner";
 
@@ -53,7 +86,11 @@ export default function FormTemplatePage() {
   const [copying, setCopying] = useState<FormTemplateSummary>();
   const search = useDebouncedValue(query.trim());
 
-  const templates = useFormTemplates({ search, status, page, limit });
+  const templates = useFormTemplates({ entity, search, status, page, limit });
+  const switchEntity = (next: FormEntity) => {
+    setPage(1);
+    router.replace(next === "lead" ? pathname : `${pathname}?entity=${next}`);
+  };
   const duplicate = useDuplicateFormTemplate();
   const remove = useDeleteFormTemplate();
 
@@ -64,21 +101,34 @@ export default function FormTemplatePage() {
   const filtered = !!search || !!status;
 
   return (
-    <SidebarProvider className="overflow-hidden lg:h-svh">
-      <AppSidebar />
-      <SidebarInset className="w-0 lg:min-h-0">
-        <ConfigNavbar />
+    <ConfigShell fill>
         <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-          <ConfigHeader icon={FileText} description="Kelola template form untuk pengumpulan data Lead sesuai kebutuhan bisnis." />
+          <ConfigHeader icon={FileText} description="Kelola template form untuk pengumpulan data Lead dan Deal sesuai kebutuhan bisnis." />
+
+          <div className="flex gap-2" role="tablist" aria-label="Jenis form">
+            {ENTITY_TABS.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={entity === value}
+                onClick={() => switchEntity(value)}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors",
+                  entity === value ? "border-[#1980C0] bg-white text-[#1980C0]" : "border-transparent bg-[#F3F4F6] text-[#4f4f4f] hover:bg-[#E9E8EC]",
+                )}
+              >
+                <Icon className="size-4" />
+                {label}
+              </button>
+            ))}
+          </div>
 
           <div className="flex gap-3 rounded-xl border border-[#1980C0]/20 bg-[#E5F1FA]/60 p-4">
             <Info className="mt-0.5 size-5 shrink-0 text-[#1980C0]" />
             <div>
-              <p className="font-semibold text-[#1f1f1f]">Form Template</p>
-              <p className="text-sm text-[#475467]">
-                Buat dan kelola template form (custom field) yang digunakan saat menambah Lead. Field standar seperti
-                Nama, Nomor HP, dan Email sudah tersedia secara default.
-              </p>
+              <p className="font-semibold text-[#1f1f1f]">Form Template {entityTab.label}</p>
+              <p className="text-sm text-[#475467]">{entityTab.info}</p>
             </div>
           </div>
 
@@ -117,7 +167,7 @@ export default function FormTemplatePage() {
               </div>
               {canWrite && (
                 <Button asChild className="h-10 bg-[#1980C0] px-5 text-white hover:bg-[#166ea6]">
-                  <Link href="/crm-configuration/form-template/new">
+                  <Link href={configHref(`/crm-configuration/form-template/new${entity === "deal" ? "?entity=deal" : ""}`)}>
                     <Plus className="size-4" />
                     Tambah Template
                   </Link>
@@ -194,7 +244,7 @@ export default function FormTemplatePage() {
                             {canWrite && (
                               <>
                                 <Button asChild variant="ghost" size="icon-sm" aria-label={`Edit ${template.name}`}>
-                                  <Link href={`/crm-configuration/form-template/${template.id}`}>
+                                  <Link href={configHref(`/crm-configuration/form-template/${template.id}`)}>
                                     <Pencil className="size-4" />
                                   </Link>
                                 </Button>
@@ -288,7 +338,6 @@ export default function FormTemplatePage() {
             </div>
           </section>
         </div>
-      </SidebarInset>
 
       <PreviewDialog id={previewId} onOpenChange={(open) => !open && setPreviewId(undefined)} />
       <VersionsDialog id={versionsId} onOpenChange={(open) => !open && setVersionsId(undefined)} />
@@ -319,11 +368,11 @@ export default function FormTemplatePage() {
         title="Hapus template?"
         description={
           deleting
-            ? `"${deleting.name}" beserta field-nya akan dihapus permanen. Template yang sudah dipakai Lead tidak dapat dihapus; nonaktifkan saja.`
+            ? `"${deleting.name}" beserta field-nya akan dihapus permanen. Template yang sudah dipakai ${noun} tidak dapat dihapus; nonaktifkan saja.`
             : ""
         }
         loading={remove.isPending}
       />
-    </SidebarProvider>
+    </ConfigShell>
   );
 }

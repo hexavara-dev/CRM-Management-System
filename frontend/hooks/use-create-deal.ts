@@ -23,6 +23,8 @@ export type CreateDealPayload = {
   financingBankId: string | null;
   expectedClosingDate: string;
   notes: string | null;
+  templateVersionId?: string;
+  customValues?: Record<string, unknown>;
 };
 
 type LeadOptionPage = { data: DealLeadOption[]; meta: { totalPages: number } };
@@ -66,6 +68,8 @@ const AFFECTED = [
   "availability-unit",
   "unit-price-projects",
   "unit-price-project",
+  // Versi template Deal terkunci setelah dipakai.
+  "form-templates",
 ];
 
 export function invalidateDealData(queryClient: QueryClient) {

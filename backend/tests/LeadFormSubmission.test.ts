@@ -107,7 +107,7 @@ describe('LeadFormSubmissionUseCase', () => {
     expect(form).toMatchObject({ templateId: 'tpl-1', versionId: 'v-1', version: 1 });
     expect(form.fields.map((f) => f.key)).toEqual(['name', 'phone', 'email', 'catatan', 'lead_source', 'assigned_sales']);
     expect(db.leadFormTemplate.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: 't-1', isDefault: true, isActive: true } })
+      expect.objectContaining({ where: { tenantId: 't-1', entityType: 'lead', isDefault: true, isActive: true } })
     );
   });
 

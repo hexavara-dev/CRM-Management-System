@@ -3,6 +3,7 @@ import { DealUseCases } from '../../usecases/deal/DealUseCases.js';
 import { respondWithError } from '../../infrastructure/utils/HttpErrorMapper.js';
 import { parsePagination, parseSearch } from '../../infrastructure/utils/RequestValidation.js';
 import { validateDealUpdate } from '../validation/CrmRequestValidation.js';
+import { customValuesOf } from '../validation/crm/createDeal.js';
 
 export class DealController {
   constructor(private dealUseCases: DealUseCases) {}
@@ -78,7 +79,9 @@ export class DealController {
     try {
       const tenantId = (req as any).user?.tenantId;
       const actorId = (req as any).user?.userId;
-      const body = validateDealUpdate(req.body);
+      const { customValues, ...rest } = (req.body ?? {}) as Record<string, unknown>;
+      const values = customValuesOf(customValues);
+      const body = { ...(validateDealUpdate(rest) as Record<string, unknown>), ...(values !== undefined ? { customValues: values } : {}) };
       const result = await this.dealUseCases.updateDeal(req.params.id as string, body as any, tenantId, actorId);
       return res.status(200).json(result);
     } catch (error: any) {

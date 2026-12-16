@@ -132,7 +132,7 @@ describe('custom field edit', () => {
       const lead = await mockRepo.create({ tenantId: 'tenant-1', assignedUserId: 'sales-1' });
       const { prisma, useCases } = build();
       const updated: any = await useCases.updateLead(lead.id, { customValues: { job: 'Swasta' } }, 'owner', 'owner-1', 'tenant-1');
-      expect(prisma.leadFormTemplate.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', isDefault: true, isActive: true } }));
+      expect(prisma.leadFormTemplate.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', entityType: 'lead', isDefault: true, isActive: true } }));
       expect(updated.formTemplateVersion).toEqual({ connect: { id: 'version-default' } });
       expect(prisma.leadFormTemplateVersion.updateMany).toHaveBeenCalledWith({
         where: { id: 'version-default', tenantId: 'tenant-1', isLocked: false },

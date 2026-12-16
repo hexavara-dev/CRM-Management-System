@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { createTenantDefaults } from '../auth/tenantDefaults.js';
+import { cloneTenantTemplate } from './tenantTemplate.js';
 import { validateProductImage } from '../product/ProductMediaUseCase.js';
 
 /** Role yang bisa diatur super admin di company: Admin Perusahaan (owner) dan Sales (member). */
@@ -33,10 +34,14 @@ export type CompanyUpdate = CompanyProfileInput & { name?: string; isActive?: bo
 
 const COMPANY_SELECT = {
   id: true, name: true, plan: true, email: true, phone: true, address: true, logoUrl: true, isActive: true, createdAt: true,
+  businessCategory: { select: { id: true, name: true } },
 } as const;
 const USER_SELECT = { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } as const;
-/** Company milik super admin (platform) tidak termasuk company yang dikelola. */
-const MANAGED_COMPANY = { users: { none: { role: SUPER_ADMIN_ROLE } } } satisfies Prisma.CompanyWhereInput;
+/**
+ * Company yang dikelola: bukan company milik super admin (platform) dan bukan company template
+ * kategori bisnis (template diatur lewat menu Kategori Bisnis).
+ */
+export const MANAGED_COMPANY = { isTemplate: false, users: { none: { role: SUPER_ADMIN_ROLE } } } satisfies Prisma.CompanyWhereInput;
 
 /**
  * Pengelolaan company dan user lintas tenant oleh super admin.
@@ -107,19 +112,30 @@ export class SuperAdminUseCase {
     return { ...company, users };
   }
 
-  /** Company baru beserta Admin Perusahaan pertama dan data bawaannya. */
-  async createCompany(name: string, admin: Omit<CompanyUserInput, 'role'>, profile: CompanyProfileInput = {}) {
+  /**
+   * Company baru beserta Admin Perusahaan pertama. Dengan kategori bisnis, seluruh konfigurasi disalin dari
+   * company template kategori itu; tanpa kategori, memakai data bawaan seperti biasa.
+   */
+  async createCompany(name: string, admin: Omit<CompanyUserInput, 'role'>, profile: CompanyProfileInput = {}, businessCategoryId?: string | null) {
     await this.assertEmailFree(admin.email);
     const password = await bcrypt.hash(admin.password, 10);
     return this.prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({ data: { name, plan: 'free', ...profile }, select: COMPANY_SELECT });
+      const category = businessCategoryId
+        ? await tx.businessCategory.findUnique({ where: { id: businessCategoryId }, select: { id: true, templateCompanyId: true } })
+        : null;
+      if (businessCategoryId && !category) throw new Error('Kategori bisnis tidak ditemukan (not found).');
+      const company = await tx.company.create({
+        data: { name, plan: 'free', ...profile, ...(category ? { businessCategoryId: category.id } : {}) },
+        select: COMPANY_SELECT,
+      });
       const user = await tx.user.create({
         data: { tenantId: company.id, name: admin.name, email: admin.email, password, role: 'owner' },
         select: USER_SELECT,
       });
-      await createTenantDefaults(tx, company.id);
+      if (category) await cloneTenantTemplate(tx, category.templateCompanyId, company.id);
+      else await createTenantDefaults(tx, company.id);
       return { ...company, users: [user] };
-    });
+    }, { timeout: 30_000 });
   }
 
   /** Nama, informasi dasar, dan status. Company Inactive: user-nya tidak bisa login. */

@@ -202,7 +202,7 @@ export class LeadFormSubmissionUseCase {
    * agar Add Lead langsung dapat dipakai. Company yang sudah memiliki template tidak diubah.
    */
   private async createStandardTemplate(tenantId: string, userId: string) {
-    if ((await this.prisma.leadFormTemplate.count({ where: { tenantId } })) > 0) return;
+    if ((await this.prisma.leadFormTemplate.count({ where: { tenantId, entityType: 'lead' } })) > 0) return;
     const fields = assignFieldKeys(STANDARD_LEAD_FORM);
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -232,7 +232,7 @@ export class LeadFormSubmissionUseCase {
 
   private findDefaultTemplate(tenantId: string) {
     return this.prisma.leadFormTemplate.findFirst({
-      where: { tenantId, isDefault: true, isActive: true },
+      where: { tenantId, entityType: 'lead', isDefault: true, isActive: true },
       select: { id: true, name: true, currentVersionId: true, showDealCreationOption: true },
     });
   }
@@ -398,6 +398,8 @@ export class LeadFormSubmissionUseCase {
           }),
     ]);
     if (!source) throw new Error(`${f('lead_source').label} not found`);
+    // Pembuat bukan anggota company (Super Admin yang act-as): sales harus dipilih.
+    if (!sales && salesId === actor.userId) throw new Error(`${f('assigned_sales').label} is required`);
     if (!sales) throw new Error(`${f('assigned_sales').label} not found`);
     if (campaignId && !campaign) throw new Error(`${f('lead_campaign').label} is invalid for the selected lead source`);
     if (labels.length !== labelIds.length) throw new Error(`${f('lead_temperature').label} not found`);

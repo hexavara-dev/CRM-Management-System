@@ -47,7 +47,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, FormProvider, get, useForm, useFormContext, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -135,7 +135,7 @@ function defaultsOf(fields: FormField[], userId: string | undefined, previous: V
 }
 
 /** Isian form menjadi nilai API; field kosong tidak dikirim. */
-function toPayload(fields: FormField[], values: Values, isOwner: boolean): Values {
+export function toPayload(fields: FormField[], values: Values, isOwner: boolean): Values {
   const payload: Values = {};
   for (const field of dataFields(fields)) {
     const value = values[field.key];
@@ -307,6 +307,13 @@ function SalesField({ field, isOwner, locked }: { field: FormField & { key: stri
   const { user } = useAuth();
   const { users } = useUsers();
   const people = isOwner ? users : user ? [user] : [];
+  const { getValues, setValue } = useFormContext();
+  // Akun yang bukan anggota company (Super Admin act-as) tidak bisa menjadi sales: kosongkan agar dipilih.
+  useEffect(() => {
+    if (isOwner && users.length > 0 && user && !users.some((item) => item.id === user.id) && getValues(field.key) === user.id) {
+      setValue(field.key, "");
+    }
+  }, [isOwner, users, user, field.key, getValues, setValue]);
   return (
     <FormSelect
       name={field.key}
@@ -523,8 +530,12 @@ function DynamicLeadForm({
   onDone,
   onConflict,
   onDealRequested,
+  onCreated,
+  hideDealOption,
 }: {
   form: LeadFormDefinition;
+  onCreated?: (lead: DealLeadOption) => void;
+  hideDealOption?: boolean;
   previous: Values | null;
   onDone: () => void;
   onConflict: (values: Values) => void;
@@ -532,6 +543,9 @@ function DynamicLeadForm({
 }) {
   const { user } = useAuth();
   const isOwner = user?.role === "owner";
+  const { users: companyUsers } = useUsers();
+  // Super Admin act-as bukan anggota company, jadi Assigned Sales wajib dipilih.
+  const salesRequired = isOwner && companyUsers.length > 0 && !!user && !companyUsers.some((item) => item.id === user.id);
   const canCreateDeal = hasPermission(user, "deals.create");
   const schema = useMemo(() => buildSchema(form.fields), [form.fields]);
   const methods = useForm<Values>({
@@ -573,8 +587,9 @@ function DynamicLeadForm({
   /** Lead dan berkas dikirim dalam satu permintaan; backend menyimpan keduanya atau membatalkan keduanya. */
   const save = async (submission: LeadFormSubmission, uploaded: { name: string; file: File }[]) => {
     try {
-      await submitMutation.mutateAsync({ ...submission, documents: uploaded });
+      const created = await submitMutation.mutateAsync({ ...submission, documents: uploaded });
       setSaved(true);
+      onCreated?.(created);
       onDone();
     } catch (error) {
       const message = errorMessage(error, "Gagal menyimpan Lead.");
@@ -588,6 +603,11 @@ function DynamicLeadForm({
   };
 
   const onSubmit = async (values: Values) => {
+    const salesField = form.fields.find((field) => field.key === "assigned_sales");
+    if (salesRequired && salesField && isEmpty(values.assigned_sales)) {
+      methods.setError("assigned_sales", { message: `${salesField.label} wajib dipilih` });
+      return;
+    }
     const submission = {
       templateVersionId: form.versionId,
       values: toPayload(form.fields, values, isOwner),
@@ -632,7 +652,9 @@ function DynamicLeadForm({
         <FormFrame
           footer={
             <>
-              {form.showDealCreationOption && canCreateDeal ? (
+              {hideDealOption ? (
+                <span className="mr-auto" />
+              ) : form.showDealCreationOption && canCreateDeal ? (
                 <label className="mr-auto flex cursor-pointer items-start gap-3 text-left">
                   <Checkbox
                     checked={createDealAfterSave}
@@ -723,7 +745,19 @@ function DynamicLeadForm({
 }
 
 /** Isi dialog Add Lead dari template default (CRM Configuration → Form Template). */
-export function AddLeadForm({ onDone, onDealRequested }: { onDone: () => void; onDealRequested: (lead: PendingLeadDeal) => void }) {
+export function AddLeadForm({
+  onDone,
+  onDealRequested,
+  onCreated,
+  hideDealOption,
+}: {
+  onDone: () => void;
+  onDealRequested: (lead: PendingLeadDeal) => void;
+  /** Lead yang baru tersimpan (mis. untuk langsung dipilih di form Deal). */
+  onCreated?: (lead: DealLeadOption) => void;
+  /** Sembunyikan opsi "Buat Deal Sekaligus" (form dibuka dari dialog Deal). */
+  hideDealOption?: boolean;
+}) {
   const formQuery = useLeadForm(true);
   // Isian yang dipertahankan saat form dimuat ulang karena template berubah.
   const [previous, setPrevious] = useState<Values | null>(null);
@@ -778,6 +812,8 @@ export function AddLeadForm({ onDone, onDealRequested }: { onDone: () => void; o
       previous={previous}
       onDone={onDone}
       onDealRequested={onDealRequested}
+      onCreated={onCreated}
+      hideDealOption={hideDealOption}
       onConflict={(values) => {
         setPrevious(values);
         void formQuery.refetch();

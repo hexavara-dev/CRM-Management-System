@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { firstMenuUrl } from "@/components/Sidebar";
 import { isCostOnlyPagePath, isCostOnlyRole, isSuperAdminPath, SUPER_ADMIN } from "@/lib/roles";
 
-interface AuthContextType {
+export interface AuthContextType {
   user: AuthUser | null;
   login: (credentials: LoginCredentials) => Promise<void>;
   onboard: (data: OnboardData) => Promise<void>;
@@ -31,7 +31,7 @@ interface AuthContextType {
   leaveCompany: () => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [realUser, setInternalUser] = useState<AuthUser | null>(null);

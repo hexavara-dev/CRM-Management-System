@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollContainer } from "@/components/ui/scroll-container";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFormTemplate, useFormTemplateVersions } from "@/hooks/use-form-templates";
+import { FORM_ENTITY_LABEL, useFormTemplate, useFormTemplateVersions } from "@/hooks/use-form-templates";
 import { errorMessage } from "@/hooks/use-projects";
 import { cn } from "@/lib/utils";
 import { LabelIcon } from "../leads-label/label-icons";
@@ -21,6 +21,7 @@ export function VersionsDialog({ id, onOpenChange }: { id?: string; onOpenChange
   const versions = versionsQuery.data ?? [];
   const [selectedId, setSelectedId] = useState<string>();
   const selected = versions.find((version) => version.id === selectedId) ?? versions[0];
+  const noun = FORM_ENTITY_LABEL[template.data?.entityType ?? "lead"];
 
   const close = (open: boolean) => {
     if (!open) setSelectedId(undefined);
@@ -35,7 +36,7 @@ export function VersionsDialog({ id, onOpenChange }: { id?: string; onOpenChange
           <div>
             <DialogTitle>Riwayat Versi · {template.data?.name ?? "Template"}</DialogTitle>
             <DialogDescription>
-              Lead memakai versi form saat Lead dibuat. Versi terkunci tidak berubah walaupun template diedit.
+              {`${noun} memakai versi form saat ${noun} dibuat. Versi terkunci tidak berubah walaupun template diedit.`}
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -72,7 +73,7 @@ export function VersionsDialog({ id, onOpenChange }: { id?: string; onOpenChange
                     {dateTime(version.createdAt)}
                     {version.createdBy?.name ? ` · ${version.createdBy.name}` : ""}
                   </span>
-                  <span className="mt-0.5 block text-[11px] font-medium text-[#475467]">Dipakai {version.leadCount} Lead</span>
+                  <span className="mt-0.5 block text-[11px] font-medium text-[#475467]">Dipakai {version.usageCount} {noun}</span>
                 </button>
               ))}
             </ScrollContainer>
