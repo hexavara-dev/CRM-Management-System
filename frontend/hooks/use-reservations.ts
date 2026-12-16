@@ -83,14 +83,15 @@ export function useUpdateReservation() {
   });
 }
 
-export function useAvailableReservationUnits(projectId: string | undefined) {
+/** Unit Available di project; dengan `reservedForLeadId`, unit yang sedang direservasi lead itu ikut tampil. */
+export function useAvailableReservationUnits(projectId: string | undefined, reservedForLeadId?: string) {
   const { user } = useAuth();
 
   return useQuery({
-    queryKey: ["reservation-available-units", user?.tenantId, projectId],
+    queryKey: ["reservation-available-units", user?.tenantId, projectId, reservedForLeadId ?? null],
     queryFn: async () => {
       if (!projectId) return [];
-      const params = { page: 1, limit: 100, productId: projectId, status: "AVAILABLE" };
+      const params = { page: 1, limit: 100, productId: projectId, status: "AVAILABLE", ...(reservedForLeadId ? { reservedForLeadId } : {}) };
       const firstPage = (await api.get<{
         data: AvailableReservationUnit[];
         meta: { totalPages: number };

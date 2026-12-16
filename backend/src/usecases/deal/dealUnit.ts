@@ -1,6 +1,7 @@
 import type { Prisma, ProductUnitStatus } from '@prisma/client';
 import { unitSellingPrices } from '../pricing/unitPrices.js';
 import { resolveDealLead } from './dealLead.js';
+import { cancelDealReservation, ensureDealReservation } from './dealReservation.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -17,6 +18,8 @@ export const dealUnitSelect = {
 } satisfies Prisma.LeadSelect;
 
 type DealUnitState = {
+  id?: string;
+  amount?: unknown;
   stageId?: string | null;
   statusId?: string | null;
   unitId: string | null;
@@ -46,32 +49,50 @@ export async function lockDeal(tx: Tx, id: string, tenantId: string) {
   return deal;
 }
 
-/** Menyamakan status unit dengan keadaan Deal. `after` null berarti Deal dihapus. */
-export async function syncDealUnit(tx: Tx, tenantId: string, before: DealUnitState, after: DealUnitState | null) {
+/**
+ * Menyamakan status unit dan reservasi Deal dengan keadaan Deal. `after` null berarti Deal dihapus/Lost.
+ * Reservasi Deal: Aktif selama Deal memegang unit, Selesai bila Won, Dibatalkan bila unit dilepas.
+ */
+export async function syncDealUnit(tx: Tx, tenantId: string, before: DealUnitState, after: DealUnitState | null, actorId?: string | null) {
   const from = heldUnit(before);
   const to = after && heldUnit(after);
   if (from && to && from.unitId === to.unitId) {
-    if (from.status === to.status) return;
-    const changed = await tx.productUnit.updateMany({
-      where: { id: to.unitId, tenantId, status: { in: ['RESERVED', 'SOLD'] } },
-      data: { status: to.status },
-    });
-    if (changed.count !== 1) throw new Error('Deal unit status conflict');
-    return;
+    if (from.status !== to.status) {
+      const changed = await tx.productUnit.updateMany({
+        where: { id: to.unitId, tenantId, status: { in: ['RESERVED', 'SOLD'] } },
+        data: { status: to.status },
+      });
+      if (changed.count !== 1) throw new Error('Deal unit status conflict');
+    }
+  } else {
+    if (to) {
+      const claimed = await tx.productUnit.updateMany({
+        where: { id: to.unitId, tenantId, status: 'AVAILABLE' },
+        data: { status: to.status },
+      });
+      if (claimed.count !== 1) throw new Error('Unit is not available');
+    }
+    if (from) {
+      const released = await tx.productUnit.updateMany({
+        where: { id: from.unitId, tenantId, status: { in: ['RESERVED', 'SOLD'] } },
+        data: { status: 'AVAILABLE' },
+      });
+      if (released.count !== 1) throw new Error('Deal unit status conflict');
+    }
   }
+
+  const dealId = after?.id ?? before.id;
+  if (!dealId) return;
+  if (from && from.unitId !== to?.unitId) await cancelDealReservation(tx, tenantId, dealId, from.unitId);
   if (to) {
-    const claimed = await tx.productUnit.updateMany({
-      where: { id: to.unitId, tenantId, status: 'AVAILABLE' },
-      data: { status: to.status },
+    await ensureDealReservation(tx, {
+      tenantId,
+      dealId,
+      unitId: to.unitId,
+      status: to.status === 'SOLD' ? 'COMPLETED' : 'ACTIVE',
+      amount: after?.amount ?? before.amount,
+      actorId,
     });
-    if (claimed.count !== 1) throw new Error('Unit is not available');
-  }
-  if (from) {
-    const released = await tx.productUnit.updateMany({
-      where: { id: from.unitId, tenantId, status: { in: ['RESERVED', 'SOLD'] } },
-      data: { status: 'AVAILABLE' },
-    });
-    if (released.count !== 1) throw new Error('Deal unit status conflict');
   }
 }
 

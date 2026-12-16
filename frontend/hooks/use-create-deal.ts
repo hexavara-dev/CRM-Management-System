@@ -56,6 +56,9 @@ const AFFECTED = [
   "statistics",
   "projects",
   "project",
+  // Deal memegang unit lewat reservasi otomatis, jadi daftar & detail Reservasi ikut berubah.
+  "reservations",
+  "reservation-detail",
   "reservation-available-units",
   "availability-overview",
   "availability-project",

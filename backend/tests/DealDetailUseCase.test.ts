@@ -4,6 +4,7 @@ import { DealDetailUseCase } from '../src/usecases/deal/DealDetailUseCase.js';
 function database(overrides: Record<string, unknown> = {}) {
   const db: Record<string, any> = {
     productUnit: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    reservation: { findFirst: jest.fn<(...args: any[]) => any>().mockResolvedValue(null), create: jest.fn<(...args: any[]) => any>().mockResolvedValue({ id: 'r-1' }), update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}), updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 0 }) },
     dealPayment: {
       create: jest.fn().mockResolvedValue({ id: 'payment-1', type: 'ITJ', stageName: 'Booking', amount: 10n, status: 'PAID' }),
       findFirst: jest.fn(),

@@ -26,8 +26,9 @@ export function parseUnitFilters(query: Record<string, unknown>) {
     variantId?: string;
     categoryId?: string;
     status?: ProductUnitStatus;
+    reservedForLeadId?: string;
   } = {};
-  for (const key of ['productId', 'variantId', 'categoryId'] as const) {
+  for (const key of ['productId', 'variantId', 'categoryId', 'reservedForLeadId'] as const) {
     if (typeof query[key] === 'string' && query[key]) filters[key] = query[key] as string;
   }
   if (query.status !== undefined) {

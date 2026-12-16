@@ -200,7 +200,7 @@ export class DealStageTransitionUseCase {
           },
           select: dealUnitSelect,
         });
-        await syncDealUnit(tx, actor.tenantId, before, updated);
+        await syncDealUnit(tx, actor.tenantId, before, updated, actor.userId);
 
         if (stored.length) {
           await tx.attachment.createMany({

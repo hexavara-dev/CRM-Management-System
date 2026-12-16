@@ -3,6 +3,7 @@ import type { DealPaymentMethod, Prisma, PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { toDateValue, todayInPriceZone } from '../pricing/priceRules.js';
 import { expireOverdueReservations } from '../reservation/reservationStatus.js';
+import { ensureDealReservation } from './dealReservation.js';
 import { checkDealDocuments, type DealDocumentInput } from './dealDocuments.js';
 import { assertDealPrice, assertUnitSellable } from './dealUnit.js';
 import { LeadFormSubmissionUseCase, type LeadFormSubmission } from '../crm/LeadFormSubmissionUseCase.js';
@@ -188,11 +189,17 @@ export class CreateDealUseCase {
 
         await assertUnitSellable(tx, tenantId, input.unitId);
         await assertDealPrice(tx, tenantId, input.unitId, input.amount);
+        // Unit yang sudah direservasi lead ini sendiri boleh dipakai; reservasinya dilanjutkan oleh Deal.
+        const ownReservation = await tx.reservation.findFirst({
+          where: { tenantId, leadId: lead.id, unitId: input.unitId, status: { in: ['ACTIVE', 'PAYMENT_PENDING'] } },
+          select: { id: true },
+        });
         const claimedUnit = await tx.productUnit.updateMany({
-          where: { id: input.unitId, tenantId, status: 'AVAILABLE' },
+          where: { id: input.unitId, tenantId, status: ownReservation ? { in: ['RESERVED', 'BOOKED'] } : 'AVAILABLE' },
           data: { status: 'RESERVED' },
         });
         if (claimedUnit.count !== 1) throw new Error('Unit is not available');
+        await ensureDealReservation(tx, { tenantId, dealId, unitId: input.unitId, status: 'ACTIVE', amount: input.amount, actorId: userId });
 
         if (stored.length) {
           await tx.attachment.createMany({

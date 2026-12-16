@@ -282,7 +282,7 @@ export class DealUseCases {
       if (current.unitClaimed && updated.unitId && (updated.unitId !== current.unitId || Number(updated.amount ?? 0) !== Number(current.amount ?? 0))) {
         await assertDealPrice(tx, tenantId, updated.unitId, Number(updated.amount ?? 0));
       }
-      await syncDealUnit(tx, tenantId, current, updated);
+      await syncDealUnit(tx, tenantId, current, updated, actorId);
       if (Object.keys(changes).length > 0) {
         await tx.auditLog.create({ data: { tenantId, entityId: current.id, entityType: 'deal', actorId: actorId ?? null, action: 'update', changes: changes as Prisma.InputJsonValue } });
       }

@@ -47,7 +47,7 @@ function setup(over: Record<string, unknown> = {}) {
   const current = {
     id: 'd-1', tenantId: 't-1', customerId: 'c-1', amount: 500, stageId: 's-1', statusId: null,
     preDealState: { assignedUserId: null, sourceId: null, stageId: null, statusId: null, type: null, evidenceGrandfatheredStageIds: null },
-    assignedUserId: null, sourceId: null, refCode: 'DEAL-1', dealType: null, expectedAmount: 500,
+    assignedUserId: 's-1', sourceId: null, refCode: 'DEAL-1', dealType: null, expectedAmount: 500,
     currency: 'IDR', expectedClosingDate: null, closingDate: null, lostReason: null, lostNotes: null,
     paymentMethod: 'CASH', bankName: null, dealNotes: null, financingBankId: null,
     dealCreatedAt: new Date(), updatedAt: new Date(), confirmedAt: null, dealEvidenceGrandfatheredStageIds: null,
@@ -58,6 +58,7 @@ function setup(over: Record<string, unknown> = {}) {
   };
   const tx = {
     record: { updateMany: fn({}) },
+    reservation: { findFirst: jest.fn<(...args: any[]) => any>().mockResolvedValue(null), create: jest.fn<(...args: any[]) => any>().mockResolvedValue({ id: 'r-1' }), update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}), updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 0 }) },
     attachment: { deleteMany: fn({}) },
     lead: {
       updateMany: fn({ count: 1 }),

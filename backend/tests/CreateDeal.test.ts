@@ -28,7 +28,8 @@ function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadCl
     customer: {}, source: null, stage: {}, status: {}, assignedUser: {}, unit: {}, financingBank: null,
   };
   const tx = {
-    lead: { updateMany: fn({ count: over.leadClaim ?? 1 }), findUniqueOrThrow: fn(savedDeal) },
+    lead: { updateMany: fn({ count: over.leadClaim ?? 1 }), findUniqueOrThrow: fn(savedDeal), findFirst: fn({ assignedUserId: 's-1', customer: { firstName: 'Budi', lastName: null, email: null, phoneNumber: null } }) },
+    reservation: { findFirst: jest.fn<(...args: any[]) => any>().mockResolvedValue(null), create: jest.fn<(...args: any[]) => any>().mockResolvedValue({ id: 'r-1' }), update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}), updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 0 }) },
     productUnit: {
       findFirst: fn('unit' in over ? over.unit : { id: 'u-1', code: 'A-01', categoryId: 'c', typeVariantId: 'tv', typeVariant: { basePrice: 500n }, variant: { product: { name: 'Griya', isActive: true } } }),
       updateMany: fn({ count: over.unitClaim ?? 1 }),
@@ -76,6 +77,25 @@ describe('CreateDealUseCase', () => {
     });
     expect(storage.upload.mock.calls[0]![0]).toMatch(/^t-1\/deal\/.+\.pdf$/);
     expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('creates a reservation so the unit shows the buyer and the deal appears in Reservations', async () => {
+    const { tx, useCase } = setup();
+    await useCase.create(owner, input, [pdf]);
+    expect(tx.reservation.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ tenantId: 't-1', unitId: 'u-1', leadId: 'l-1', salesId: 's-1', status: 'ACTIVE', expiresAt: null }) }),
+    );
+  });
+
+  it('continues the lead own active reservation on the same unit instead of failing', async () => {
+    const { tx, useCase } = setup();
+    tx.reservation.findFirst.mockResolvedValue({ id: 'r-own', status: 'ACTIVE' });
+    await useCase.create(owner, input, [pdf]);
+    expect(tx.productUnit.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u-1', tenantId: 't-1', status: { in: ['RESERVED', 'BOOKED'] } }, data: { status: 'RESERVED' },
+    });
+    expect(tx.reservation.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'r-own' }, data: expect.objectContaining({ status: 'ACTIVE', expiresAt: null }) }));
+    expect(tx.reservation.create).not.toHaveBeenCalled();
   });
 
   it.each([

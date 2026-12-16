@@ -200,7 +200,7 @@ export function AddDealDialog({
   const lockedLead = pendingLead?.preview ?? initialLead;
   const lead = lockedLead?.id === selectedLeadId ? lockedLead : leads.data?.find((item) => item.id === selectedLeadId);
   const projectOptions = projects.data?.data ?? [];
-  const units = useAvailableReservationUnits(pickedProjectId || undefined);
+  const units = useAvailableReservationUnits(pickedProjectId || undefined, selectedLeadId || undefined);
   const unit = units.data?.find((item) => item.id === unitId);
   const stage = stages.data?.find((item) => item.isDefaultStage && item.isActive);
   const documents = dealDocuments(stage?.evidences ?? [], paymentMethod);
@@ -353,7 +353,7 @@ export function AddDealDialog({
                       icon={House}
                       options={(units.data ?? []).map((item) => ({
                         value: item.id,
-                        label: `${item.code} (${item.variant.name})`,
+                        label: item.status === "AVAILABLE" ? `${item.code} (${item.variant.name})` : `${item.code} (${item.variant.name}) · direservasi lead ini`,
                         hint: `${item.typeVariant.name} · ${formatRupiah(Number(item.typeVariant.currentPrice))}`,
                       }))}
                       loading={units.isLoading}
