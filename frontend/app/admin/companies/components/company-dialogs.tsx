@@ -1,7 +1,9 @@
 "use client";
 
+import { Building2, ImagePlus, Info, Save, UserRound } from "lucide-react";
+import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -53,6 +55,55 @@ const NO_CATEGORY = "none";
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Email, telepon, dan alamat company (opsional). */
+/** Logo company: pratinjau, tombol unggah/ganti, dan hapus. */
+function LogoField({ name, logoUrl, busy, uploading, onPick, onRemove }: {
+  name: string;
+  logoUrl: string | null;
+  busy: boolean;
+  uploading?: boolean;
+  onPick: (file: File) => void;
+  onRemove?: () => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex items-center gap-4 rounded-xl border border-dashed border-primary/30 bg-neutral-surface p-3">
+      <CompanyLogo name={name || "Company"} logoUrl={logoUrl} size="lg" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-ink">Logo Company</p>
+        <p className="text-xs text-ink-tertiary">JPG, PNG, atau WebP, maksimal 10 MB.</p>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        aria-label="Pilih logo company"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (file.size > 10 * 1024 * 1024) {
+            toast.error("Ukuran logo maksimal 10 MB.");
+            return;
+          }
+          onPick(file);
+        }}
+      />
+      <div className="flex shrink-0 gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <ImagePlus className="size-4" />
+          {uploading ? "Mengunggah..." : logoUrl ? "Ganti" : "Unggah"}
+        </Button>
+        {logoUrl && onRemove && (
+          <Button type="button" variant="ghost" size="sm" className="text-[#D64545] hover:text-[#D64545]" disabled={busy} onClick={onRemove}>
+            Hapus
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CompanyProfileFields() {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -70,7 +121,6 @@ export function EditCompanyDialog({ company, onClose }: { company: AdminCompanyD
   const update = useUpdateCompany(company.id);
   const uploadLogo = useUploadCompanyLogo(company.id);
   const removeLogo = useRemoveCompanyLogo(company.id);
-  const fileRef = useRef<HTMLInputElement>(null);
   const form = useForm<z.infer<typeof companyEditSchema>>({
     resolver: zodResolver(companyEditSchema),
     defaultValues: {
@@ -88,55 +138,50 @@ export function EditCompanyDialog({ company, onClose }: { company: AdminCompanyD
   });
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit Company</DialogTitle>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4 text-left">
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
+              <Building2 className="size-5" />
+            </span>
+            Edit Company
+          </DialogTitle>
           <DialogDescription>Perbarui identitas, informasi dasar, dan status company.</DialogDescription>
         </DialogHeader>
-        {/* Logo langsung tersimpan saat dipilih atau dihapus. */}
-        <div className="flex items-center gap-4 rounded-lg border border-[#E4E4E7] p-3">
-          <CompanyLogo name={company.name} logoUrl={company.logoUrl} size="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-[#1f1f1f]">Logo Company</p>
-            <p className="text-xs text-muted-foreground">JPG, PNG, atau WebP, maksimal 10 MB.</p>
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            aria-label="Pilih logo company"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) uploadLogo.mutate(file);
-            }}
-          />
-          <div className="flex shrink-0 gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}>
-              {uploadLogo.isPending ? "Mengunggah..." : company.logoUrl ? "Ganti" : "Unggah"}
-            </Button>
-            {company.logoUrl && (
-              <Button type="button" variant="ghost" size="sm" className="text-[#D64545] hover:text-[#D64545]" disabled={busy} onClick={() => removeLogo.mutate(undefined)}>
-                Hapus
-              </Button>
-            )}
-          </div>
-        </div>
         <FormProvider {...form}>
-          <form onSubmit={submit} className="grid gap-4">
-            <FormInput name="name" label="Nama Company" />
-            <CompanyProfileFields />
-            <div>
-              <FormSelect name="status" label="Status" options={USER_STATUS_OPTIONS} placeholder="Pilih status" />
-              <p className="mt-1 text-xs text-muted-foreground">Company Inactive: semua user-nya tidak bisa login dan sesinya langsung berakhir.</p>
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+              <section className="space-y-4 rounded-xl border border-neutral-border p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <Building2 className="size-4 text-primary" />
+                  Informasi Company
+                </h3>
+                {/* Logo langsung tersimpan saat dipilih atau dihapus. */}
+                <LogoField
+                  name={company.name}
+                  logoUrl={company.logoUrl}
+                  busy={busy}
+                  uploading={uploadLogo.isPending}
+                  onPick={(file) => uploadLogo.mutate(file)}
+                  onRemove={() => removeLogo.mutate(undefined)}
+                />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormInput name="name" label="Nama Company" />
+                  <div>
+                    <FormSelect name="status" label="Status" options={USER_STATUS_OPTIONS} placeholder="Pilih status" />
+                    <p className="mt-1 text-xs text-muted-foreground">Inactive: semua user-nya tidak bisa login dan sesinya langsung berakhir.</p>
+                  </div>
+                </div>
+                <CompanyProfileFields />
+              </section>
             </div>
-            <DialogFooter>
+            <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-6 py-4 sm:justify-between">
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                 Batal
               </Button>
               <Button type="submit" disabled={busy}>
-                {update.isPending ? "Menyimpan..." : "Simpan"}
+                <Save className="size-4" />
+                {update.isPending ? "Menyimpan..." : "Simpan Perubahan"}
               </Button>
             </DialogFooter>
           </form>
@@ -154,43 +199,86 @@ export function CreateCompanyDialog({ open, onOpenChange }: DialogProps) {
     defaultValues: { name: "", email: "", phone: "", address: "", businessCategoryId: NO_CATEGORY, adminName: "", adminEmail: "", adminPassword: "" },
   });
   const submit = form.handleSubmit(async ({ businessCategoryId, ...data }) => {
-    await create.mutateAsync({ ...data, ...(businessCategoryId !== NO_CATEGORY ? { businessCategoryId } : {}) });
+    await create.mutateAsync({ ...data, ...(businessCategoryId !== NO_CATEGORY ? { businessCategoryId } : {}), logo });
     form.reset();
+    setLogo(null);
     onOpenChange(false);
   });
+  const [logo, setLogo] = useState<File | null>(null);
+  const logoPreview = useMemo(() => (logo ? URL.createObjectURL(logo) : null), [logo]);
+  useEffect(() => () => {
+    if (logoPreview) URL.revokeObjectURL(logoPreview);
+  }, [logoPreview]);
+  const companyName = useWatch({ control: form.control, name: "name" });
+  const categoryId = useWatch({ control: form.control, name: "businessCategoryId" });
+  const category = (categories.data ?? []).find((item) => item.id === categoryId);
   return (
     <Dialog open={open} onOpenChange={(next) => !create.isPending && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Tambah Company</DialogTitle>
-          <DialogDescription>
-            Company baru dibuat beserta Admin Perusahaan pertamanya. Konfigurasi disalin dari template kategori bisnis yang dipilih; tanpa kategori, dipakai data bawaan.
-          </DialogDescription>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4 text-left">
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
+              <Building2 className="size-5" />
+            </span>
+            Tambah Company
+          </DialogTitle>
+          <DialogDescription>Company baru dibuat beserta Admin Perusahaan pertamanya.</DialogDescription>
         </DialogHeader>
         <FormProvider {...form}>
-          <form onSubmit={submit} className="grid gap-4">
-            <FormInput name="name" label="Nama Company" placeholder="PT Contoh Properti" />
-            <FormSelect
-              name="businessCategoryId"
-              label="Kategori Bisnis"
-              placeholder="Pilih kategori bisnis"
-              isLoading={categories.isLoading}
-              options={[
-                { value: NO_CATEGORY, label: "Tanpa kategori (data bawaan)" },
-                ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name })),
-              ]}
-            />
-            <CompanyProfileFields />
-            <p className="-mb-2 text-sm font-semibold text-[#1f1f1f]">Admin Perusahaan</p>
-            <FormInput name="adminName" label="Nama" placeholder="Nama admin" />
-            <FormInput name="adminEmail" label="Email" type="email" placeholder="admin@perusahaan.com" />
-            <FormInput name="adminPassword" label="Password" type="password" placeholder="Minimal 8 karakter" autoComplete="new-password" />
-            <DialogFooter>
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+              <section className="space-y-4 rounded-xl border border-neutral-border p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <Building2 className="size-4 text-primary" />
+                  Informasi Company
+                </h3>
+                <LogoField name={companyName} logoUrl={logoPreview} busy={create.isPending} onPick={setLogo} onRemove={() => setLogo(null)} />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormInput name="name" label="Nama Company" placeholder="PT Contoh Properti" />
+                  <div>
+                    <FormSelect
+                      name="businessCategoryId"
+                      label="Kategori Bisnis"
+                      placeholder="Pilih kategori bisnis"
+                      isLoading={categories.isLoading}
+                      searchable
+                      filterOptionsBySearch
+                      portalInsideDialog
+                      searchPlaceholder="Cari kategori..."
+                      options={[
+                        { value: NO_CATEGORY, label: "Tanpa kategori (data bawaan)" },
+                        ...(categories.data ?? []).map((item) => ({ value: item.id, label: item.name })),
+                      ]}
+                    />
+                  </div>
+                </div>
+                <p className="flex items-start gap-2 rounded-lg bg-neutral-surface px-3 py-2 text-xs text-ink-tertiary">
+                  <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+                  {category
+                    ? `${category.description ? `${category.description} ` : ""}Pipeline, label, sumber lead, form template, dan konfigurasi lain disalin dari template kategori ini.`
+                    : "Tanpa kategori, company memakai konfigurasi bawaan standar."}
+                </p>
+                <CompanyProfileFields />
+              </section>
+              <section className="space-y-4 rounded-xl border border-neutral-border p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <UserRound className="size-4 text-primary" />
+                  Admin Perusahaan
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormInput name="adminName" label="Nama" placeholder="Nama admin" />
+                  <FormInput name="adminEmail" label="Email" type="email" placeholder="admin@perusahaan.com" />
+                  <FormInput name="adminPassword" label="Password" type="password" placeholder="Minimal 8 karakter" autoComplete="new-password" />
+                </div>
+              </section>
+            </div>
+            <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-6 py-4 sm:justify-between">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={create.isPending}>
                 Batal
               </Button>
               <Button type="submit" disabled={create.isPending}>
-                {create.isPending ? "Menyimpan..." : "Simpan"}
+                <Save className="size-4" />
+                {create.isPending ? "Menyimpan..." : "Simpan Company"}
               </Button>
             </DialogFooter>
           </form>

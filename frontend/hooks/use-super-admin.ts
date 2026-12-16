@@ -121,7 +121,18 @@ export function useAdminCompany(companyId: string) {
 export function useCreateCompany() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: CreateCompanyInput) => (await api.post<AdminCompanyDetail>("/api/admin/companies", input)).data,
+    mutationFn: async ({ logo, ...input }: CreateCompanyInput & { logo?: File | null }) => {
+      const company = (await api.post<AdminCompanyDetail>("/api/admin/companies", input)).data;
+      if (logo) {
+        const form = new FormData();
+        form.append("logo", logo);
+        // Company sudah tersimpan; logo yang gagal dapat diunggah ulang dari Edit Company.
+        await api.post(`/api/admin/companies/${company.id}/logo`, form).catch((error) =>
+          toast.error(errorText(error, "Company dibuat, tetapi logo gagal diunggah. Unggah ulang dari Edit Company.")),
+        );
+      }
+      return company;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: KEYS.companies });
       toast.success("Company berhasil dibuat");
