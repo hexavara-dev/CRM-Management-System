@@ -72,6 +72,14 @@ export function validateWbsReparent(input: unknown): string | null {
   return body.parentId;
 }
 
+/** Tujuan drag & drop: induk (null = paling atas) dan urutan di antara saudara (0 = paling atas). */
+export function validateWbsPlace(input: unknown): { parentId: string | null; index: number } {
+  return validateBody(input, {
+    parentId: { type: 'string', max: 36, nullable: true, required: true },
+    index: { type: 'number', integer: true, min: 0, max: 100_000, required: true },
+  }) as { parentId: string | null; index: number };
+}
+
 export function validateWbsMove(input: unknown): 'up' | 'down' {
   const body = validateBody(input, { direction: { type: 'string', values: ['up', 'down'], required: true } });
   return body.direction as 'up' | 'down';

@@ -77,11 +77,12 @@ export function useCostWbsMutations(projectId: string) {
   };
 
   const save = useMutation({
-    mutationFn: async ({ id, ...body }: CostWbsInput & { id?: string }) =>
+    /** `silent`: tanpa toast sukses (edit langsung per sel di tabel). */
+    mutationFn: async ({ id, silent: _silent, ...body }: Partial<CostWbsInput> & { id?: string; silent?: boolean }) =>
       (id ? await api.put<CostWbsTree>(`${base}/${id}`, body) : await api.post<CostWbsTree>(base, body)).data,
     onSuccess: (tree, variables) => {
       apply(tree);
-      toast.success(`Pekerjaan berhasil ${variables.id ? "diperbarui" : "ditambahkan"}`);
+      if (!variables.silent) toast.success(`Pekerjaan berhasil ${variables.id ? "diperbarui" : "ditambahkan"}`);
     },
     onError: (error) => toast.error(errorMessage(error, "Gagal menyimpan pekerjaan.")),
   });
@@ -112,5 +113,13 @@ export function useCostWbsMutations(projectId: string) {
     onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
   });
 
-  return { save, remove, move, reparent };
+  /** Drag & drop: induk (null = paling atas) dan urutan di antara saudara. */
+  const place = useMutation({
+    mutationFn: async ({ id, parentId, index }: { id: string; parentId: string | null; index: number }) =>
+      (await api.post<CostWbsTree>(`${base}/${id}/place`, { parentId, index })).data,
+    onSuccess: apply,
+    onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
+  });
+
+  return { save, remove, move, reparent, place };
 }

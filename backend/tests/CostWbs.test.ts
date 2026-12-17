@@ -195,6 +195,42 @@ describe('CostWbsUseCase', () => {
     await expect(useCase.reparent(MANDOR, 'p-1', 'a1', null)).rejects.toThrow();
   });
 
+  it('places an item at a position among siblings, within or across parents', async () => {
+    const rows = () => [
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 0, volume: '1' }),
+      item({ id: 'a2', parentId: 'a', sortOrder: 1, volume: '1' }),
+      item({ id: 'a3', parentId: 'a', sortOrder: 2, volume: '1' }),
+      item({ id: 'b', parentId: null, sortOrder: 1 }),
+      item({ id: 'b1', parentId: 'b', sortOrder: 0, volume: '1' }),
+    ];
+    const same = setup(rows());
+    await same.useCase.place(MANAGER, 'p-1', 'a3', 'a', 0);
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a3' }, data: { parentId: 'a', sortOrder: 0 } });
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { sortOrder: 1 } });
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a2' }, data: { sortOrder: 2 } });
+
+    const across = setup(rows());
+    await across.useCase.place(MANAGER, 'p-1', 'b1', 'a', 1);
+    expect(across.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { parentId: 'a', sortOrder: 1 } });
+    expect(across.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a3' }, data: { sortOrder: 3 } });
+
+    const top = setup(rows());
+    await top.useCase.place(MANAGER, 'p-1', 'a1', null, 99);
+    expect(top.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { parentId: null, sortOrder: 2 } });
+  });
+
+  it('rejects invalid drag & drop targets', async () => {
+    const { useCase } = setup([
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 0 }),
+    ]);
+    await expect(useCase.place(MANAGER, 'p-1', 'a', 'a1', 0)).rejects.toThrow(/sub-pekerjaannya/);
+    await expect(useCase.place(MANAGER, 'p-1', 'a1', 'zz', 0)).rejects.toThrow(/induk not found/);
+    await expect(useCase.place(MANAGER, 'p-1', 'zz', null, 0)).rejects.toThrow(/not found/);
+    await expect(useCase.place(MANDOR, 'p-1', 'a1', null, 0)).rejects.toThrow();
+  });
+
   it('rejects a move that would exceed the depth limit', async () => {
     const { useCase } = setup([
       item({ id: 'l1', parentId: null }),

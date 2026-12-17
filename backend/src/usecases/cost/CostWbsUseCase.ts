@@ -273,6 +273,42 @@ export class CostWbsUseCase {
     return this.tree(actor, projectId, { stats: true });
   }
 
+  /**
+   * Drag & drop: letakkan pekerjaan (beserta sub-pekerjaannya) di induk `parentId` (null = paling atas) pada urutan `index`.
+   * Induk sama = hanya mengubah urutan. Aturan kedalaman dan induk baru sama dengan reparent.
+   */
+  async place(actor: CostWbsActor, projectId: string, itemId: string, parentId: string | null, index: number) {
+    this.assertManager(actor);
+    await this.prisma.$transaction(async (tx) => {
+      await this.findProject(tx, actor, projectId);
+      const items = await this.loadItems(tx, projectId);
+      const item = items.find((row) => row.id === itemId);
+      if (!item) throw new Error('Pekerjaan not found');
+      if (item.parentId !== parentId) {
+        const children = this.childrenMap(items);
+        const branch = new Set([itemId]);
+        const height = (id: string): number => 1 + Math.max(0, ...(children.get(id) ?? []).map((child) => (branch.add(child.id), height(child.id))));
+        const branchHeight = height(itemId);
+        if (parentId) {
+          const parent = items.find((row) => row.id === parentId);
+          if (!parent) throw new Error('Pekerjaan induk not found');
+          if (branch.has(parentId)) throw new Error('Invalid parent: tidak bisa dipindah ke dirinya sendiri atau sub-pekerjaannya');
+          if (this.depth(items, parentId) + branchHeight > MAX_WBS_DEPTH) throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
+          if (!children.has(parent.id)) await this.makeParent(tx, parent);
+        } else if (branchHeight > MAX_WBS_DEPTH) {
+          throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
+        }
+      }
+      const siblings = items.filter((row) => row.parentId === parentId && row.id !== itemId).sort(bySiblingOrder);
+      siblings.splice(Math.min(Math.max(index, 0), siblings.length), 0, item);
+      for (const [order, row] of siblings.entries()) {
+        if (row.id === itemId) await tx.costWbsItem.update({ where: { id: row.id }, data: { parentId, sortOrder: order } });
+        else if (row.sortOrder !== order) await tx.costWbsItem.update({ where: { id: row.id }, data: { sortOrder: order } });
+      }
+    });
+    return this.tree(actor, projectId, { stats: true });
+  }
+
   /** Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi, jadi tidak boleh sudah dipakai. */
   private async makeParent(tx: Tx, parent: ItemRow) {
     const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parent.id } });
