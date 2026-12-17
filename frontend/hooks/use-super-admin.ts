@@ -20,6 +20,7 @@ export interface AdminCompany extends CompanyProfile {
   createdAt: string;
   adminCount: number;
   salesCount: number;
+  businessCategory: { id: string; name: string } | null;
 }
 
 export interface AdminCompanyUser {
@@ -40,6 +41,7 @@ export interface CreateCompanyInput extends Partial<CompanyProfile> {
   adminName: string;
   adminEmail: string;
   adminPassword: string;
+  businessCategoryId?: string;
 }
 
 export type CompanyUpdateInput = Partial<CompanyProfile> & { name?: string; isActive?: boolean };
@@ -61,6 +63,7 @@ const KEYS = {
   companies: ["admin-companies"] as const,
   company: (id: string) => ["admin-company", id] as const,
   users: ["admin-users"] as const,
+  categories: ["admin-business-categories"] as const,
 };
 
 export interface AdminUserListItem extends AdminCompanyUser {
@@ -118,7 +121,18 @@ export function useAdminCompany(companyId: string) {
 export function useCreateCompany() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: CreateCompanyInput) => (await api.post<AdminCompanyDetail>("/api/admin/companies", input)).data,
+    mutationFn: async ({ logo, ...input }: CreateCompanyInput & { logo?: File | null }) => {
+      const company = (await api.post<AdminCompanyDetail>("/api/admin/companies", input)).data;
+      if (logo) {
+        const form = new FormData();
+        form.append("logo", logo);
+        // Company sudah tersimpan; logo yang gagal dapat diunggah ulang dari Edit Company.
+        await api.post(`/api/admin/companies/${company.id}/logo`, form).catch((error) =>
+          toast.error(errorText(error, "Company dibuat, tetapi logo gagal diunggah. Unggah ulang dari Edit Company.")),
+        );
+      }
+      return company;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: KEYS.companies });
       toast.success("Company berhasil dibuat");
@@ -212,5 +226,67 @@ export function useDeleteCompanyUser(companyId: string) {
     (userId: string) => api.delete(`/api/admin/companies/${companyId}/users/${userId}`),
     "User berhasil dihapus",
     "Gagal menghapus user",
+  );
+}
+
+export interface BusinessCategory {
+  id: string;
+  name: string;
+  description: string | null;
+  templateCompanyId: string;
+  companyCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessCategoryInput {
+  name: string;
+  description: string | null;
+}
+
+export function useBusinessCategories() {
+  const enabled = useIsSuperAdmin();
+  return useQuery({
+    queryKey: KEYS.categories,
+    queryFn: async () => (await api.get<{ data: BusinessCategory[] }>("/api/admin/business-categories")).data.data,
+    enabled,
+  });
+}
+
+/** Perubahan kategori memengaruhi daftar kategori dan label kategori di daftar company. */
+function useCategoryMutation<T>(request: (input: T) => Promise<unknown>, success: string, failure: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: request,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEYS.categories });
+      queryClient.invalidateQueries({ queryKey: KEYS.companies });
+      toast.success(success);
+    },
+    onError: (error) => toast.error(errorText(error, failure)),
+  });
+}
+
+export function useCreateBusinessCategory() {
+  return useCategoryMutation(
+    (input: BusinessCategoryInput) => api.post("/api/admin/business-categories", input),
+    "Kategori bisnis berhasil dibuat",
+    "Gagal membuat kategori bisnis",
+  );
+}
+
+export function useUpdateBusinessCategory() {
+  return useCategoryMutation(
+    ({ id, ...input }: BusinessCategoryInput & { id: string }) => api.put(`/api/admin/business-categories/${id}`, input),
+    "Kategori bisnis berhasil diperbarui",
+    "Gagal memperbarui kategori bisnis",
+  );
+}
+
+export function useDeleteBusinessCategory() {
+  return useCategoryMutation(
+    (id: string) => api.delete(`/api/admin/business-categories/${id}`),
+    "Kategori bisnis berhasil dihapus",
+    "Gagal menghapus kategori bisnis",
   );
 }

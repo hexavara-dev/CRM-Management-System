@@ -63,6 +63,9 @@ export function presentDeal(row: DealLeadRow, extra: Record<string, unknown> = {
     bankName: row.bankName,
     notes: row.dealNotes,
     financingBankId: row.financingBankId,
+    /** Versi template form Deal dan isian custom field-nya. */
+    formTemplateVersionId: row.dealFormTemplateVersionId,
+    customValues: row.dealCustomValues ?? {},
     createdAt,
     updatedAt: row.updatedAt,
     confirmedAt: row.confirmedAt,

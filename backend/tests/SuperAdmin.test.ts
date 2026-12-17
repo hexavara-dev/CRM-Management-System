@@ -50,7 +50,7 @@ describe('SuperAdminUseCase', () => {
   it('lists managed companies without the platform company and counts admins and sales', async () => {
     const { prisma, useCase } = setup();
     const [row] = await useCase.listCompanies();
-    expect(prisma.company.findMany.mock.calls[0]![0].where).toEqual({ users: { none: { role: 'super_admin' } } });
+    expect(prisma.company.findMany.mock.calls[0]![0].where).toEqual({ isTemplate: false, users: { none: { role: 'super_admin' } } });
     expect(row).toMatchObject({ id: 'c-1', adminCount: 1, salesCount: 3 });
   });
 
@@ -111,7 +111,7 @@ describe('SuperAdminUseCase', () => {
 describe('super admin validation', () => {
   it('reads valid input and trims names and emails', () => {
     expect(validateCompanyCreate({ name: ' Ampro ', adminName: 'A', adminEmail: ' a@ampro.id ', adminPassword: 'rahasia123' }))
-      .toEqual({ profile: {}, name: 'Ampro', admin: { name: 'A', email: 'a@ampro.id', password: 'rahasia123' } });
+      .toEqual({ profile: {}, businessCategoryId: null, name: 'Ampro', admin: { name: 'A', email: 'a@ampro.id', password: 'rahasia123' } });
     expect(validateCompanyUserCreate({ name: 'S', email: 's@ampro.id', password: 'rahasia123', role: 'member' }).role).toBe('member');
   });
 
@@ -151,7 +151,7 @@ describe('super admin user list', () => {
     const args = prisma.user.findMany.mock.calls[0]![0];
     expect(args.where).toEqual({
       role: 'member',
-      tenant: { users: { none: { role: 'super_admin' } }, id: 'c-1' },
+      tenant: { isTemplate: false, users: { none: { role: 'super_admin' } }, id: 'c-1' },
       isActive: false,
       OR: [{ name: { contains: 'siti' } }, { email: { contains: 'siti' } }],
     });

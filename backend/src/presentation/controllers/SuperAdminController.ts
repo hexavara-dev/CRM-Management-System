@@ -30,8 +30,8 @@ export class SuperAdminController {
   });
 
   createCompany = handle(async (req, res) => {
-    const { name, admin, profile } = validateCompanyCreate(req.body);
-    res.status(201).json(await this.admin.createCompany(name, admin, profile));
+    const { name, admin, profile, businessCategoryId } = validateCompanyCreate(req.body);
+    res.status(201).json(await this.admin.createCompany(name, admin, profile, businessCategoryId));
   });
 
   updateCompany = handle(async (req, res) => {

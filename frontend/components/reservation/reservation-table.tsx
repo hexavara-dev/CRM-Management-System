@@ -49,6 +49,10 @@ const statusStyles: Record<ReservationStatus, string> = {
   Selesai: "bg-info-bg text-info",
 };
 
+/** Reservasi yang sudah selesai, dibatalkan, atau kedaluwarsa tidak berjalan lagi: tampil bergaris seperti unit Sold. */
+const CLOSED_STATUSES = new Set(["COMPLETED", "CANCELLED", "EXPIRED"]);
+const isClosed = (reservation: Reservation) => CLOSED_STATUSES.has(reservation.statusCode);
+
 function StatusBadge({ status }: { status: ReservationStatus }) {
   return (
     <Badge className={cn("border-0 text-[10px]", statusStyles[status])}>
@@ -187,7 +191,7 @@ export function ReservationTable({
           </TableHeader>
           <TableBody>
             {reservations.map((reservation, index) => (
-              <TableRow key={reservation.id} className="cursor-pointer bg-white hover:bg-surface" onClick={() => onDetail(reservation)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onDetail(reservation); } }} tabIndex={0} aria-label={`Lihat detail reservasi unit ${reservation.unit}`}>
+              <TableRow key={reservation.id} className={cn("cursor-pointer", isClosed(reservation) ? "unit-sold-pattern text-gray-500 hover:bg-transparent" : "bg-white hover:bg-surface")} onClick={() => onDetail(reservation)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onDetail(reservation); } }} tabIndex={0} aria-label={`Lihat detail reservasi unit ${reservation.unit}`}>
                 <TableCell className="px-3 py-2.5 text-gray-500">
                   {(page - 1) * pageSize + index + 1}
                 </TableCell>
@@ -212,7 +216,7 @@ export function ReservationTable({
                 <TableCell className="whitespace-nowrap px-3 py-2.5 text-gray-500">
                   {formatReservationDate(reservation.reservationDate)}
                 </TableCell>
-                <TableCell className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-slate-700">
+                <TableCell className={cn("whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums", isClosed(reservation) ? "text-gray-400 line-through" : "text-slate-700")}>
                   {currencyFormatter.format(reservation.price)}
                 </TableCell>
                 <TableCell className="px-3 py-2.5">
@@ -237,7 +241,7 @@ export function ReservationTable({
         {reservations.map((reservation) => (
           <article
             key={reservation.id}
-            className="cursor-pointer rounded-xl bg-white p-4"
+            className={cn("cursor-pointer rounded-xl p-4", isClosed(reservation) ? "unit-sold-pattern" : "bg-white")}
             onClick={() => onDetail(reservation)}
             onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onDetail(reservation); } }}
             tabIndex={0}

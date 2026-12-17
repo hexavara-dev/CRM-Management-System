@@ -55,7 +55,12 @@ function setup(over: { lead?: unknown; stage?: unknown; status?: unknown; leadCl
     $transaction: jest.fn(async (action: any) => action(tx)),
   };
   const storage = { upload: fn(), remove: fn(), getPublicUrl: (path: string) => ({ publicUrl: `http://x/${path}` }) };
-  return { tx, prisma, storage, useCase: new CreateDealUseCase(prisma as never, storage as never) };
+  // Template form Deal diuji tersendiri (DealForm.test.ts); di sini cukup versi default tanpa custom field.
+  const dealForm = {
+    valuesForCreate: jest.fn(async (_creator: unknown, input: { notes?: string | null }) => ({ versionId: 'dv-1', customValues: {}, notes: input.notes?.trim() || null })),
+    lockVersion: fn({ count: 1 }),
+  };
+  return { tx, prisma, storage, dealForm, useCase: new CreateDealUseCase(prisma as never, storage as never, dealForm as never) };
 }
 
 describe('CreateDealUseCase', () => {

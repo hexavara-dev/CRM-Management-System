@@ -2,7 +2,9 @@ import { validateBody, type FieldRule } from '../../../infrastructure/utils/Requ
 import { LEAD_LABEL_ICONS } from '../../../usecases/crm/leadLabelIcons.js';
 import {
   ALL_FIELD_TYPES,
+  FORM_ENTITIES,
   SECTION_TYPE,
+  type FormEntity,
   type FormFieldInput,
   type FormTemplateInput,
 } from '../../../usecases/crm/LeadFormTemplateUseCase.js';
@@ -98,9 +100,12 @@ function finish(data: FormTemplateInput & { fields?: unknown }): FormTemplateInp
   return data as FormTemplateInput;
 }
 
+/** Jenis form saat membuat; tidak dapat diubah setelahnya. */
+const createRules: Record<string, FieldRule> = { ...templateRules, entityType: { type: 'string', values: FORM_ENTITIES } };
+
 export function validateFormTemplateCreate(body: unknown): FormTemplateInput {
-  const data = finish(validateBody(body, templateRules) as FormTemplateInput);
-  return { ...data, fields: data.fields ?? [] };
+  const data = finish(validateBody(body, createRules) as FormTemplateInput);
+  return { ...data, entityType: data.entityType ?? 'lead', fields: data.fields ?? [] };
 }
 
 export function validateFormTemplateUpdate(body: unknown): FormTemplateInput {
@@ -108,7 +113,11 @@ export function validateFormTemplateUpdate(body: unknown): FormTemplateInput {
 }
 
 export function parseFormTemplateFilters(query: Record<string, unknown>) {
-  const filters: { search?: string; isActive?: boolean } = {};
+  const filters: { search?: string; isActive?: boolean; entity?: FormEntity } = {};
+  if (query.entity !== undefined && query.entity !== '') {
+    if (!(FORM_ENTITIES as readonly unknown[]).includes(query.entity)) throw new Error('entity must be lead or deal');
+    filters.entity = query.entity as FormEntity;
+  }
   if (typeof query.search === 'string' && query.search.trim()) filters.search = query.search.trim().slice(0, 150);
   if (query.status !== undefined && query.status !== '') {
     if (query.status !== 'active' && query.status !== 'inactive') {

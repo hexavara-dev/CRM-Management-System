@@ -21,6 +21,13 @@ const documentRules: Record<string, FieldRule> = {
   fileIndex: { type: 'number', required: true, integer: true, min: 0, max: MAX_DEAL_DOCUMENTS - 1 },
 };
 
+/** customValues berupa objek bebas; isinya divalidasi terhadap template Deal di use case. */
+export function customValuesOf(value: unknown): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('customValues must be an object');
+  return value as Record<string, unknown>;
+}
+
 function isDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -37,13 +44,23 @@ export function parseCreateDeal(body: unknown): CreateDealInput {
       throw new Error('Invalid deal payload');
     }
   }
-  const data = validateBody(source, rules) as Omit<CreateDealInput, 'documents'> & {
+  const { customValues, templateVersionId, ...fields } = source;
+  if (templateVersionId !== undefined && templateVersionId !== null && (typeof templateVersionId !== 'string' || templateVersionId.length > 36)) {
+    throw new Error('Invalid templateVersionId');
+  }
+  const data = validateBody(fields, rules) as Omit<CreateDealInput, 'documents'> & {
     documents?: unknown[];
   };
   if (!isDate(data.expectedClosingDate)) throw new Error('expectedClosingDate must be a valid date (YYYY-MM-DD)');
   const documents = data.documents ?? [];
   if (documents.length > MAX_DEAL_DOCUMENTS) throw new Error('Invalid deal documents');
-  return { ...data, documents: documents.map((item) => validateBody(item, documentRules) as DealDocumentInput) };
+  const values = customValuesOf(customValues);
+  return {
+    ...data,
+    documents: documents.map((item) => validateBody(item, documentRules) as DealDocumentInput),
+    ...(typeof templateVersionId === 'string' ? { templateVersionId } : {}),
+    ...(values !== undefined ? { customValues: values } : {}),
+  };
 }
 
 /** Payload multipart untuk membuat Lead baru dan Deal pertamanya secara atomik. */

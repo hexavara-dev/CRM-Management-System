@@ -2,7 +2,9 @@
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import type { FormField } from "@/hooks/use-form-templates";
 import type { PipelineStage } from "@/hooks/use-pipeline-stages";
+import { customFieldsOf, customValueText } from "../../components/deal-template";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
 import { resolvePipelineColor } from "@/lib/pipeline-color";
 import { cn } from "@/lib/utils";
@@ -79,6 +81,7 @@ export function DealOverview({
   isDeletingPayment,
   isUploadingPaymentEvidence,
   onOpenDocuments,
+  templateFields,
 }: {
   deal: Deal;
   stages: PipelineStage[];
@@ -92,7 +95,10 @@ export function DealOverview({
   isDeletingPayment: boolean;
   isUploadingPaymentEvidence: boolean;
   onOpenDocuments: () => void;
+  /** Field template Deal; field tambahan beserta isiannya tampil di Keterangan. */
+  templateFields?: FormField[];
 }) {
+  const customFields = customFieldsOf(templateFields ?? []);
   const sortedStages = [...stages]
     .filter((stage) => stage.isActive !== false)
     .sort((a, b) => a.position - b.position);
@@ -277,6 +283,11 @@ export function DealOverview({
         <SectionCard title="Keterangan" icon={FileText}>
           <InfoRow label="Minat Awal">{deal.lead?.needsNotes || "—"}</InfoRow>
           <InfoRow label="Catatan Deal">{deal.notes || "—"}</InfoRow>
+          {customFields.map((field) => (
+            <InfoRow key={field.key} label={field.label}>
+              {customValueText(field, deal.customValues?.[field.key])}
+            </InfoRow>
+          ))}
         </SectionCard>
       </div>
 

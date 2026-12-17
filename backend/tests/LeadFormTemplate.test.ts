@@ -178,7 +178,7 @@ describe('LeadFormTemplateUseCase', () => {
     const db = prisma();
     const result = await new LeadFormTemplateUseCase(db as never).list('t-1', { search: 'lead', isActive: true, page: 1, limit: 10 });
     expect(db.leadFormTemplate.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: 't-1', name: { contains: 'lead' }, isActive: true } })
+      expect.objectContaining({ where: { tenantId: 't-1', entityType: 'lead', name: { contains: 'lead' }, isActive: true } })
     );
     expect(result.data[0]).toMatchObject({ fieldCount: 6, version: 1, updatedBy: { name: 'Demo Owner' } });
   });
@@ -269,7 +269,7 @@ describe('LeadFormTemplateUseCase', () => {
     const db = prisma();
     await new LeadFormTemplateUseCase(db as never).update('f-1', actor, { isDefault: true });
     expect(db.tx.leadFormTemplate.updateMany).toHaveBeenCalledWith({
-      where: { tenantId: 't-1', isDefault: true, id: { not: 'f-1' } },
+      where: { tenantId: 't-1', entityType: 'lead', isDefault: true, id: { not: 'f-1' } },
       data: { isDefault: false, defaultGuard: null },
     });
 
@@ -321,6 +321,7 @@ describe('form template validation', () => {
       name: 'Form Lead',
       icon: 'home',
       color: '#3B82F6',
+      entityType: 'lead',
       fields: [{ label: 'Rencana', type: 'SELECT', required: false, placeholder: null, helpText: null, options: ['Tunai', 'KPR'] }],
     });
     expect(validateFormTemplateCreate(base).fields).toEqual([]);

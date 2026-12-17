@@ -34,4 +34,6 @@ export interface UpdateDealDTO {
   bankName?: string | null;
   notes?: string | null;
   financingBankId?: string | null;
+  /** Isian custom field template Deal; divalidasi terhadap versi template Deal tersebut. */
+  customValues?: Record<string, unknown>;
 }

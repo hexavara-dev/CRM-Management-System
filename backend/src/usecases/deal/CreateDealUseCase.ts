@@ -7,6 +7,7 @@ import { ensureDealReservation } from './dealReservation.js';
 import { checkDealDocuments, type DealDocumentInput } from './dealDocuments.js';
 import { assertDealPrice, assertUnitSellable } from './dealUnit.js';
 import { LeadFormSubmissionUseCase, type LeadFormSubmission } from '../crm/LeadFormSubmissionUseCase.js';
+import { DealFormUseCase } from '../crm/DealFormUseCase.js';
 import { DEAL_LEAD_INCLUDE, preDealStateOf, presentDeal } from './dealLead.js';
 
 export type CreateDealInput = {
@@ -19,6 +20,10 @@ export type CreateDealInput = {
   expectedClosingDate: string;
   notes?: string | null;
   documents: DealDocumentInput[];
+  /** Versi template form Deal yang dibuka; kosong = versi default saat ini. */
+  templateVersionId?: string | null;
+  /** Isian custom field template Deal. */
+  customValues?: Record<string, unknown>;
 };
 
 export type DealCreator = { tenantId: string; userId: string; role: string };
@@ -50,7 +55,8 @@ function openLead({ tenantId, userId, role }: DealCreator): Prisma.LeadWhereInpu
 export class CreateDealUseCase {
   constructor(
     private prisma: PrismaClient,
-    private storage: Pick<typeof localStorage, 'upload' | 'remove' | 'getPublicUrl'> = localStorage
+    private storage: Pick<typeof localStorage, 'upload' | 'remove' | 'getPublicUrl'> = localStorage,
+    private dealForm: Pick<DealFormUseCase, 'valuesForCreate' | 'lockVersion'> = new DealFormUseCase(prisma)
   ) {}
 
   async leadOptions(creator: DealCreator, filters: { search?: string; page: number; limit: number }) {
@@ -151,6 +157,7 @@ export class CreateDealUseCase {
     if (!stage) throw new Error('No default Deal stage configured');
     if (!status) throw new Error('No default Deal status configured');
     const documents = checkDealDocuments(stage.evidences, input.paymentMethod, input.documents, files);
+    const form = await this.dealForm.valuesForCreate(creator, input);
     if (!options.skipReservationExpiry) await expireOverdueReservations(this.prisma, tenantId);
 
     const dealId = lead.id;
@@ -181,7 +188,9 @@ export class CreateDealUseCase {
             paymentMethod: input.paymentMethod,
             financingBankId: bank?.id ?? null,
             bankName: bank?.name ?? null,
-            dealNotes: input.notes?.trim() || null,
+            dealNotes: form.notes,
+            dealFormTemplateVersionId: form.versionId,
+            dealCustomValues: form.customValues as Prisma.InputJsonValue,
             dealCreatedAt: convertedAt,
           },
         });
@@ -200,6 +209,7 @@ export class CreateDealUseCase {
         });
         if (claimedUnit.count !== 1) throw new Error('Unit is not available');
         await ensureDealReservation(tx, { tenantId, dealId, unitId: input.unitId, status: 'ACTIVE', amount: input.amount, actorId: userId });
+        await this.dealForm.lockVersion(tx, tenantId, form.versionId);
 
         if (stored.length) {
           await tx.attachment.createMany({

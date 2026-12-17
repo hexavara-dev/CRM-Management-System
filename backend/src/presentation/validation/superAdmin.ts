@@ -10,6 +10,23 @@ import {
 } from '../../usecases/admin/SuperAdminUseCase.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** Kategori bisnis Super Admin. `partial` untuk update (body kosong ditolak). */
+export function validateBusinessCategory(input: unknown, options: { partial?: boolean } = {}) {
+  const body = validateBody(
+    input,
+    {
+      name: { type: 'string', min: 1, max: 100, required: !options.partial },
+      description: { type: 'string', max: 255, nullable: true, allowEmpty: true },
+    },
+    { partial: options.partial ?? false },
+  );
+  const name = body.name !== undefined ? String(body.name).trim() : undefined;
+  if (name !== undefined && !name) throw new Error('name is required');
+  const description = body.description === undefined ? undefined : body.description === null ? null : String(body.description).trim() || null;
+  return { ...(name !== undefined ? { name } : {}), ...(description !== undefined ? { description } : {}) };
+}
 
 const name: FieldRule = { type: 'string', min: 1, max: 150 };
 const email: FieldRule = { type: 'string', min: 3, max: 255 };
@@ -85,9 +102,13 @@ export function validateCompanyCreate(input: unknown) {
     adminName: { ...name, required: true },
     adminEmail: { ...email, required: true },
     adminPassword: { ...password, required: true },
+    businessCategoryId: { type: 'string', max: 36, nullable: true, allowEmpty: true },
     ...profileRules,
   });
+  const businessCategoryId = body.businessCategoryId ? String(body.businessCategoryId) : null;
+  if (businessCategoryId && !UUID.test(businessCategoryId)) throw new Error('Invalid businessCategoryId');
   return {
+    businessCategoryId,
     profile: companyProfile(body),
     name: String(body.name).trim(),
     admin: { name: String(body.adminName).trim(), email: cleanEmail(body.adminEmail), password: String(body.adminPassword) },

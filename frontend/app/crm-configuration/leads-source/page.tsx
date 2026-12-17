@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Megaphone, Pencil, Plus, Search, Target, Trash2 } from "lucide-react";
-import { AppSidebar } from "@/components/Sidebar";
-import { ConfigHeader, ConfigNavbar } from "../config-header";
+import { ConfigHeader, ConfigShell } from "../config-header";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -58,10 +56,7 @@ export default function LeadsSourcePage() {
   const filtered = !!search || !!status;
 
   return (
-    <SidebarProvider className="overflow-hidden lg:h-svh">
-      <AppSidebar />
-      <SidebarInset className="w-0 lg:min-h-0">
-        <ConfigNavbar />
+    <ConfigShell fill>
         <div className="space-y-4 p-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <ConfigHeader
             icon={Target}
@@ -245,7 +240,6 @@ export default function LeadsSourcePage() {
             </div>
           </section>
         </div>
-      </SidebarInset>
 
       {canWrite && (
         <SourceDialog
@@ -279,6 +273,6 @@ export default function LeadsSourcePage() {
         }
         loading={remove.isPending}
       />
-    </SidebarProvider>
+    </ConfigShell>
   );
 }

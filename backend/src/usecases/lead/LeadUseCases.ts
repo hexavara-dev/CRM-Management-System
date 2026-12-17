@@ -552,7 +552,7 @@ export class LeadUseCases {
     let id = versionId;
     if (!id) {
       const template = await this.prisma.leadFormTemplate.findFirst({
-        where: { tenantId, isDefault: true, isActive: true },
+        where: { tenantId, entityType: 'lead', isDefault: true, isActive: true },
         select: { currentVersionId: true },
       });
       id = template?.currentVersionId;

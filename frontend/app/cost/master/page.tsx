@@ -4,15 +4,13 @@ import { Database, ListChecks, Pencil, Plus, Search, Tags, Trash2, Truck, type L
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { PageHeader } from "@/components/PageHeader";
+import { PageShell, useEmbeddedPage } from "@/components/embedded-page";
 import { getBreadcrumbTrail } from "@/components/PageHeading";
 import { PageIntro } from "@/components/PageIntro";
-import { AppSidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
@@ -263,6 +261,9 @@ export default function CostMasterPage() {
   const router = useRouter();
   const canView = hasPermission(user, "cost.master.view");
   const canManage = hasPermission(user, "cost.master.manage");
+  // Saat ditanam di template kategori bisnis, vendor (data, bukan konfigurasi) disembunyikan.
+  const hidden = useEmbeddedPage()?.hidden ?? [];
+  const kinds = (Object.keys(TABS) as CostMasterKind[]).filter((key) => !hidden.includes(key));
   const [kind, setKind] = useState<CostMasterKind>("categories");
 
   useEffect(() => {
@@ -271,44 +272,40 @@ export default function CostMasterPage() {
 
   if (!canView) return null;
   return (
-    <SidebarProvider className="overflow-hidden">
-      <AppSidebar />
-      <SidebarInset className="w-0">
-        <PageHeader title={trail.at(-1) ?? "Master Data"} breadcrumbs={trail} />
-        <div className="space-y-4 p-4">
-          <PageIntro
-            icon={Database}
-            title="Master Data"
-            description="Kategori CBS, vendor, dan deskripsi item biaya yang dipakai untuk perencanaan dan pencatatan biaya proyek konstruksi."
-          />
-          <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis master data">
-              {(Object.keys(TABS) as CostMasterKind[]).map((key) => {
-                const { title, icon: Icon } = TABS[key];
-                const active = key === kind;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setKind(key)}
-                    className={cn(
-                      "flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors",
-                      active ? "border-primary bg-white text-primary" : "border-transparent bg-[#F3F4F6] text-ink hover:bg-[#E9E8EC]",
-                    )}
-                  >
-                    <Icon className="size-4" />
-                    {title}
-                  </button>
-                );
-              })}
-            </div>
-            {/* key: filter dan halaman setiap tab mulai dari awal saat berpindah tab. */}
-            <MasterTab key={kind} kind={kind} canManage={canManage} />
-          </section>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <PageShell title={trail.at(-1) ?? "Master Data"} breadcrumbs={trail}>
+      <div className="space-y-4 p-4">
+        <PageIntro
+          icon={Database}
+          title="Master Data"
+          description="Kategori CBS, vendor, dan deskripsi item biaya yang dipakai untuk perencanaan dan pencatatan biaya proyek konstruksi."
+        />
+        <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis master data">
+            {kinds.map((key) => {
+              const { title, icon: Icon } = TABS[key];
+              const active = key === kind;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setKind(key)}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors",
+                    active ? "border-primary bg-white text-primary" : "border-transparent bg-[#F3F4F6] text-ink hover:bg-[#E9E8EC]",
+                  )}
+                >
+                  <Icon className="size-4" />
+                  {title}
+                </button>
+              );
+            })}
+          </div>
+          {/* key: filter dan halaman setiap tab mulai dari awal saat berpindah tab. */}
+          <MasterTab key={kind} kind={kind} canManage={canManage} />
+        </section>
+      </div>
+    </PageShell>
   );
 }
