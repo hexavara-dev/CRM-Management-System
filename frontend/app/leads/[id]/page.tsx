@@ -10,19 +10,18 @@ import {
 } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useActivities } from "@/hooks/use-activities";
-import type { DealLeadOption } from "@/hooks/use-create-deal";
 import { useArchiveLeadAction } from "@/hooks/use-lead-archive";
 import { useLeadDetail } from "@/hooks/use-leads";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { Attachment } from "@/lib/data";
 import { AttachmentRecord } from "@/types/activity";
-import type { Lead } from "@/types/lead";
 import { AddDealDialog } from "@/app/deals/components/add-deal-dialog";
 import { UserRound } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { LeadHeader } from "./components/lead-header";
 import { EditLeadForm } from "../components/edit-lead-form";
+import { toDealLeadOption } from "../components/use-lead-stage-move";
 import { ScheduleSurveyDialog } from "./components/schedule-survey-dialog";
 import { LeadSummary } from "./components/lead-summary";
 import { LeadTabs } from "./components/lead-tabs";
@@ -30,19 +29,6 @@ import { activityTypeLabel } from "./components/tabs/activities-tab";
 import { useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
 import { formatDate } from "@/lib/helper";
 import { LeadArchiveDialog } from "../components/lead-archive-dialog";
-
-/** Bentuk Lead yang dipakai dialog Deal (sama seperti daftar Lead di Tambah Deal). */
-function toDealLeadOption(lead: Lead): DealLeadOption {
-  const name = [lead.customer.firstName, lead.customer.lastName].filter(Boolean).join(" ");
-  return {
-    id: lead.id,
-    name,
-    email: lead.customer.email ?? null,
-    phone: lead.customer.phoneNumber ?? null,
-    project: lead.project ? { id: lead.project.id, name: lead.project.name } : null,
-    labels: lead.labels,
-  };
-}
 
 export default function LeadDetailPage() {
   const params = useParams<{ id: string }>();
