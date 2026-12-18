@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostCategoryType } from "@/hooks/use-cost-master";
 import { errorMessage } from "@/hooks/use-projects";
 import type { CompanyRole } from "@/lib/roles";
@@ -110,7 +111,7 @@ export function useCostProjectList(filters: CostProjectFilters) {
   return useQuery({
     queryKey: [...rootKey(user?.tenantId), "list", filters],
     queryFn: async () => (await api.get<CostProjectList>("/api/cost/projects", { params: filters })).data,
-    enabled: Boolean(user?.permissions?.includes("cost.projects.view")),
+    enabled: Boolean(hasPermission(user, "cost.projects.view")),
     placeholderData: keepPreviousData,
   });
 }
@@ -120,7 +121,7 @@ export function useCostProject(id: string | undefined) {
   return useQuery({
     queryKey: [...rootKey(user?.tenantId), "detail", id],
     queryFn: async () => (await api.get<CostProjectDetail>(`/api/cost/projects/${id}`)).data,
-    enabled: Boolean(id && user?.permissions?.includes("cost.projects.view")),
+    enabled: Boolean(id && hasPermission(user, "cost.projects.view")),
     retry: false,
   });
 }
@@ -131,7 +132,7 @@ export function useCostProjectMemberOptions(enabled: boolean) {
   return useQuery({
     queryKey: [...rootKey(user?.tenantId), "member-options"],
     queryFn: async () => (await api.get<CostProjectMemberUser[]>("/api/cost/projects/member-options")).data,
-    enabled: enabled && Boolean(user?.permissions?.includes("cost.projects.manage")),
+    enabled: enabled && Boolean(hasPermission(user, "cost.projects.manage")),
   });
 }
 

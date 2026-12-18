@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/PageHeader";
 import { AppSidebar } from "@/components/Sidebar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -172,8 +173,9 @@ function Content({ data, loading }: { data: CostDashboard | undefined; loading: 
 export default function CostManagementPage() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
-  const allowed = Boolean(user?.permissions?.some((permission) => permission.startsWith("cost.")));
-  const canView = Boolean(user?.permissions?.includes("cost.projects.view"));
+  // Tanpa daftar permission (sesi lama/template), fallback ke role seperti hasPermission.
+  const allowed = user?.permissions ? user.permissions.some((permission) => permission.startsWith("cost.")) : hasPermission(user, "cost.projects.view");
+  const canView = hasPermission(user, "cost.projects.view");
   const [month, setMonth] = useState<string | null>(null);
   const [year, setYear] = useState(() => new Date().getFullYear());
   const dashboard = useCostDashboard(month, year);

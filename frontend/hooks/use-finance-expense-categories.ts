@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import { errorMessage } from "@/hooks/use-projects";
 
 /** Master kategori pengeluaran (/api/cost/finance/expense-categories). */
@@ -42,7 +43,7 @@ export function useFinanceExpenseCategoryList(filters: FinanceExpenseCategoryFil
   return useQuery({
     queryKey: [...key(user?.tenantId), filters],
     queryFn: async () => (await api.get<FinanceExpenseCategoryList>(BASE, { params: filters })).data,
-    enabled: Boolean(user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(hasPermission(user, "cost.finance.view")),
     placeholderData: keepPreviousData,
   });
 }

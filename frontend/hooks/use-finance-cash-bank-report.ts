@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { FinanceTransactionType } from "@/hooks/use-finance-transactions";
 
 /** Laporan Kas & Bank (/api/cost/finance/reports/cash-bank). Uang dikirim sebagai string desimal. */
@@ -44,7 +45,7 @@ export function useFinanceCashBankReport(filters: FinanceCashBankReportFilters |
     // Prefix "finance-ledger" agar ikut dimuat ulang setiap transaksi/Cost In/Cost Out berubah.
     queryKey: ["finance-ledger", user?.tenantId, "cash-bank-report", filters],
     queryFn: async () => (await api.get<FinanceCashBankReport>("/api/cost/finance/reports/cash-bank", { params: filters })).data,
-    enabled: Boolean(filters && user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(filters && hasPermission(user, "cost.finance.view")),
     placeholderData: keepPreviousData,
   });
 }

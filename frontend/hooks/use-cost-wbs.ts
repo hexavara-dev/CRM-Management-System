@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostCategoryType } from "@/hooks/use-cost-master";
 import { errorMessage } from "@/hooks/use-projects";
 
@@ -65,7 +66,7 @@ export function useCostWbs(projectId: string | undefined) {
   return useQuery({
     queryKey: key(user?.tenantId, projectId),
     queryFn: async () => (await api.get<CostWbsTree>(`/api/cost/projects/${projectId}/wbs`)).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.planning.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.planning.view")),
     retry: false,
   });
 }

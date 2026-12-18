@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 
 /** Laporan Laba Rugi (/api/cost/finance/reports/profit-loss). Uang sebagai string desimal, persen sebagai angka. */
 export interface FinanceProfitLossFilters {
@@ -47,7 +48,7 @@ export function useFinanceProfitLossReport(filters: FinanceProfitLossFilters) {
     // Prefix "finance-ledger" agar ikut dimuat ulang setiap transaksi/Cost In/Cost Out berubah.
     queryKey: ["finance-ledger", user?.tenantId, "profit-loss-report", filters],
     queryFn: async () => (await api.get<FinanceProfitLossReport>("/api/cost/finance/reports/profit-loss", { params: filters })).data,
-    enabled: Boolean(user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(hasPermission(user, "cost.finance.view")),
     placeholderData: keepPreviousData,
   });
 }

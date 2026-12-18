@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 
 /** Anggaran vs aktual: angka berupa string desimal. `rab` = nilai WBS (RAB/RAP), `limit` = batas biaya aktual
  * (RAB dipotong margin). Sisa/pemakaian/overBudget dihitung terhadap `limit`; usage null bila limit 0. */
@@ -37,14 +38,13 @@ export interface CostReportItemDetail {
   costOuts: { id: string; activityName: string; transactionDate: string; vendorName: string; totalAmount: string; notaFileUrl: string }[];
 }
 
-const canView = (permissions: string[] | undefined) => Boolean(permissions?.includes("cost.report.view"));
 
 export function useCostReport(projectId: string | undefined) {
   const { user } = useAuth();
   return useQuery({
     queryKey: ["cost-report", user?.tenantId, projectId],
     queryFn: async () => (await api.get<CostReportOverview>(`/api/cost/projects/${projectId}/report`)).data,
-    enabled: Boolean(projectId) && canView(user?.permissions),
+    enabled: Boolean(projectId) && hasPermission(user, "cost.report.view"),
     retry: false,
   });
 }
@@ -54,7 +54,7 @@ export function useCostReportItem(projectId: string | undefined, wbsItemId: stri
   return useQuery({
     queryKey: ["cost-report", user?.tenantId, projectId, "wbs", wbsItemId],
     queryFn: async () => (await api.get<CostReportItemDetail>(`/api/cost/projects/${projectId}/report/wbs/${wbsItemId}`)).data,
-    enabled: Boolean(projectId && wbsItemId) && canView(user?.permissions),
+    enabled: Boolean(projectId && wbsItemId) && hasPermission(user, "cost.report.view"),
     retry: false,
   });
 }

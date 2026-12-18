@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostTerminPaymentStatus } from "@/hooks/use-cost-in";
 import { errorMessage } from "@/hooks/use-projects";
 
@@ -64,7 +65,7 @@ export function useCostTermins(projectId: string | undefined) {
   return useQuery({
     queryKey: key(user?.tenantId, projectId),
     queryFn: async () => (await api.get<CostTerminOverview>(`/api/cost/projects/${projectId}/termins`)).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.planning.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.planning.view")),
     retry: false,
   });
 }

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { FinanceTransactionSource, FinanceTransactionStatus, FinanceTransactionType } from "@/hooks/use-finance-transactions";
 
 /** Buku besar satu rekening (/api/cost/finance/ledger). Uang dikirim sebagai string desimal. */
@@ -46,7 +47,7 @@ export function useFinanceLedger(filters: FinanceLedgerFilters | null) {
   return useQuery({
     queryKey: ["finance-ledger", user?.tenantId, filters],
     queryFn: async () => (await api.get<FinanceLedger>("/api/cost/finance/ledger", { params: filters })).data,
-    enabled: Boolean(filters && user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(filters && hasPermission(user, "cost.finance.view")),
     placeholderData: keepPreviousData,
   });
 }
