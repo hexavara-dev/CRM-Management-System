@@ -187,7 +187,7 @@ function HistoryItem({ item, number }: { item: PriceAdjustment; number?: number 
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-y-1.5 [&>dd]:mb-2 sm:[&>dd]:mb-0">
         <Detail label="Penyesuaian manual unit">
           {formatSigned(item.amount)}
-          <span className="ml-1 text-xs text-ink-muted">terhadap harga dasar dan kenaikan tipe</span>
+          <span className="ml-1 text-xs text-ink-muted">terhadap harga jual resmi</span>
         </Detail>
         <Detail label="Tanggal efektif">{formatDay(item.effectiveDate)}</Detail>
         <Detail label="Alasan penyesuaian">{item.reason}</Detail>
@@ -273,17 +273,14 @@ function AdjustmentForm({
   unitId,
   basis,
   basePrice,
-  additionTotal,
   minPrice,
   onSaved,
 }: {
   unitId: string;
-  /** Harga dasar saat ini (sudah disesuaikan). */
+  /** Harga jual saat ini. */
   basis: number;
-  /** Batas bawah harga dasar baru. */
+  /** Batas bawah harga jual baru (harga jual resmi tanpa penyesuaian unit). */
   basePrice: number;
-  /** Biaya tambahan yang tetap ditambahkan di atas harga dasar. */
-  additionTotal: number;
   minPrice: number | null;
   onSaved: () => void;
 }) {
@@ -324,7 +321,7 @@ function AdjustmentForm({
           }
         })}
       >
-        <PriceField helper={`Harga dasar saat ini ${formatPrice(basis)}. Minimal ${formatPrice(basePrice)}. Biaya tambahan ${formatPrice(additionTotal)} tetap ditambahkan.`} />
+        <PriceField helper={`Harga jual final unit, sudah termasuk biaya tambahan. Harga jual saat ini ${formatPrice(basis)}. Minimal ${formatPrice(basePrice)}.`} />
         <div>
           <FormInput
             name="effectiveDate"
@@ -358,15 +355,14 @@ function AdjustmentForm({
         >
           {filled ? (
             <>
-              Harga dasar {formatPrice(basis)} →{" "}
+              Harga jual {formatPrice(basis)} →{" "}
               <span className="font-semibold">{formatPrice(preview)}</span>{" "}
-              (<PriceChange value={change} />) · Harga jual{" "}
-              <span className="font-semibold">{formatPrice(preview + additionTotal)}</span>
+              (<PriceChange value={change} />)
             </>
           ) : (
             "Isi harga jual baru untuk melihat perubahannya."
           )}
-          {belowBase && ` · di bawah harga dasar ${formatPrice(basePrice)}, tidak dapat disimpan`}
+          {belowBase && ` · di bawah harga jual resmi ${formatPrice(basePrice)}, tidak dapat disimpan`}
           {!belowBase && belowMin &&
             ` · di bawah harga minimum ${formatPrice(minPrice)}${PRICE_APPROVAL_ENABLED ? ", perlu approval" : ""}`}
         </div>
@@ -432,8 +428,8 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 />
                 <Row
                   label="Harga minimum"
-                  // Harga dasar varian adalah batas bawah harga dasar baru.
-                  value={`${formatPrice(d.basePrice + d.priceLogTotal)} (harga dasar)`}
+                  // Harga jual resmi (tanpa penyesuaian unit) adalah batas bawah harga jual baru.
+                  value={`${formatPrice(d.basePrice + d.priceLogTotal + d.priceAdditionTotal)} (harga jual resmi)`}
                 />
               </Section>
 
@@ -451,9 +447,8 @@ export function AdjustPriceDialog({ unitId, onOpenChange }: DialogProps) {
                 <AdjustmentForm
                   key={d.unitId}
                   unitId={d.unitId}
-                  basis={d.adjustedBasePrice}
-                  basePrice={d.basePrice + d.priceLogTotal}
-                  additionTotal={d.priceAdditionTotal}
+                  basis={d.sellingPrice}
+                  basePrice={d.basePrice + d.priceLogTotal + d.priceAdditionTotal}
                   minPrice={d.variant.minPrice}
                   onSaved={() => onOpenChange(false)}
                 />
