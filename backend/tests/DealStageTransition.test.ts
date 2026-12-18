@@ -9,7 +9,7 @@ const pdf = {
 } as Express.Multer.File;
 const requirement = { name: 'Bukti Bayar', fileTypes: ['PDF'], isRequired: true, paymentMethods: null };
 
-function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[], won = false } = {}) {
+function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[], won = false, wonPosition = null as number | null } = {}) {
   const source = { id: 'stage-1', name: 'Awal', position: sourcePosition };
   const target = { id: 'stage-2', name: 'Lanjutan', position: targetPosition, isWonStage: targetWon, evidences: [requirement] };
   const before = {
@@ -47,7 +47,8 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
         status: data.statusId ? { isClosingStatus: true, isFailedStatus: false } : before.status,
       })),
     },
-    stage: { findFirst: jest.fn().mockResolvedValue(target) },
+    // Pencarian fase Won tenant (isWonStage) mengembalikan fase Won lain bila diatur; selain itu fase tujuan.
+    stage: { findFirst: jest.fn().mockImplementation(async ({ where }: any) => (where?.isWonStage ? (wonPosition === null ? null : { position: wonPosition }) : target)) },
     status: { findFirst: jest.fn().mockResolvedValue({ id: 'won-status' }) },
     attachment: {
       findMany: jest.fn().mockResolvedValue(existing.map((documentName) => ({ documentName }))),
@@ -134,6 +135,18 @@ describe('DealStageTransitionUseCase', () => {
       []
     )).rejects.toThrow(/^Required documents are missing: Bukti Bayar$/);
     expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('marks a Deal Won when it moves to a stage after the Won stage', async () => {
+    const { useCase, tx } = setup({ targetPosition: 3, targetWon: false, wonPosition: 2, existing: ['Bukti Bayar'] });
+    await useCase.transition(
+      'deal-1',
+      { tenantId: 'tenant-1', userId: 'user-1' },
+      { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] },
+      []
+    );
+    expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ statusId: 'won-status' }) }));
+    expect(tx.productUnit.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'SOLD' } }));
   });
 
   it('reuses evidence already completed for the destination stage', async () => {

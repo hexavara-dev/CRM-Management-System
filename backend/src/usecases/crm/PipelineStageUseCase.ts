@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { markDealsWonFromStage } from '../deal/dealWon.js';
 
 export const PIPELINE_ENTITIES = ['lead', 'deal'] as const;
 export type PipelineEntity = (typeof PIPELINE_ENTITIES)[number];
@@ -361,6 +362,7 @@ export class PipelineStageUseCase {
       }
       // Tahapan baru masuk sebelum tahapan akhir (atau menjadi pertama/terakhir sesuai tandanya).
       await normalizePositions(tx, tenantId, entity);
+      if (entity === 'deal' && flags.isWonStage) await markDealsWonFromStage(tx, tenantId);
       return stage;
     });
     return this.presentById(created.id, tenantId, entity);
@@ -402,6 +404,8 @@ export class PipelineStageUseCase {
       }
       if (Object.keys(data).length > 0) await tx.stage.update({ where: { id }, data });
       if (flagsChanged) await normalizePositions(tx, tenantId, entity);
+      // Deal yang sudah berada di fase Won atau sesudahnya ikut menjadi Won.
+      if (entity === 'deal' && (input.isWonStage === true || flagsChanged)) await markDealsWonFromStage(tx, tenantId);
       if (input.evidences !== undefined) {
         if (evidenceConfigurationChanged(stage, input.evidences)) {
           if (entity === 'deal') await snapshotDealEvidenceGrandfathering(tx, tenantId);
@@ -454,6 +458,8 @@ export class PipelineStageUseCase {
           },
         });
       }
+      // Urutan baru bisa menempatkan Deal sesudah fase Won.
+      if (entity === 'deal') await markDealsWonFromStage(tx, tenantId);
     });
     return this.list(tenantId, entity);
   }

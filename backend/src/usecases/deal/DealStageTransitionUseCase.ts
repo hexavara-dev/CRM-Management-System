@@ -183,8 +183,16 @@ export class DealStageTransitionUseCase {
           );
         }
 
+        // Fase Won dan semua fase sesudahnya berarti Deal sudah Won (mis. Deal dilompatkan melewati fase Won).
+        const wonStage = target.isWonStage
+          ? target
+          : await tx.stage.findFirst({
+              where: { tenantId: actor.tenantId, entityType: 'deal', isWonStage: true, isActive: true },
+              select: { position: true },
+            });
+        const reachesWon = !!wonStage && target.position >= wonStage.position;
         let wonStatusId: string | undefined;
-        if (target.isWonStage && !current.status?.isClosingStatus) {
+        if (reachesWon && !current.status?.isClosingStatus) {
           const wonStatus = await tx.status.findFirst({
             where: { tenantId: actor.tenantId, type: 'deal', isClosingStatus: true },
             select: { id: true },
