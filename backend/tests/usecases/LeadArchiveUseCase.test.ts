@@ -19,6 +19,19 @@ function createPrisma() {
 }
 
 describe('LeadArchiveUseCase', () => {
+  it('keeps non-owners on their own archived leads even with a sales filter', async () => {
+    const prisma = createPrisma();
+    prisma.lead.findMany.mockResolvedValue([]);
+    prisma.lead.count.mockResolvedValue(0);
+    prisma.lead.groupBy.mockResolvedValue([]);
+    const useCase = new LeadArchiveUseCase(prisma as any);
+    const filters = { assignedUserId: 'other-sales', direction: 'desc', page: 1, limit: 10 } as any;
+    await useCase.list('tenant-1', filters, 'sales', ACTOR);
+    expect((prisma.lead.findMany.mock.calls[0] as any)[0].where.assignedUserId).toBe(ACTOR);
+    await useCase.list('tenant-1', filters, 'owner', ACTOR);
+    expect((prisma.lead.findMany.mock.calls[1] as any)[0].where.assignedUserId).toBe('other-sales');
+  });
+
   it('archives with category, trims an optional reason, and writes both history records atomically', async () => {
     const prisma = createPrisma();
     prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1' });

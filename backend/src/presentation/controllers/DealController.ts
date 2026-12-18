@@ -5,6 +5,9 @@ import { parsePagination, parseSearch } from '../../infrastructure/utils/Request
 import { validateDealUpdate } from '../validation/CrmRequestValidation.js';
 import { customValuesOf } from '../validation/crm/createDeal.js';
 
+/** Owner melihat semua Deal company; role lain hanya Deal yang ditugaskan kepadanya (sama seperti reservasi dan pembuatan Deal). */
+const ownDealsOnly = (user: { role?: string } | undefined) => user?.role !== 'owner';
+
 export class DealController {
   constructor(private dealUseCases: DealUseCases) {}
 
@@ -16,8 +19,12 @@ export class DealController {
 
   async getById(req: Request, res: Response) {
     try {
-      const tenantId = (req as any).user?.tenantId;
-      const result = await this.dealUseCases.getDeal(req.params.id as string, tenantId);
+      const user = (req as any).user;
+      const result = await this.dealUseCases.getDeal(req.params.id as string, user?.tenantId);
+      // Deal sales lain dianggap tidak ada.
+      if (ownDealsOnly(user) && (result as { assignedUserId?: string | null }).assignedUserId !== user?.userId) {
+        throw new Error('Deal not found');
+      }
       return res.status(200).json(result);
     } catch (error: any) {
       return respondWithError(res, error);
@@ -26,7 +33,8 @@ export class DealController {
 
   async getAll(req: Request, res: Response) {
     try {
-      const { tenantId } = (req as any).user || {};
+      const user = (req as any).user;
+      const { tenantId } = user || {};
       if (!tenantId) {
         return res.status(401).json({ error: 'Sesi Anda telah berakhir. Silakan masuk kembali.' });
       }
@@ -60,7 +68,8 @@ export class DealController {
       const filters = {
         ...(one('stageId') ? { stageId: one('stageId') } : {}),
         ...(labelId ? { labelId } : {}),
-        ...(one('assignedUserId') ? { assignedUserId: one('assignedUserId') } : {}),
+        // Filter sales dari browser hanya berlaku untuk owner; selain owner selalu dibatasi ke dirinya sendiri.
+        ...(ownDealsOnly(user) ? { assignedUserId: user.userId as string } : one('assignedUserId') ? { assignedUserId: one('assignedUserId') } : {}),
         ...(one('projectId') ? { projectId: one('projectId') } : {}),
         ...(one('bankName') ? { bankName: one('bankName') } : {}),
         ...(paymentMethod ? { paymentMethod: paymentMethod as 'CASH' | 'KPR' | 'KPR_SHARIA' } : {}),

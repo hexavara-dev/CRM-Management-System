@@ -42,7 +42,8 @@ export class LeadArchiveUseCase {
       ...(filters.category ? { archiveCategory: filters.category } : {}),
       ...(filters.projectId ? { projectId: filters.projectId } : {}),
       ...(filters.sourceId ? { sourceId: filters.sourceId } : {}),
-      ...(filters.assignedUserId ? { assignedUserId: filters.assignedUserId } : {}),
+      // Filter sales tidak boleh menimpa cakupan sales sendiri untuk non-owner; owner bebas memfilter.
+      ...(filters.assignedUserId && !(role && role !== 'owner') ? { assignedUserId: filters.assignedUserId } : {}),
       ...(filters.search ? { OR: [
         { customer: { is: { firstName: { contains: filters.search } } } },
         { customer: { is: { lastName: { contains: filters.search } } } },
