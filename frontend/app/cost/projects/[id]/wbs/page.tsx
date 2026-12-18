@@ -422,7 +422,7 @@ export default function CostWbsPage() {
               >
               <div className={cn("grid gap-4 rounded-2xl border border-neutral-border bg-neutral-surface p-4 lg:grid-cols-[minmax(0,260px)_1fr]", busy && "opacity-70")}>
                 {/* Tinggi panel kiri mengikuti panel kanan (desktop); daftar parent di-scroll di dalamnya. */}
-                <div className="relative min-h-[420px]">
+                <div className="relative min-h-[420px] lg:min-h-[600px]">
                 <aside className="flex h-full flex-col rounded-xl border border-neutral-border bg-white p-3 lg:absolute lg:inset-0">
                   <div className="flex items-center justify-between gap-2 border-b border-neutral-border pb-3">
                     <h2 className="font-bold text-ink">Parent pekerjaan</h2>
@@ -446,7 +446,7 @@ export default function CostWbsPage() {
                       </SelectContent>
                     </Select>
                   )}
-                  <div className="-mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
+                  <div className="scrollbar-styled -mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
                     {parents.length === 0 && draft?.parentId !== null ? (
                       <p className="py-10 text-center text-sm text-ink-muted">
                         {query ? "Tidak ada pekerjaan yang cocok." : canManage ? "Belum ada pekerjaan. Klik + Parent untuk mulai menyusun WBS." : "Belum ada pekerjaan."}
@@ -502,7 +502,7 @@ export default function CostWbsPage() {
                     <>
                       <div className="flex flex-col gap-3 border-b border-neutral-border p-5 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">Parent terpilih</p>
+                          <p className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">{selected.isLeaf ? "Item pekerjaan" : "Parent terpilih"}</p>
                           <div className="mt-2 flex items-center gap-3">
                             <span className="rounded-md bg-primary-surface px-2 py-1 text-sm font-medium text-primary tabular-nums">{selected.code}</span>
                             <h2 className="min-w-0 text-xl font-bold text-ink">
@@ -532,6 +532,27 @@ export default function CostWbsPage() {
                       </div>
 
                       <div className="p-5">
+                        {selected.isLeaf && !draftHere && !query ? (
+                          // Item terdalam: tidak ada child; tawarkan pemecahan menjadi sub-pekerjaan bila perlu.
+                          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-neutral-border bg-neutral-surface/60 px-6 py-10 text-center">
+                            <span className="flex size-11 items-center justify-center rounded-full bg-primary-surface text-primary">
+                              <FileText className="size-5" />
+                            </span>
+                            <div className="space-y-1">
+                              <p className="font-semibold text-ink">Item pekerjaan terdalam</p>
+                              <p className="max-w-md text-sm text-ink-secondary">
+                                Volume dan harga satuan diisi langsung di atas. Total biaya saat ini{" "}
+                                <span className="font-semibold text-ink tabular-nums">{formatPrice(Number(selected.total))}</span>.
+                              </p>
+                            </div>
+                            {canManage && (
+                              <Button type="button" variant="outline" size="sm" className="text-primary" onClick={() => requestChild(selected)}>
+                                <Plus className="size-4" /> Pecah jadi sub-pekerjaan
+                              </Button>
+                            )}
+                          </div>
+                        ) : (
+                        <>
                         <div className="mb-3 flex items-center gap-3">
                           <h3 className="text-base font-bold text-ink">Child pekerjaan</h3>
                           <span className="rounded-md bg-primary-surface px-2 py-0.5 text-sm font-medium text-primary">{(meta.descendants.get(selected.id) ?? []).length} item</span>
@@ -623,6 +644,8 @@ export default function CostWbsPage() {
                               </TableBody>
                             </Table>
                           </div>
+                        )}
+                        </>
                         )}
                       </div>
                     </>
