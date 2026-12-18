@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import { errorMessage } from "@/hooks/use-projects";
 
 /** Transaksi kas & bank (/api/cost/finance/transactions). Uang dikirim sebagai string desimal. */
@@ -80,7 +81,7 @@ export function useFinanceTransactionList(filters: FinanceTransactionFilters) {
   return useQuery({
     queryKey: [...key(user?.tenantId), "list", filters],
     queryFn: async () => (await api.get<FinanceTransactionList>(BASE, { params: filters })).data,
-    enabled: Boolean(user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(hasPermission(user, "cost.finance.view")),
     placeholderData: keepPreviousData,
   });
 }
@@ -90,7 +91,7 @@ export function useFinanceTransaction(id: string | null) {
   return useQuery({
     queryKey: [...key(user?.tenantId), "detail", id],
     queryFn: async () => (await api.get<FinanceTransactionDetail>(`${BASE}/${id}`)).data,
-    enabled: Boolean(id && user?.permissions?.includes("cost.finance.view")),
+    enabled: Boolean(id && hasPermission(user, "cost.finance.view")),
   });
 }
 

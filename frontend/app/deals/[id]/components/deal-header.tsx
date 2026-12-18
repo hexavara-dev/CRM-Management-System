@@ -128,7 +128,7 @@ export function DealHeader({
               ? "Deal sudah Lost"
               : hasPendingLost
                 ? "Lost Pending"
-                : "Lost Deals (Verifikasi)"}
+                : "Tandai Lost"}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

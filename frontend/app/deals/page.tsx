@@ -56,12 +56,16 @@ import { useLeadLabels } from "@/hooks/use-lead-labels";
 import { MobileQuickActionSheet, type QuickActionValues } from "@/components/crm/mobile-quick-action-sheet";
 import { useDealStageMove } from "@/app/deals/components/use-deal-stage-move";
 import { useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
+import { activityTypeLabel } from "@/app/leads/[id]/components/tabs/activities-tab";
+import { LabelBadge } from "@/app/crm-configuration/leads-label/label-icons";
+import { RecordNotesTooltip } from "@/components/crm/record-notes-tooltip";
+import type { QuickLastActivity } from "@/components/crm/mobile-quick-action-sheet";
 import { useActivities } from "@/hooks/use-activities";
 import { invalidateDealData } from "@/hooks/use-create-deal";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 
 
@@ -158,6 +162,15 @@ export default function DealsPage() {
   const quickDeal = deals.find((deal) => deal.id === quickDealId) ?? null;
   const quickItem = mobileDealItems.find((item) => item.id === quickDealId) ?? null;
   const activityTypes = useLeadActivityTypeCatalog();
+  const dealLastActivity = useCallback(
+    (deal?: Deal | null): QuickLastActivity | null => {
+      const last = deal?.lastActivity;
+      return last
+        ? { label: activityTypeLabel(last.activityType, activityTypes.byId), at: last.activityDate ?? last.createdAt, actorName: last.actor?.name, note: last.notes?.[0]?.content }
+        : null;
+    },
+    [activityTypes.byId],
+  );
   const { createLeadActivity } = useActivities();
   const queryClient = useQueryClient();
   const dealStageMove = useDealStageMove({ stages, transitionDealStage, saving: isTransitioning });
@@ -285,6 +298,30 @@ export default function DealsPage() {
         ),
       },
       {
+        id: "prospect",
+        header: "Prospek",
+        size: 130,
+        cell: ({ row }) => (
+          <RecordNotesTooltip notes={row.original.notes} lastActivity={dealLastActivity(row.original)}>
+            {row.original.labels?.length ? (
+              <div className="flex flex-col items-start gap-1">
+                {row.original.labels.map((label) => (
+                  <LabelBadge
+                    key={label.id}
+                    name={label.name}
+                    color={label.color}
+                    icon={label.icon}
+                    className="gap-1 px-1.5 py-0.5 text-[10px]"
+                  />
+                ))}
+              </div>
+            ) : (
+              <span>-</span>
+            )}
+          </RecordNotesTooltip>
+        ),
+      },
+      {
         id: "assignedSales",
         header: "Assigned Sales",
         size: 130,
@@ -345,7 +382,7 @@ export default function DealsPage() {
         },
       },
     ],
-    [canDeleteDeal, router],
+    [canDeleteDeal, router, dealLastActivity],
   );
 
   return (
@@ -622,6 +659,8 @@ export default function DealsPage() {
             { label: "Unit", value: [quickDeal?.unit?.variant?.product?.name, quickDeal?.unit?.code].filter(Boolean).join(" - ") || "-" },
             { label: "Nilai Deal", value: quickDeal ? formatRupiah(quickDeal.amount ?? quickDeal.expectedAmount ?? 0) : "-" },
           ]}
+          notes={quickDeal?.notes}
+          lastActivity={dealLastActivity(quickDeal)}
           stageLabel="Fase Deal"
           stages={stages}
           currentStageId={quickDeal?.stageId}

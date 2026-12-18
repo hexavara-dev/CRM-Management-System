@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { COST_OUT_STATUS_LABEL, type CostOutDetail, type CostOutStatus, useCostOutDetail, useCostOutMutations } from "@/hooks/use-cost-out";
+import { COST_OUT_STATUS_LABEL, type CostOutDetail, type CostOutStatus, useCostOutDetail, useCostOutMutations, type CostOutSummary } from "@/hooks/use-cost-out";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,20 @@ function InfoRow({ icon: Icon, label, children, tone = "primary" }: { icon: Luci
  * Detail pengeluaran: rincian item, data transaksi, persetujuan, nota, serta ubah/hapus sesuai hak dan status.
  * onEdit tidak diisi (mis. di halaman Approvals) = tombol Edit disembunyikan.
  */
-export function CostOutDetailDialog({ projectId, costOutId, onClose, onEdit }: { projectId: string; costOutId: string; onClose: () => void; onEdit?: (detail: CostOutDetail) => void }) {
+export function CostOutDetailDialog({
+  projectId,
+  costOutId,
+  summary,
+  onClose,
+  onEdit,
+}: {
+  projectId: string;
+  costOutId: string;
+  /** Ringkasan proyek untuk peringatan batas biaya saat approve. */
+  summary?: CostOutSummary;
+  onClose: () => void;
+  onEdit?: (detail: CostOutDetail) => void;
+}) {
   const detail = useCostOutDetail(projectId, costOutId);
   const { remove } = useCostOutMutations(projectId);
   const [review, setReview] = useState<"approve" | "reject" | null>(null);
@@ -228,7 +241,7 @@ export function CostOutDetailDialog({ projectId, costOutId, onClose, onEdit }: {
         </DialogContent>
       </Dialog>
 
-      {data && review === "approve" && <ApproveCostOutDialog projectId={projectId} target={data} onClose={() => setReview(null)} />}
+      {data && review === "approve" && <ApproveCostOutDialog projectId={projectId} target={data} summary={summary} onClose={() => setReview(null)} />}
       {data && review === "reject" && <RejectCostOutDialog projectId={projectId} target={data} onClose={() => setReview(null)} />}
       <ConfirmModal
         isOpen={deleting}

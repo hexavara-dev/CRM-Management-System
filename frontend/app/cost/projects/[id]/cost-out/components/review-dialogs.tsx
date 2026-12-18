@@ -1,5 +1,6 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import FormSelect from "@/components/ui/form-select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useCostOutMutations } from "@/hooks/use-cost-out";
+import { type CostOutSummary, useCostOutMutations } from "@/hooks/use-cost-out";
 import { accountOptions, useFinanceOptions } from "@/hooks/use-finance-options";
 import { formatRupiah } from "@/lib/helper";
 import { checkCostFile } from "./cost-out-dialog";
@@ -35,12 +36,28 @@ function Shell({ title, description, busy, onClose, children, footer }: { title:
  * Setujui pengajuan: rekening pembayar, kategori pengeluaran Finance, dan bukti pembayaran wajib (sama dengan backend).
  * Persetujuan otomatis tercatat sebagai pengeluaran Finance yang sudah dikonfirmasi.
  */
-export function ApproveCostOutDialog({ projectId, target, onClose, onDone }: { projectId: string; target: Target; onClose: () => void; onDone?: () => void }) {
+export function ApproveCostOutDialog({
+  projectId,
+  target,
+  summary,
+  onClose,
+  onDone,
+}: {
+  projectId: string;
+  target: Target;
+  /** Ringkasan proyek untuk peringatan batas biaya; tanpa ini peringatan tidak ditampilkan. */
+  summary?: CostOutSummary;
+  onClose: () => void;
+  onDone?: () => void;
+}) {
   const { approve } = useCostOutMutations(projectId);
   const finance = useFinanceOptions(true);
   const form = useForm<{ accountId: string; categoryId: string }>({ defaultValues: { accountId: "", categoryId: "" } });
   const [proof, setProof] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const costLimit = Number(summary?.costLimit ?? 0);
+  const afterApprove = Number(summary?.approved ?? 0) + Number(target.totalAmount);
+  const overLimit = !!summary && costLimit > 0 && afterApprove > costLimit;
   const submit = async () => {
     const problem = checkCostFile(proof, "Bukti pembayaran");
     setError(problem);
@@ -72,6 +89,15 @@ export function ApproveCostOutDialog({ projectId, target, onClose, onDone }: { p
         </>
       }
     >
+      {overLimit && (
+        <p role="alert" className="mb-3 flex items-start gap-2 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Setelah disetujui, biaya aktual menjadi {formatRupiah(afterApprove)} dan melebihi batas biaya {formatRupiah(costLimit)} sebesar{" "}
+            {formatRupiah(afterApprove - costLimit)}. Persetujuan tetap bisa dilanjutkan.
+          </span>
+        </p>
+      )}
       <FormProvider {...form}>
         <div className="space-y-4 pb-3">
           <FormSelect

@@ -10,11 +10,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
 import { WhatsAppLink } from "@/components/ui/whatsapp-link";
-import type { ArchiveCategory, ArchiveResponse } from "@/hooks/use-lead-archive";
+import type { ArchiveResponse } from "@/hooks/use-lead-archive";
+import { activityColor } from "@/hooks/use-lead-activity-types";
 import type { ArchivedLead } from "@/types/lead";
 
-export const ARCHIVE_LABELS: Record<ArchiveCategory, string> = { NOT_RESPOND: "Not Respond", INVALID: "Invalid", NOT_QUALIFIED: "Not Qualified", DEAL_LOST: "Deal Lost" };
-export const CATEGORY_CLASS: Record<ArchiveCategory, string> = { NOT_RESPOND: "bg-red-100 text-red-700", INVALID: "bg-amber-100 text-amber-800", NOT_QUALIFIED: "bg-violet-100 text-violet-800", DEAL_LOST: "bg-slate-200 text-slate-800" };
+/** Warna badge kategori arsip dari preset warna pengaturan. */
+export const categoryStyle = (color?: string) => {
+  const preset = activityColor(color ?? "gray");
+  return { backgroundColor: preset.bg, color: preset.text };
+};
 
 function dateTime(value?: string | null) {
   return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "-";
@@ -81,11 +85,11 @@ export function ArchiveTable({
         id: "category",
         header: "Alasan Arsip",
         cell: ({ row }) => {
-          const category = row.original.archiveCategory!;
+          const category = row.original.archiveCategory;
           return (
-            <Badge className={`${CATEGORY_CLASS[category]} h-auto max-w-[13rem] items-start rounded-lg px-1.5 py-1 text-left text-[10px]`}>
+            <Badge style={categoryStyle(category?.color)} className="h-auto max-w-[13rem] items-start rounded-lg border-0 px-1.5 py-1 text-left text-[10px]">
               <span className="grid gap-0.5 whitespace-normal">
-                <span className="font-semibold">{ARCHIVE_LABELS[category]}</span>
+                <span className="font-semibold">{category?.name ?? "-"}</span>
                 {row.original.archiveReason && <span className="text-[10px] font-normal leading-3 opacity-85">({row.original.archiveReason})</span>}
               </span>
             </Badge>
@@ -98,7 +102,7 @@ export function ArchiveTable({
         header: "Aksi",
         cell: ({ row }) => {
           const lead = row.original;
-          const isDealLost = lead.archiveCategory === "DEAL_LOST";
+          const isDealLost = !!lead.archiveCategory?.isSystem;
           return (
             <div className="flex gap-0.5">
               <Button size="icon-sm" variant="ghost" title={isDealLost ? "Deal Lost tidak dapat diaktifkan langsung" : "Aktifkan kembali"} aria-label={`Aktifkan kembali ${lead.name}`} disabled={isMutating || isDealLost} onClick={() => onReactivate(lead)}><RotateCcw /></Button>

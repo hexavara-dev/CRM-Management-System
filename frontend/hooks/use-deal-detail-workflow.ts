@@ -117,14 +117,14 @@ export function useDealDetailWorkflow(dealId: string) {
   });
 
   const requestLost = useMutation({
-    mutationFn: async (data: { reason: string; chronology: string }) =>
+    mutationFn: async (data: { chronology: string }) =>
       (await api.post(`/api/deal/${dealId}/lost-requests`, data)).data,
     onSuccess: () => {
       invalidate();
-      toast.success("Pengajuan Lost dikirim untuk verifikasi.");
+      toast.success("Deal ditandai Lost.");
     },
     onError: (error) =>
-      toast.error(apiErrorMessage(error, "Gagal mengajukan Lost Deal.")),
+      toast.error(apiErrorMessage(error, "Gagal menandai Deal Lost.")),
   });
 
   const reviewLost = useMutation({

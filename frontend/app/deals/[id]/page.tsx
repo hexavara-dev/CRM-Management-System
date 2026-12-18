@@ -25,7 +25,6 @@ import type {
 } from "@/types/activity";
 import type { DealPaymentStatus, DealPaymentType } from "@/types/deal";
 import { Check, Flag, Info, Loader2, ShieldCheck, Tag, TriangleAlert, X } from "lucide-react";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useDealTemplateOf } from "@/hooks/use-deal-form";
@@ -61,7 +60,6 @@ export default function DealDetailPage() {
   const workflow = useDealDetailWorkflow(params.id);
 
   const [lostOpen, setLostOpen] = useState(false);
-  const [lostReason, setLostReason] = useState("");
   const [chronology, setChronology] = useState("");
   const [reviewNotes, setReviewNotes] = useState("");
   const [editOpen, setEditOpen] = useState(false);
@@ -257,12 +255,8 @@ export default function DealDetailPage() {
   };
 
   const submitLost = async () => {
-    if (!lostReason || !chronology.trim()) return;
-    await workflow.requestLost({
-      reason: lostReason,
-      chronology: chronology.trim(),
-    });
-    setLostReason("");
+    if (!chronology.trim()) return;
+    await workflow.requestLost({ chronology: chronology.trim() });
     setChronology("");
     setLostOpen(false);
   };
@@ -377,12 +371,12 @@ export default function DealDetailPage() {
           <DialogHeader className="shrink-0 border-b px-6 py-3">
             <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
               {pendingLost ? <ShieldCheck className="size-5 text-primary" /> : <TriangleAlert className="size-5 text-danger" />}
-              {pendingLost ? "Verifikasi Lost Deal" : "Ajukan Lost Deal"}
+              {pendingLost ? "Verifikasi Lost Deal" : "Tandai Lost Deal"}
             </DialogTitle>
             <DialogDescription>
               {pendingLost
                 ? "Tinjau alasan dan kronologi sebelum memberi keputusan."
-                : "Deal tidak langsung menjadi Lost. Pengajuan harus diverifikasi user lain."}
+                : "Deal langsung menjadi Lost setelah catatan disimpan."}
             </DialogDescription>
           </DialogHeader>
           {pendingLost ? (
@@ -440,21 +434,8 @@ export default function DealDetailPage() {
             <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 <section>
-                  <p className="mb-2 text-xs font-semibold text-ink">
-                    Alasan Lost <span className="text-red-500">*</span>
-                  </p>
-                  <SearchableSelect
-                    value={lostReason || undefined}
-                    onChange={(next) => setLostReason(next ?? "")}
-                    placeholder="Pilih alasan"
-                    searchPlaceholder="Cari alasan..."
-                    options={["Harga tidak sesuai", "Pembiayaan ditolak", "Memilih kompetitor", "Tidak dapat dihubungi", "Lainnya"].map((reason) => ({ value: reason, label: reason }))}
-                    triggerClassName="h-10 w-full rounded-lg bg-white text-sm"
-                  />
-                </section>
-                <section>
                   <label htmlFor="chronology" className="mb-2 block text-xs font-semibold text-ink">
-                    Keterangan / Kronologi <span className="text-red-500">*</span>
+                    Catatan Lost <span className="text-red-500">*</span>
                   </label>
                   <Textarea
                     id="chronology"
@@ -462,22 +443,22 @@ export default function DealDetailPage() {
                     maxLength={1000}
                     value={chronology}
                     onChange={(event) => setChronology(event.target.value)}
-                    placeholder="Jelaskan kronologi pengajuan Lost..."
+                    placeholder="Contoh: Customer membatalkan karena pengajuan KPR ditolak bank."
                   />
                   <p className="mt-1 text-right text-xs text-ink-tertiary">{chronology.length} / 1000</p>
                 </section>
                 <p className="flex items-start gap-2 rounded-lg bg-neutral-surface px-3 py-2 text-xs text-ink-tertiary">
                   <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-                  Setelah diajukan, Deal tetap aktif sampai pengajuan disetujui oleh user yang berwenang.
+                  Deal langsung menjadi Lost, unit dilepas, dan Lead diarsipkan ke kategori Deal Lost. Catatan ini tersimpan di menu Lost Deals.
                 </p>
               </div>
               <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
                 <Button variant="outline" onClick={() => setLostOpen(false)}>
                   Batal
                 </Button>
-                <Button variant="destructive" onClick={submitLost} disabled={!lostReason || !chronology.trim() || workflow.isRequestingLost}>
+                <Button variant="destructive" onClick={submitLost} disabled={!chronology.trim() || workflow.isRequestingLost}>
                   {workflow.isRequestingLost ? <Loader2 className="size-4 animate-spin" /> : <TriangleAlert className="size-4" />}
-                  Ajukan Verifikasi
+                  Tandai Lost
                 </Button>
               </DialogFooter>
             </>

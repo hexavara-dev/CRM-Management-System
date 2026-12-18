@@ -284,6 +284,7 @@ export function AddDealDialog({
   const documents = editing ? [] : dealDocuments(stages.data?.find((item) => item.id === stage?.id)?.evidences ?? [], paymentMethod);
   const required = documents.filter((item) => item.isRequired);
   const missingRequired = required.filter((item) => !files[item.name]).length;
+  const documentsRef = useRef<HTMLDivElement>(null);
   const uploaded = documents.filter((item) => files[item.name]).length;
   const progress = documents.length ? Math.round((uploaded / documents.length) * 100) : 100;
   const paymentLabel = PAYMENTS.find((p) => p.value === paymentMethod)?.label;
@@ -336,7 +337,9 @@ export function AddDealDialog({
       }
       setShowMissing(true);
       if (missingRequired > 0) {
-        toast.error("Lengkapi dokumen wajib terlebih dahulu.");
+        toast.error(`Lengkapi ${missingRequired} dokumen wajib di bagian Dokumen Persyaratan.`);
+        // Bagian dokumen ada di bawah form; arahkan ke sana agar langsung terlihat.
+        documentsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       try {
@@ -681,7 +684,7 @@ export function AddDealDialog({
         ) : (
           <FormProvider {...customForm}>
           <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
+            <div className="scrollbar-styled min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
               {groups.map((group, index) => (
                 <Section
                   key={group.section?.key ?? `group-${index}`}
@@ -717,6 +720,7 @@ export function AddDealDialog({
               ))}
 
               {!editing && (
+              <div ref={documentsRef} className="scroll-mt-4">
               <Section
                 icon={FolderOpen}
                 title="Dokumen Persyaratan"
@@ -751,6 +755,7 @@ export function AddDealDialog({
                   }
                 />
               </Section>
+              </div>
               )}
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-neutral-border p-4 sm:flex-row sm:justify-between sm:px-6">

@@ -243,7 +243,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
   const canLeadsMenu = can("leads.view") || can("viewings.view") || can("leads.archive.view");
   const canDealsMenu = can("deals.view") || can("deals.lost.view");
   const crmConfig = (menu: string) => can(`crm-config.${menu}.view`);
-  const canCrmConfig = ["labels", "form-templates", "lead-pipeline", "deal-pipeline", "lead-sources", "lead-activities"].some(crmConfig);
+  const canCrmConfig = ["labels", "form-templates", "lead-pipeline", "deal-pipeline", "lead-sources", "lead-activities", "archive-categories"].some(crmConfig);
   return [
     {
       visible: true,
@@ -337,6 +337,7 @@ export function buildMenuSections(admin: boolean, permissions?: string[]): MenuS
             { title: "Konfigurasi Deals Pipeline", url: "/crm-configuration/deals-pipeline", icon: GitBranch, visible: crmConfig("deal-pipeline") },
             { title: "Konfigurasi Leads Source", url: "/crm-configuration/leads-source", icon: Target, visible: crmConfig("lead-sources") },
             { title: "Konfigurasi Leads Activity", url: "/crm-configuration/leads-activity", icon: CalendarDays, visible: crmConfig("lead-activities") },
+            { title: "Konfigurasi Kategori Arsip", url: "/crm-configuration/leads-archive-category", icon: Archive, visible: crmConfig("archive-categories") },
           ],
         },
       ],

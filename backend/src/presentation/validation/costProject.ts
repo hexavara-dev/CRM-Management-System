@@ -1,4 +1,4 @@
-import type { CostProjectStatus } from '@prisma/client';
+import type { CostBudgetType, CostProjectStatus } from '@prisma/client';
 import { parsePagination, parseSearch, validateBody, type FieldRule } from '../../infrastructure/utils/RequestValidation.js';
 import type {
   CostProjectFilters,
@@ -8,6 +8,7 @@ import type {
 } from '../../usecases/cost/CostProjectUseCase.js';
 
 export const COST_PROJECT_STATUSES: readonly CostProjectStatus[] = ['ONGOING', 'FINISH', 'CLOSED', 'MAINTENANCE', 'CANCELED', 'HOLD'];
+export const COST_BUDGET_TYPES: readonly CostBudgetType[] = ['RAP', 'RAB'];
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_IDS = 200;
 
@@ -22,6 +23,8 @@ const RULES: Record<string, FieldRule> = {
   endDate: { type: 'string', required: true },
   status: { type: 'string', values: COST_PROJECT_STATUSES },
   isTerminByProgress: { type: 'boolean' },
+  budgetType: { type: 'string', values: COST_BUDGET_TYPES },
+  marginPercent: { type: 'number', min: 0, max: 99.99 },
 };
 
 /** Tanggal proyek tanpa jam (YYYY-MM-DD), disimpan sebagai tengah malam UTC. */
@@ -38,7 +41,11 @@ export function validateCostProjectInput(input: unknown, partial = false): CostP
   const body = validateBody(input, RULES, { partial });
   const result: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(body)) {
-    if (field === 'startDate' || field === 'endDate') {
+    if (field === 'marginPercent') {
+      const margin = value as number;
+      if (Math.round(margin * 100) !== margin * 100) throw new Error('Invalid marginPercent: maksimal 2 angka desimal');
+      result[field] = margin;
+    } else if (field === 'startDate' || field === 'endDate') {
       result[field] = parseDateOnly(field, String(value).trim());
     } else if (typeof value === 'string') {
       const trimmed = value.trim();

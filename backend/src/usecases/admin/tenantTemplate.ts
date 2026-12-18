@@ -131,6 +131,13 @@ export async function cloneTenantTemplate(tx: Tx, templateId: string, targetId: 
   }
   summary.activityTypes = activityTypes.length;
 
+  // Kategori arsip (Deal Lost dibuat otomatis saat pertama dibutuhkan bila template tidak punya).
+  const archiveCategories = await tx.leadArchiveCategory.findMany({ where: from });
+  if (archiveCategories.length) {
+    await tx.leadArchiveCategory.createMany({ data: archiveCategories.map(({ id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, ...row }) => ({ ...row, tenantId: targetId })) });
+  }
+  summary.archiveCategories = archiveCategories.length;
+
   const attributes = await tx.attribute.findMany({ where: from });
   if (attributes.length) {
     await tx.attribute.createMany({ data: attributes.map(({ id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, ...row }) => ({ ...row, tenantId: targetId })) });

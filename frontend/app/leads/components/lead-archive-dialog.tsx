@@ -9,13 +9,9 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { ArchiveCategory } from "@/hooks/use-lead-archive";
+import { useSelectableArchiveCategories } from "@/hooks/use-lead-archive-categories";
 
 const MAX_REASON = 500;
-const CATEGORY_OPTIONS: { value: ArchiveCategory; label: string }[] = [
-  { value: "NOT_RESPOND", label: "Not Respond" },
-  { value: "INVALID", label: "Invalid" },
-  { value: "NOT_QUALIFIED", label: "Not Qualified" },
-];
 
 type LeadArchiveDialogProps = {
   open: boolean;
@@ -63,7 +59,10 @@ function ArchiveForm({
   onCancel: () => void;
   onSubmit: (input: { category: ArchiveCategory; reason?: string }) => Promise<void>;
 }) {
-  const [category, setCategory] = useState<ArchiveCategory>("NOT_RESPOND");
+  const categories = useSelectableArchiveCategories();
+  const [picked, setPicked] = useState<ArchiveCategory>();
+  // Default: kategori aktif pertama sesuai urutan pengaturan.
+  const category = picked ?? categories.options[0]?.id;
   const [reason, setReason] = useState("");
 
   return (
@@ -72,6 +71,7 @@ function ArchiveForm({
       onSubmit={(event) => {
         event.preventDefault();
         // Gagal simpan sudah ditampilkan oleh pemanggil; dialog tetap terbuka.
+        if (!category) return;
         onSubmit({ category, reason: reason.trim() || undefined }).catch(() => undefined);
       }}
     >
@@ -82,9 +82,10 @@ function ArchiveForm({
           </Label>
           <SearchableSelect
             value={category}
-            onChange={(next) => next && setCategory(next as ArchiveCategory)}
-            options={CATEGORY_OPTIONS}
-            placeholder="Pilih kategori"
+            onChange={(next) => next && setPicked(next)}
+            options={categories.options.map((option) => ({ value: option.id, label: option.name }))}
+            loading={categories.isLoading}
+            placeholder={categories.isLoading ? "Memuat kategori..." : categories.options.length ? "Pilih kategori" : "Belum ada kategori aktif"}
             searchPlaceholder="Cari kategori..."
             clearable={false}
             disabled={isSubmitting}
@@ -109,7 +110,7 @@ function ArchiveForm({
         <Button type="button" variant="outline" disabled={isSubmitting} onClick={onCancel}>
           Batal
         </Button>
-        <Button type="submit" variant="destructive" className="px-5" disabled={isSubmitting}>
+        <Button type="submit" variant="destructive" className="px-5" disabled={isSubmitting || !category}>
           {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Archive className="size-4" />}
           {isSubmitting ? "Mengarsipkan..." : "Arsipkan"}
         </Button>

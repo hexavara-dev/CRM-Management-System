@@ -89,6 +89,8 @@ import { LeadSourceUseCase } from './usecases/crm/LeadSourceUseCase.js';
 import { LeadSourceController } from './presentation/controllers/LeadSourceController.js';
 import { LeadActivityTypeUseCase } from './usecases/crm/LeadActivityTypeUseCase.js';
 import { LeadActivityTypeController } from './presentation/controllers/LeadActivityTypeController.js';
+import { LeadArchiveCategoryUseCase } from './usecases/crm/LeadArchiveCategoryUseCase.js';
+import { LeadArchiveCategoryController } from './presentation/controllers/LeadArchiveCategoryController.js';
 import { LeadCampaignUseCase } from './usecases/crm/LeadCampaignUseCase.js';
 import { LeadCampaignController } from './presentation/controllers/LeadCampaignController.js';
 import { LeadFormSubmissionUseCase } from './usecases/crm/LeadFormSubmissionUseCase.js';
@@ -620,6 +622,7 @@ app.put('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning
 app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlanning, costWbs.remove);
 app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
 app.post('/api/cost/projects/:id/wbs/:itemId/reparent', authMiddleware, manageCostPlanning, costWbs.reparent);
+app.post('/api/cost/projects/:id/wbs/:itemId/place', authMiddleware, manageCostPlanning, costWbs.place);
 
 const costTermins = new CostTerminController(new CostTerminUseCase(prisma));
 app.get('/api/cost/projects/:id/termins', authMiddleware, viewCostPlanning, costTermins.overview);
@@ -728,6 +731,13 @@ app.get('/api/lead-activity-types', authMiddleware, leadActivityTypes.list);
 app.post('/api/lead-activity-types', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.create);
 app.put('/api/lead-activity-types/:id', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.update);
 app.delete('/api/lead-activity-types/:id', authMiddleware, requirePermission('crm-config.lead-activities.manage'), leadActivityTypes.remove);
+
+const leadArchiveCategories = new LeadArchiveCategoryController(new LeadArchiveCategoryUseCase(prisma));
+app.get('/api/lead-archive-categories', authMiddleware, leadArchiveCategories.list);
+app.post('/api/lead-archive-categories', authMiddleware, requirePermission('crm-config.archive-categories.manage'), leadArchiveCategories.create);
+app.put('/api/lead-archive-categories/reorder', authMiddleware, requirePermission('crm-config.archive-categories.manage'), leadArchiveCategories.reorder);
+app.put('/api/lead-archive-categories/:id', authMiddleware, requirePermission('crm-config.archive-categories.manage'), leadArchiveCategories.update);
+app.delete('/api/lead-archive-categories/:id', authMiddleware, requirePermission('crm-config.archive-categories.manage'), leadArchiveCategories.remove);
 
 // Konfigurasi pipeline (tahapan Lead/Deal beserta evidence) per company. Semua user membaca, owner mengubah.
 const pipelineStages = new PipelineStageController(new PipelineStageUseCase(prisma));

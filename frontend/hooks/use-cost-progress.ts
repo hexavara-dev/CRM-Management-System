@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostTerminCategory } from "@/hooks/use-cost-termins";
 import { errorMessage } from "@/hooks/use-projects";
 
@@ -59,7 +60,7 @@ export function useCostProgress(projectId: string | undefined) {
   return useQuery({
     queryKey: overviewKey(user?.tenantId, projectId),
     queryFn: async () => (await api.get<CostProgressOverview>(`/api/cost/projects/${projectId}/progress`)).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.progress.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.progress.view")),
     retry: false,
   });
 }
@@ -69,7 +70,7 @@ export function useCostProgressReports(projectId: string | undefined) {
   return useQuery({
     queryKey: reportsKey(user?.tenantId, projectId),
     queryFn: async () => (await api.get<{ reports: CostProgressReport[] }>(`/api/cost/projects/${projectId}/progress/reports`)).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.progress.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.progress.view")),
     retry: false,
   });
 }

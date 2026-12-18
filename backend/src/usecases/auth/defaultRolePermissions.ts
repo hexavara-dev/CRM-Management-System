@@ -102,4 +102,6 @@ export const MENU_PERMISSION_SOURCES: Readonly<Record<string, string>> = {
   'crm-config.lead-sources.manage': 'settings.manage',
   'crm-config.lead-activities.view': 'settings.view',
   'crm-config.lead-activities.manage': 'settings.manage',
+  'crm-config.archive-categories.view': 'settings.view',
+  'crm-config.archive-categories.manage': 'settings.manage',
 };

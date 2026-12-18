@@ -81,7 +81,10 @@ describe('CostWbsUseCase', () => {
       { categoryId: 'c-mat', unitCost: '100000.00', total: '250000.00' },
       { categoryId: 'c-bor', unitCost: '3000000.00', total: '3000000.00' },
     ]);
-    expect(result.summary).toEqual({ totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', itemCount: 5, leafCount: 3, realization: null, progress: null });
+    expect(result.summary).toEqual({
+      totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', costLimit: '11750000.00', marginAmount: '0.00',
+      itemCount: 5, leafCount: 3, realization: null, progress: null,
+    });
     expect(result.categories.map((category) => [category.id, category.total])).toEqual([
       ['c-mat', '750000.00'],
       ['c-bor', '11000000.00'],
@@ -111,7 +114,10 @@ describe('CostWbsUseCase', () => {
     const { prisma, useCase } = setup([item({ id: 'a', parentId: null, sortOrder: 0 }), item({ id: 'b', parentId: null, sortOrder: 4 })], { selected: 1 });
     await useCase.create(MANAGER, 'p-1', { description: 'Atap', volume: 3, unit: 'm2', costs: [{ categoryId: 'c-mat', unitCost: 1000 }] });
     expect(prisma.costWbsItem.create.mock.calls[0]![0].data).toEqual({
-      projectId: 'p-1', parentId: null, description: 'Atap', volume: 3, unit: 'm2', sortOrder: 5, createdById: 'u-pm',
+      projectId: 'p-1', parentId: null, description: 'Atap', volume: 0, unit: null, sortOrder: 5, createdById: 'u-pm',
+    });
+    expect(prisma.costWbsItem.create.mock.calls[1]![0].data).toEqual({
+      projectId: 'p-1', parentId: 'w-new', description: 'Atap', volume: 3, unit: 'm2', sortOrder: 0, createdById: 'u-pm',
     });
     expect(prisma.costProjectCategory.count.mock.calls[0]![0].where).toEqual({ projectId: 'p-1', categoryId: { in: ['c-mat'] } });
     expect(prisma.costWbsCost.createMany).toHaveBeenCalledWith({ data: [{ wbsItemId: 'w-new', categoryId: 'c-mat', unitCost: 1000 }] });
@@ -193,6 +199,51 @@ describe('CostWbsUseCase', () => {
     await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'a')).rejects.toThrow(/sudah berada/);
     await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'zz')).rejects.toThrow(/induk not found/);
     await expect(useCase.reparent(MANDOR, 'p-1', 'a1', null)).rejects.toThrow();
+  });
+
+  it('cuts the cost limit by the margin for RAB projects', async () => {
+    const { useCase } = setup([item({ id: 'a', parentId: null, volume: '1', costs: [{ categoryId: 'c-bor', unitCost: '10000000', costType: 'BORONGAN' }] })], {
+      project: { id: 'p-1', name: 'Gudang', budget: '10000000.00', budgetType: 'RAB', marginPercent: '30.00' },
+    });
+    const result = await useCase.tree(MANAGER, 'p-1');
+    expect(result.project).toMatchObject({ budgetType: 'RAB', marginPercent: '30.00' });
+    expect(result.summary).toMatchObject({ totalRab: '10000000.00', costLimit: '7000000.00', marginAmount: '3000000.00' });
+  });
+
+  it('places an item at a position among siblings, within or across parents', async () => {
+    const rows = () => [
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 0, volume: '1' }),
+      item({ id: 'a2', parentId: 'a', sortOrder: 1, volume: '1' }),
+      item({ id: 'a3', parentId: 'a', sortOrder: 2, volume: '1' }),
+      item({ id: 'b', parentId: null, sortOrder: 1 }),
+      item({ id: 'b1', parentId: 'b', sortOrder: 0, volume: '1' }),
+    ];
+    const same = setup(rows());
+    await same.useCase.place(MANAGER, 'p-1', 'a3', 'a', 0);
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a3' }, data: { parentId: 'a', sortOrder: 0 } });
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { sortOrder: 1 } });
+    expect(same.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a2' }, data: { sortOrder: 2 } });
+
+    const across = setup(rows());
+    await across.useCase.place(MANAGER, 'p-1', 'b1', 'a', 1);
+    expect(across.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { parentId: 'a', sortOrder: 1 } });
+    expect(across.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a3' }, data: { sortOrder: 3 } });
+
+    const top = setup(rows());
+    await top.useCase.place(MANAGER, 'p-1', 'a1', null, 99);
+    expect(top.prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { parentId: null, sortOrder: 2 } });
+  });
+
+  it('rejects invalid drag & drop targets', async () => {
+    const { useCase } = setup([
+      item({ id: 'a', parentId: null, sortOrder: 0 }),
+      item({ id: 'a1', parentId: 'a', sortOrder: 0 }),
+    ]);
+    await expect(useCase.place(MANAGER, 'p-1', 'a', 'a1', 0)).rejects.toThrow(/sub-pekerjaannya/);
+    await expect(useCase.place(MANAGER, 'p-1', 'a1', 'zz', 0)).rejects.toThrow(/induk not found/);
+    await expect(useCase.place(MANAGER, 'p-1', 'zz', null, 0)).rejects.toThrow(/not found/);
+    await expect(useCase.place(MANDOR, 'p-1', 'a1', null, 0)).rejects.toThrow();
   });
 
   it('rejects a move that would exceed the depth limit', async () => {

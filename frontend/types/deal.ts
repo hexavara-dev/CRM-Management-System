@@ -53,6 +53,14 @@ export interface Deal {
   evidenceGrandfatheredStageIds?: string[] | null;
   unit?: DealUnit | null;
   lastActivityAt?: string;
+  /** Aktivitas terakhir (hanya di respons daftar Deal). */
+  lastActivity?: {
+    activityType: string;
+    activityDate?: string | null;
+    createdAt: string;
+    actor?: { id: string; name: string } | null;
+    notes?: { content: string | null }[];
+  } | null;
   labels?: LeadLabelSummary[];
   payments?: DealPayment[];
   lostRequests?: DealLostRequest[];

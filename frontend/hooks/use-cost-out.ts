@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import { errorMessage } from "@/hooks/use-projects";
 
 /** Pengeluaran proyek dan persetujuannya (/api/cost/projects/:id/cost-out, /api/cost/approvals). Angka berupa string desimal. */
@@ -50,6 +51,10 @@ export interface CostOutDetail extends CostOutRow {
 export interface CostOutSummary {
   budget: string;
   totalRab: string;
+  /** Batas biaya aktual: RAP = total WBS; RAB = total setelah margin. */
+  costLimit: string;
+  /** Batas biaya dikurangi pengeluaran disetujui dan yang masih menunggu (peringatan saja). */
+  availableCostLimit: string;
   approved: string;
   pending: string;
   pendingCount: number;
@@ -104,7 +109,7 @@ export function useCostOuts(projectId: string | undefined, status?: CostOutStatu
   return useQuery({
     queryKey: [...listKey(user?.tenantId, projectId), status ?? "ALL"],
     queryFn: async () => (await api.get<CostOutList>(`/api/cost/projects/${projectId}/cost-out`, { params: status ? { status } : {} })).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.out.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.out.view")),
     // Saat filter berganti, tampilkan data sebelumnya sampai data baru datang.
     placeholderData: (previous) => previous,
     retry: false,
@@ -116,7 +121,7 @@ export function useCostOutOptions(projectId: string | undefined, enabled: boolea
   return useQuery({
     queryKey: ["cost-out-options", user?.tenantId, projectId],
     queryFn: async () => (await api.get<CostOutOptions>(`/api/cost/projects/${projectId}/cost-out/options`)).data,
-    enabled: Boolean(enabled && projectId && user?.permissions?.includes("cost.out.create")),
+    enabled: Boolean(enabled && projectId && hasPermission(user, "cost.out.create")),
     retry: false,
   });
 }
@@ -126,7 +131,7 @@ export function useCostOutDetail(projectId: string | undefined, id: string | und
   return useQuery({
     queryKey: detailKey(user?.tenantId, projectId, id),
     queryFn: async () => (await api.get<CostOutDetail>(`/api/cost/projects/${projectId}/cost-out/${id}`)).data,
-    enabled: Boolean(projectId && id && user?.permissions?.includes("cost.out.view")),
+    enabled: Boolean(projectId && id && hasPermission(user, "cost.out.view")),
     retry: false,
   });
 }
@@ -136,7 +141,7 @@ export function useCostApprovals() {
   return useQuery({
     queryKey: approvalsKey(user?.tenantId),
     queryFn: async () => (await api.get<CostApprovalQueue>("/api/cost/approvals")).data,
-    enabled: Boolean(user?.permissions?.includes("cost.out.approve")),
+    enabled: Boolean(hasPermission(user, "cost.out.approve")),
     retry: false,
   });
 }

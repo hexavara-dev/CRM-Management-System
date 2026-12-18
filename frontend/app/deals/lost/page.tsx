@@ -6,7 +6,6 @@ import { type MobileRecordItem, MobileRecordList } from "@/components/crm/mobile
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AppSidebar } from "@/components/Sidebar";
-import { Badge } from "@/components/ui/badge";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Input } from "@/components/ui/input";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -18,10 +17,11 @@ import { useUsers } from "@/hooks/use-users";
 import { formatRupiah, formatRupiahCompact } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import type { DealLostRequestStatus } from "@/types/deal";
-import { CircleDollarSign, Clock3, Search, ShieldX, XCircle } from "lucide-react";
+import { CircleDollarSign, Search, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-type StatusTab = "all" | DealLostRequestStatus;
+/** Lost Deal langsung (tanpa approval); PENDING hanya untuk pengajuan lama sebelum alur ini. */
+type StatusTab = Extract<DealLostRequestStatus, "APPROVED" | "PENDING">;
 
 const PERIODS = [
   { value: "7", label: "7 hari terakhir" },
@@ -52,10 +52,9 @@ export default function LostDealsPage() {
   const canReview = hasPermission(user, "deals.approve");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [tab, setTab] = useState<StatusTab>("PENDING");
+  const [tab, setTab] = useState<StatusTab>("APPROVED");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [reason, setReason] = useState("");
   const [requestedById, setRequestedById] = useState("");
   const [period, setPeriod] = useState("");
   const [reviewing, setReviewing] = useState<LostDealRow | null>(null);
@@ -72,13 +71,12 @@ export default function LostDealsPage() {
     () => ({
       page,
       limit,
-      status: tab === "all" ? undefined : tab,
+      status: tab,
       search: search || undefined,
-      reason: reason || undefined,
       requestedById: requestedById || undefined,
       from: period ? isoDaysAgo(Number(period)) : undefined,
     }),
-    [page, limit, tab, search, reason, requestedById, period],
+    [page, limit, tab, search, requestedById, period],
   );
   const lost = useDealLostRequests(params);
   const { users } = useUsers();
@@ -92,9 +90,10 @@ export default function LostDealsPage() {
     name: customerName(row),
     lines: [
       [row.deal?.unit?.variant?.product?.name, row.deal?.unit?.code].filter(Boolean).join(" - "),
-      `${formatRupiah(Number(row.deal?.amount ?? row.deal?.expectedAmount ?? 0))} · ${row.reason}`,
+      formatRupiah(Number(row.deal?.amount ?? row.deal?.expectedAmount ?? 0)),
+      row.chronology,
     ],
-    badge: <span className={`rounded-md px-2 py-0.5 text-sm font-medium ${STATUS_CLASS[row.status]}`}>{LOST_STATUS_LABELS[row.status]}</span>,
+    badge: row.status === "PENDING" ? <span className={`rounded-md px-2 py-0.5 text-sm font-medium ${STATUS_CLASS[row.status]}`}>{LOST_STATUS_LABELS[row.status]}</span> : undefined,
     time: row.requestedAt,
   }));
   // Ketuk card: verifikasi bila boleh, selain itu buka detail Deal.
@@ -115,12 +114,19 @@ export default function LostDealsPage() {
     }
   };
 
-  const tabs: { value: StatusTab; label: string; total: number }[] = [
-    { value: "PENDING", label: LOST_STATUS_LABELS.PENDING, total: summary.pending },
-    { value: "APPROVED", label: LOST_STATUS_LABELS.APPROVED, total: summary.approved },
-    { value: "REJECTED", label: LOST_STATUS_LABELS.REJECTED, total: summary.rejected },
-    { value: "all", label: "Semua Pengajuan", total: summary.pending + summary.approved + summary.rejected },
-  ];
+  const showLegacy = (next: boolean) => {
+    setTab(next ? "PENDING" : "APPROVED");
+    resetPage();
+  };
+  // Pengajuan lama yang masih menunggu verifikasi (sebelum Lost dibuat langsung).
+  const legacyNotice = summary.pending > 0 && (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FEDF89] bg-[#FFFAEB] px-3 py-2 text-xs text-[#B54708]">
+      <span>{tab === "PENDING" ? "Menampilkan pengajuan Lost lama yang masih menunggu verifikasi." : `Ada ${summary.pending} pengajuan Lost lama yang masih menunggu verifikasi.`}</span>
+      <button type="button" className="font-semibold underline" onClick={() => showLegacy(tab !== "PENDING")}>
+        {tab === "PENDING" ? "Kembali ke Lost Deals" : "Lihat pengajuan"}
+      </button>
+    </div>
+  );
 
   return (
     <SidebarProvider className="overflow-hidden lg:h-svh">
@@ -132,18 +138,15 @@ export default function LostDealsPage() {
           search={searchInput}
           onSearchChange={setSearchInput}
           searchPlaceholder="Cari customer, No. HP, No. Deal"
-          stages={tabs.filter((item) => item.value !== "all").map((item) => ({ id: item.value, name: `${item.label} (${item.total})` }))}
-          stageId={tab === "all" ? undefined : tab}
-          onStageChange={(value) => {
-            setTab((value as StatusTab | undefined) ?? "all");
-            resetPage();
-          }}
+          stages={summary.pending > 0 ? [{ id: "PENDING", name: `Menunggu Verifikasi (${summary.pending})` }] : []}
+          stageId={tab === "PENDING" ? "PENDING" : undefined}
+          onStageChange={(value) => showLegacy(value === "PENDING")}
           items={mobileItems}
           total={lost.data?.total ?? 0}
           isLoading={lost.isLoading}
           errorText={lost.isError ? "Data Lost Deals gagal dimuat." : undefined}
           onLoadMore={mobileItems.length < (lost.data?.total ?? 0) && limit < 100 ? () => { setLimit(Math.min(limit + 10, 100)); resetPage(); } : undefined}
-          emptyText="Belum ada pengajuan Lost."
+          emptyText="Belum ada Deal yang Lost."
           onSelect={selectMobileItem}
         />
         <header className="hidden h-16 shrink-0 items-center gap-2 border-b bg-background px-4 md:flex">
@@ -159,40 +162,21 @@ export default function LostDealsPage() {
         </header>
         <main className="hidden bg-[#fafcff] p-3 md:block lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
           <div className="mx-auto max-w-7xl space-y-3 lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col">
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <KpiCard title="Menunggu Verifikasi" value={summary.pending} note="Pengajuan" Icon={Clock3} className="border-amber-100 bg-amber-50/80" iconClassName="bg-amber-100 text-amber-600" />
-              <KpiCard title="Disetujui (Lost)" value={summary.approved} note="Deal" Icon={XCircle} className="border-rose-100 bg-rose-50/80" iconClassName="bg-rose-100 text-rose-600" />
-              <KpiCard title="Ditolak" value={summary.rejected} note="Pengajuan" Icon={ShieldX} className="border-slate-200 bg-slate-50/80" iconClassName="bg-slate-200 text-slate-700" />
+            <section className="grid gap-3 sm:grid-cols-2">
+              <KpiCard title="Total Deal Lost" value={summary.approved} note="Deal" Icon={XCircle} className="border-rose-100 bg-rose-50/80" iconClassName="bg-rose-100 text-rose-600" />
               <div title={formatRupiah(summary.lostValue)}>
-                <KpiCard title="Nilai Deal Lost" value={formatRupiahCompact(summary.lostValue)} note="Disetujui" Icon={CircleDollarSign} className="border-blue-100 bg-blue-50/80" iconClassName="bg-blue-100 text-blue-600" />
+                <KpiCard title="Nilai Deal Lost" value={formatRupiahCompact(summary.lostValue)} Icon={CircleDollarSign} className="border-blue-100 bg-blue-50/80" iconClassName="bg-blue-100 text-blue-600" />
               </div>
             </section>
+            {legacyNotice}
 
-            <nav aria-label="Status pengajuan Lost" className="grid grid-cols-4 border-b border-[#E4E7EC] bg-white">
-              {tabs.map(({ value, label, total }) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => {
-                    setTab(value);
-                    resetPage();
-                  }}
-                  className={`flex min-w-0 items-center justify-center gap-1.5 border-b-2 px-2 py-2.5 text-center text-xs font-semibold transition-colors ${tab === value ? "border-[#1980C0] text-[#1980C0]" : "border-transparent text-[#667085] hover:text-[#344054]"}`}
-                >
-                  <span className="truncate">{label}</span>
-                  <Badge className="h-5 min-w-5 rounded-lg border-0 bg-[#E7F0FF] px-1 text-[10px] font-semibold text-[#0B63F6]">{total}</Badge>
-                </button>
-              ))}
-            </nav>
-
-            <section className="grid items-end gap-3 rounded-xl border border-[#E4E7EC] bg-white p-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.6fr)_repeat(3,minmax(150px,1fr))]">
+            <section className="grid items-end gap-3 rounded-xl border border-[#E4E7EC] bg-white p-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.6fr)_repeat(2,minmax(150px,1fr))]">
               <div className="relative sm:col-span-2 lg:col-span-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className="h-9 bg-white pl-9" maxLength={100} placeholder="Cari customer, No. HP, No. Deal..." aria-label="Cari pengajuan Lost" />
+                <Input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className="h-9 bg-white pl-9" maxLength={100} placeholder="Cari customer, No. HP, No. Deal..." aria-label="Cari Deal Lost" />
               </div>
-              <LostFilter label="Alasan" value={reason} allLabel="Semua Alasan" options={(lost.data?.reasons ?? []).map((item) => ({ value: item, label: item }))} onChange={(next) => { setReason(next); resetPage(); }} />
-              <LostFilter label="Diajukan oleh" value={requestedById} allLabel="Semua User" options={users.map((item) => ({ value: item.id, label: item.name || item.email }))} onChange={(next) => { setRequestedById(next); resetPage(); }} />
-              <LostFilter label="Periode Pengajuan" value={period} allLabel="Semua Periode" options={PERIODS} onChange={(next) => { setPeriod(next); resetPage(); }} />
+              <LostFilter label="Ditandai oleh" value={requestedById} allLabel="Semua User" options={users.map((item) => ({ value: item.id, label: item.name || item.email }))} onChange={(next) => { setRequestedById(next); resetPage(); }} />
+              <LostFilter label="Periode Lost" value={period} allLabel="Semua Periode" options={PERIODS} onChange={(next) => { setPeriod(next); resetPage(); }} />
             </section>
 
             {lost.isError && (

@@ -85,7 +85,7 @@ export class CostOutUseCase {
     return {
       project: { id: project.id, name: project.name },
       costOuts: rows.map((row) => this.listRow(row, codes)),
-      summary: this.summary(project.budget, totals, tree.summary.totalRab),
+      summary: this.summary(project.budget, totals, tree.summary.totalRab, tree.summary.costLimit),
     };
   }
 
@@ -409,7 +409,8 @@ export class CostOutUseCase {
   private summary(
     budgetValue: Prisma.Decimal | string,
     totals: { status: CostOutStatus; _sum: { totalAmount: Prisma.Decimal | null }; _count: { _all: number } }[],
-    totalRab: string
+    totalRab: string,
+    costLimit: string
   ) {
     const sum = (statuses: CostOutStatus[]) =>
       totals.filter((row) => statuses.includes(row.status)).reduce((total, row) => total.add(D(row._sum.totalAmount ?? 0)), D(0));
@@ -420,6 +421,10 @@ export class CostOutUseCase {
     return {
       budget: money(budget),
       totalRab,
+      /** Batas biaya aktual (RAP = total WBS; RAB = setelah margin). */
+      costLimit,
+      /** Sisa batas biaya bila semua yang menunggu ikut disetujui; hanya untuk peringatan, tidak memblokir. */
+      availableCostLimit: money(D(costLimit).sub(approved).sub(pending)),
       approved: money(approved),
       pending: money(pending),
       pendingCount: count(OPEN),

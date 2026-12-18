@@ -8,7 +8,7 @@ const labels: Record<string, string> = {
   payment_added: "Transaksi ditambahkan",
   payment_updated: "Transaksi diperbarui",
   lost_requested: "Pengajuan Lost dibuat",
-  lost_approved: "Pengajuan Lost disetujui",
+  lost_approved: "Deal ditandai Lost",
   lost_rejected: "Pengajuan Lost ditolak",
 };
 

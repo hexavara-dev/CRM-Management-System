@@ -50,6 +50,19 @@ const LIST_INCLUDE = {
   ...DEAL_LEAD_INCLUDE,
   // Label prospek (Deal = record Lead yang sama), untuk badge dan filter di daftar.
   labelAssignments: { include: { label: true }, orderBy: { createdAt: 'asc' } },
+  // Aktivitas terakhir untuk ringkasan di quick action mobile.
+  dealActivities: {
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: {
+      id: true,
+      activityType: true,
+      activityDate: true,
+      createdAt: true,
+      actor: { select: { id: true, name: true } },
+      notes: { select: { content: true }, take: 1 },
+    },
+  },
   dealAttachments: {
     where: { documentStageId: { not: null } },
     select: {
@@ -232,6 +245,7 @@ export class DealUseCases {
       data: data.map((deal) => presentDeal(deal, {
         attachments: deal.dealAttachments,
         labels: deal.labelAssignments.map((assignment) => assignment.label),
+        lastActivity: deal.dealActivities?.[0] ?? null,
         lastActivityAt: lastByDeal.get(deal.id) ?? deal.dealCreatedAt ?? deal.createdAt,
       })),
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },

@@ -2,8 +2,10 @@ import type {
   DealLostRequestStatus,
   DealPaymentStatus,
   DealPaymentType,
+  Prisma,
   PrismaClient,
 } from '@prisma/client';
+import { dealLostCategoryId } from '../crm/LeadArchiveCategoryUseCase.js';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { lockDeal, syncDealUnit } from './dealUnit.js';
 import { dealLookup } from './dealLead.js';
@@ -332,11 +334,26 @@ export class DealDetailUseCase {
     });
   }
 
+  /**
+   * Menandai Deal Lost langsung (tanpa approval): sales cukup mengisi alasan dan kronologi.
+   * Catatan pengajuan tetap disimpan sebagai riwayat di Lost Deals dengan status APPROVED.
+   */
   async requestLost(dealId: string, actor: DealActor, reason: string, chronology: string) {
     const deal = await this.requireDeal(dealId, actor.tenantId);
     if (deal.status?.isFailedStatus) throw new Error('Deal is already Lost');
+    const lostStatus = await this.prisma.status.findFirst({
+      where: { tenantId: actor.tenantId, type: 'deal', isFailedStatus: true },
+      select: { id: true },
+    });
+    if (!lostStatus) throw new Error('No Lost Deal status configured');
 
     return this.prisma.$transaction(async (tx) => {
+      // Pengajuan lama yang masih menunggu verifikasi digantikan oleh penandaan langsung ini.
+      await tx.dealLostRequest.updateMany({
+        where: { tenantId: actor.tenantId, dealId: deal.id, status: 'PENDING' },
+        data: { status: 'REJECTED', activeGuard: null, reviewedById: actor.userId, reviewedAt: new Date(), reviewNotes: 'Digantikan oleh penandaan Lost langsung.' },
+      });
+      const now = new Date();
       const request = await tx.dealLostRequest.create({
         data: {
           tenantId: actor.tenantId,
@@ -345,16 +362,20 @@ export class DealDetailUseCase {
           chronology: chronology.trim(),
           previousStatusId: deal.statusId,
           requestedById: actor.userId,
+          status: 'APPROVED',
+          activeGuard: null,
+          reviewedById: actor.userId,
+          reviewedAt: now,
         },
-        include: { requestedBy: { select: publicUser }, reviewedBy: { select: publicUser } },
       });
+      await this.applyLost(tx, deal.id, actor, lostStatus.id, request.reason, request.chronology);
       await tx.dealActivity.create({
         data: {
           tenantId: actor.tenantId,
           dealId: deal.id,
           actorId: actor.userId,
-          activityType: 'lost_requested',
-          notes: { create: { tenantId: actor.tenantId, content: `Pengajuan Lost: ${reason.trim()}` } },
+          activityType: 'lost_approved',
+          notes: { create: { tenantId: actor.tenantId, content: `Deal ditandai Lost: ${request.reason}` } },
         },
       });
       await tx.auditLog.create({
@@ -363,11 +384,59 @@ export class DealDetailUseCase {
           entityId: deal.id,
           entityType: 'deal',
           actorId: actor.userId,
-          action: 'lost_requested',
-          changes: { requestId: request.id, reason: request.reason, status: 'PENDING' },
+          action: 'lost_approved',
+          changes: { requestId: request.id, reason: request.reason, status: 'APPROVED', direct: true },
         },
       });
-      return request;
+      return tx.dealLostRequest.findUniqueOrThrow({
+        where: { id: request.id },
+        include: { requestedBy: { select: publicUser }, reviewedBy: { select: publicUser } },
+      });
+    }, { isolationLevel: 'ReadCommitted' });
+  }
+
+  /** Status Lost, lepas unit, dan arsipkan Lead ke kategori sistem Deal Lost. */
+  private async applyLost(tx: Prisma.TransactionClient, dealId: string, actor: DealActor, lostStatusId: string, reason: string, chronology: string) {
+    // Deal Lost tidak lagi memegang unit.
+    await syncDealUnit(tx, actor.tenantId, await lockDeal(tx, dealId, actor.tenantId), null);
+    await tx.lead.update({
+      where: { id: dealId },
+      data: { statusId: lostStatusId, lostReason: reason, lostNotes: chronology, closingDate: new Date() },
+    });
+    const lead = await tx.lead.findFirst({
+      where: { id: dealId, tenantId: actor.tenantId, isDeleted: false },
+      select: { id: true, customerId: true, archivedAt: true },
+    });
+    if (!lead) return;
+    const archivedAt = lead.archivedAt ?? new Date();
+    await tx.lead.update({
+      where: { id: lead.id },
+      data: {
+        archiveCategoryId: await dealLostCategoryId(tx, actor.tenantId),
+        archiveReason: reason.slice(0, 500),
+        archivedAt,
+        archivedById: actor.userId,
+      },
+    });
+    await tx.leadActivity.create({
+      data: {
+        tenantId: actor.tenantId,
+        leadId: lead.id,
+        customerId: lead.customerId,
+        actorId: actor.userId,
+        activityType: 'archive',
+        notes: { create: { tenantId: actor.tenantId, content: `Diarsipkan karena Deal Lost: ${reason}` } },
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId: actor.tenantId,
+        entityId: lead.id,
+        entityType: 'lead',
+        actorId: actor.userId,
+        action: 'archive',
+        changes: { category: 'DEAL_LOST', reason, dealId, archivedAt: archivedAt.toISOString() },
+      },
     });
   }
 
@@ -412,53 +481,7 @@ export class DealDetailUseCase {
       if (claimed.count !== 1) throw new Error('Lost request conflict');
 
       if (decision === 'APPROVED') {
-        // Deal Lost tidak lagi memegang unit.
-        await syncDealUnit(tx, actor.tenantId, await lockDeal(tx, deal.id, actor.tenantId), null);
-        await tx.lead.update({
-          where: { id: deal.id },
-          data: {
-            statusId: lostStatus!.id,
-            lostReason: request.reason,
-            lostNotes: request.chronology,
-            closingDate: new Date(),
-          },
-        });
-        const lead = await tx.lead.findFirst({
-          where: { id: deal.id, tenantId: actor.tenantId, isDeleted: false },
-          select: { id: true, customerId: true, archivedAt: true },
-        });
-        if (lead) {
-          const archivedAt = lead.archivedAt ?? new Date();
-          await tx.lead.update({
-            where: { id: lead.id },
-            data: {
-              archiveCategory: 'DEAL_LOST',
-              archiveReason: request.reason.slice(0, 500),
-              archivedAt,
-              archivedById: actor.userId,
-            },
-          });
-          await tx.leadActivity.create({
-            data: {
-              tenantId: actor.tenantId,
-              leadId: lead.id,
-              customerId: lead.customerId,
-              actorId: actor.userId,
-              activityType: 'archive',
-              notes: { create: { tenantId: actor.tenantId, content: `Diarsipkan karena Deal Lost: ${request.reason}` } },
-            },
-          });
-          await tx.auditLog.create({
-            data: {
-              tenantId: actor.tenantId,
-              entityId: lead.id,
-              entityType: 'lead',
-              actorId: actor.userId,
-              action: 'archive',
-              changes: { category: 'DEAL_LOST', reason: request.reason, dealId: deal.id, archivedAt: archivedAt.toISOString() },
-            },
-          });
-        }
+        await this.applyLost(tx, deal.id, actor, lostStatus!.id, request.reason, request.chronology);
       }
 
       await tx.dealActivity.create({

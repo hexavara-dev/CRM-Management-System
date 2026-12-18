@@ -155,25 +155,27 @@ describe('UnitPriceUseCase.createAdjustment', () => {
     expect(row.tenantId).toBe('t-1');
   });
 
-  it('replaces the base price and keeps the price additions on top', async () => {
+  it('treats the input as the final selling price including price additions', async () => {
     const ipl = { ...unit, typeVariant: { ...unit.typeVariant, basePrice: big(637_200_000), priceAdditions: [{ type: 'PERCENTAGE', value: 2 }] } };
     const db = prisma({ unit: ipl });
     const row = (await new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(700_000_000))) as any;
-    expect(row.priceBefore).toBe(big(637_200_000));
+    // Harga jual saat ini = 637,2 jt dasar + 12.744.000 IPL 2%.
+    expect(row.priceBefore).toBe(big(649_944_000));
     expect(row.priceAfter).toBe(big(700_000_000));
-    expect(row.amount).toBe(big(62_800_000));
+    expect(row.amount).toBe(big(50_056_000));
 
     const [priced] = computeUnitPrices([ipl], new Map(), [], [{ unitId: 'u-1', amount: row.amount, effectiveDate: toDateValue(today), approvedAt: null }], today);
-    expect(priced!.adjustedBasePrice).toBe(big(700_000_000));
+    expect(priced!.adjustedBasePrice).toBe(big(687_256_000));
     // Biaya IPL 2% tetap dari harga dasar varian: 12.744.000.
     expect(priced!.additionTotal).toBe(big(12_744_000));
-    expect(priced!.price).toBe(big(712_744_000));
+    // Harga jual final sama persis dengan yang diinput.
+    expect(priced!.price).toBe(big(700_000_000));
   });
 
   it('rejects a final price below the base price', async () => {
     const db = prisma();
     await expect(new UnitPriceUseCase(db as never).createAdjustment('u-1', actor, input(449_999_999))).rejects.toThrow(
-      /tidak boleh lebih rendah dari harga dasar resmi.*Rp 450\.000\.000/
+      /tidak boleh lebih rendah dari harga jual resmi.*Rp 450\.000\.000/
     );
     expect(db.$transaction).not.toHaveBeenCalled();
   });
@@ -266,7 +268,7 @@ describe('UnitPriceUseCase.createBulkAdjustment', () => {
     // Di bawah harga dasar salah satu unit: semua ditolak.
     await expect(
       new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000))
-    ).rejects.toThrow(/harga dasar resmi \(U-3\): minimal Rp 450\.000\.000/);
+    ).rejects.toThrow(/harga jual resmi \(U-3\): minimal Rp 450\.000\.000/);
     db.productUnit.findMany.mockResolvedValue([unit('u-1'), unit('u-2'), unit('u-3', { basePrice: 380_000_000 })]);
     const result = await new UnitPriceUseCase(db as never).createBulkAdjustment(['u-1', 'u-2', 'u-3'], actor, input(400_000_000));
 

@@ -1,9 +1,9 @@
 "use client";
 
+import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent } from "@dnd-kit/core";
 import { isAxiosError } from "axios";
 import {
-  ArrowDown,
-  ArrowUp,
+  ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -11,15 +11,14 @@ import {
   FileText,
   Folder,
   FolderOpen,
-  FolderTree,
-  ListChecks,
-  MoveRight,
-  Pencil,
+  TriangleAlert,
+  GripVertical,
+  LayoutGrid,
   Plus,
-  Receipt,
+  ReceiptText,
   Search,
+  SlidersHorizontal,
   Trash2,
-  TrendingUp,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -31,90 +30,70 @@ import { getBreadcrumbTrail } from "@/components/PageHeading";
 import { AppSidebar } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { COST_CATEGORY_TYPE_LABEL } from "@/hooks/use-cost-master";
-import { MAX_WBS_DEPTH, type CostWbsCategory, type CostWbsRow, useCostWbs, useCostWbsMutations } from "@/hooks/use-cost-wbs";
+import { MAX_WBS_DEPTH, type CostWbsInput, type CostWbsRow, useCostWbs, useCostWbsMutations } from "@/hooks/use-cost-wbs";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { WbsItemDialog, type WbsDialogState } from "./components/wbs-item-dialog";
-import { WbsMoveDialog } from "./components/wbs-move-dialog";
+import { EditableText, formatPrice, formatVolume, PriceCell, VolumeCell } from "./components/wbs-inline";
+import { DragHandle, dropHintClass, dropModeOf, DropBox, DropTableRow, ROOT_DROP_ID, type DropHint } from "./components/wbs-dnd";
 
-function SummaryCard({ icon: Icon, label, value, hint, hintTone = "muted" }: { icon: LucideIcon; label: string; value: string; hint?: string; hintTone?: "muted" | "danger" | "success" }) {
+function SummaryCard({
+  icon: Icon,
+  label,
+  value,
+  suffix,
+  hint,
+  tone = "default",
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  suffix?: string;
+  hint?: string;
+  tone?: "default" | "danger";
+}) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
+    <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-3 2xl:p-4">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-xs text-ink-muted">{label}</p>
-        <p className="truncate text-lg font-semibold text-ink tabular-nums">{value}</p>
-        {hint && <p className={cn("truncate text-xs", hintTone === "danger" ? "text-danger" : hintTone === "success" ? "text-success" : "text-ink-muted")}>{hint}</p>}
+        <p className="text-sm text-ink-secondary">{label}</p>
+        <p className={cn("truncate text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")}>
+          {value}
+          {suffix && <span className="ml-1.5 text-sm font-normal text-ink-secondary">{suffix}</span>}
+        </p>
+        {hint && <p className={cn("truncate text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")}>{hint}</p>}
       </div>
     </div>
   );
 }
 
-function ActionButton({ icon: Icon, label, onClick, disabled, danger }: { icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-            className={danger ? "text-danger hover:bg-danger-bg hover:text-danger" : "text-ink-secondary hover:bg-primary-surface hover:text-primary"}
-          >
-            <Icon className="size-4" />
-          </Button>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-const formatVolume = (row: CostWbsRow) => (Number(row.volume) ? `${Number(row.volume).toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${row.unit ?? ""}`.trim() : "-");
 const formatPercent = (value: number) => `${value.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
 
-/** Harga satuan = jumlah harga per kategori CBS; rinciannya di tooltip. */
-function UnitPriceCell({ row, categories }: { row: CostWbsRow; categories: CostWbsCategory[] }) {
-  if (!row.isLeaf) return null;
-  if (!row.costs.length) return <span className="text-ink-subtle">-</span>;
-  const sum = row.costs.reduce((total, cost) => total + Number(cost.unitCost), 0);
+/** Aksi pekerjaan: hanya Hapus; edit langsung di sel, pindah/urutkan lewat drag & drop. */
+function DeleteButton({ row, disabled, onDelete }: { row: CostWbsRow; disabled: boolean; onDelete: () => void }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="cursor-help border-b border-dotted border-ink-subtle">{formatRupiah(sum)}</span>
-      </TooltipTrigger>
-      <TooltipContent side="left" className="block max-w-sm space-y-1">
-        {row.costs.map((cost) => {
-          const category = categories.find((item) => item.id === cost.categoryId);
-          return (
-            <span key={cost.categoryId} className="flex justify-between gap-4">
-              <span>
-                {category?.name ?? "Kategori"}
-                {category && ` (${COST_CATEGORY_TYPE_LABEL[category.costType]})`}
-              </span>
-              <span className="tabular-nums">{formatRupiah(Number(cost.unitCost))}</span>
-            </span>
-          );
-        })}
-      </TooltipContent>
-    </Tooltip>
+    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus ${row.description}`} disabled={disabled} onClick={onDelete} className="text-ink-secondary hover:bg-danger-bg hover:text-danger">
+      <Trash2 className="size-4" />
+    </Button>
   );
 }
 
-/** WBS proyek: pohon pekerjaan, bobot terhadap RAB, dan biaya. */
+/** WBS & RAB proyek: daftar parent di kiri, rincian child parent terpilih di kanan. */
 export default function CostWbsPage() {
   const { id } = useParams<{ id: string }>();
   const trail = getBreadcrumbTrail(usePathname());
@@ -123,11 +102,23 @@ export default function CostWbsPage() {
   const canView = hasPermission(user, "cost.planning.view");
   const canManage = hasPermission(user, "cost.planning.manage");
   const wbs = useCostWbs(id);
-  const { remove, move, reparent } = useCostWbsMutations(id);
+  const { save, remove, place } = useCostWbsMutations(id);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  /** Level WBS yang ditampilkan di panel kiri. */
+  const [navLevel, setNavLevel] = useState(1);
   const [search, setSearch] = useState("");
-  const [dialog, setDialog] = useState<WbsDialogState | null>(null);
-  const [moving, setMoving] = useState<CostWbsRow | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Baris draf untuk pekerjaan baru: induknya (null = parent baru). */
+  const [draft, setDraft] = useState<{ parentId: string | null; key: number } | null>(null);
+  // Parent yang baris "Baru"-nya baru saja dipakai: input tetap terbuka untuk child berikutnya, tapi tidak saat halaman dibuka.
+  const [quickFor, setQuickFor] = useState<string | null>(null);
+  /** Leaf berisi biaya yang akan diberi sub: konfirmasi dulu karena biayanya terhapus. */
+  const [confirmParent, setConfirmParent] = useState<CostWbsRow | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<DropHint>(null);
+  /** Drop ke leaf berisi biaya: konfirmasi dulu karena biayanya terhapus. */
+  const [pendingDrop, setPendingDrop] = useState<{ row: CostWbsRow; parentId: string | null; index: number; target: CostWbsRow } | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor));
   const [deleting, setDeleting] = useState<CostWbsRow | null>(null);
 
   useEffect(() => {
@@ -137,48 +128,117 @@ export default function CostWbsPage() {
   const data = wbs.data;
   const rows = useMemo(() => data?.items ?? [], [data]);
 
-  // Posisi di antara saudara (untuk tombol naik/turun) dan jumlah turunan (untuk pesan hapus).
+  // Saudara (untuk naik/turun), jumlah turunan (pesan hapus), dan turunan per parent (tabel child).
   const meta = useMemo(() => {
     const siblings = new Map<string | null, string[]>();
     for (const row of rows) siblings.set(row.parentId, [...(siblings.get(row.parentId) ?? []), row.id]);
-    const descendants = new Map<string, number>();
+    const descendants = new Map<string, CostWbsRow[]>();
     rows.forEach((row, index) => {
-      let count = 0;
-      for (let next = index + 1; next < rows.length && rows[next]!.level > row.level; next++) count++;
-      descendants.set(row.id, count);
+      const list: CostWbsRow[] = [];
+      for (let next = index + 1; next < rows.length && rows[next]!.level > row.level; next++) list.push(rows[next]!);
+      descendants.set(row.id, list);
     });
     return { siblings, descendants };
   }, [rows]);
 
   const query = search.trim().toLowerCase();
-  const visibleRows = useMemo(() => {
-    if (query) {
-      // Saat mencari: tampilkan baris yang cocok beserta seluruh induknya, abaikan status ciut.
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const keep = new Set<string>();
-      for (const row of rows) {
-        if (!`${row.code} ${row.description}`.toLowerCase().includes(query)) continue;
-        for (let current: CostWbsRow | undefined = row; current && !keep.has(current.id); current = current.parentId ? byId.get(current.parentId) : undefined) {
-          keep.add(current.id);
-        }
+  // Saat mencari: baris yang cocok beserta seluruh induknya.
+  const matches = useMemo(() => {
+    if (!query) return null;
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const keep = new Set<string>();
+    for (const row of rows) {
+      if (!`${row.code} ${row.description}`.toLowerCase().includes(query)) continue;
+      for (let current: CostWbsRow | undefined = row; current && !keep.has(current.id); current = current.parentId ? byId.get(current.parentId) : undefined) {
+        keep.add(current.id);
       }
-      return rows.filter((row) => keep.has(row.id));
     }
+    return keep;
+  }, [query, rows]);
+
+  // Panel kiri: semua pekerjaan pada level terpilih, termasuk item terdalam (leaf) yang volume & harganya diisi langsung.
+  const maxLevel = rows.reduce((max, row) => Math.max(max, row.level), 1);
+  const levels = Array.from({ length: maxLevel }, (_, index) => index + 1);
+  const level = Math.min(navLevel, levels.length);
+  const byCode = new Map(rows.map((row) => [row.id, row]));
+  const parents = rows.filter((row) => row.level === level && (!matches || matches.has(row.id)));
+  const selected = parents.find((row) => row.id === selectedId) ?? parents[0];
+  const children = useMemo(() => {
+    if (!selected) return [];
+    const list = meta.descendants.get(selected.id) ?? [];
+    if (matches) return list.filter((row) => matches.has(row.id));
     const hiddenUnder: number[] = [];
-    return rows.filter((row) => {
+    return list.filter((row) => {
       while (hiddenUnder.length && hiddenUnder.at(-1)! >= row.level) hiddenUnder.pop();
       if (hiddenUnder.length) return false;
       if (collapsed.has(row.id)) hiddenUnder.push(row.level);
       return true;
     });
-  }, [collapsed, query, rows]);
+  }, [collapsed, matches, meta, selected]);
 
   if (!canView) return null;
   const notFound = isAxiosError(wbs.error) && wbs.error.response?.status === 404;
   const categories = data?.categories ?? [];
   const totalRab = Number(data?.summary.totalRab ?? 0);
+  const budget = Number(data?.summary.budget ?? 0);
   const difference = Number(data?.summary.difference ?? 0);
-  const busy = move.isPending || remove.isPending || reparent.isPending;
+  const parentCount = rows.filter((row) => row.level === 1).length;
+  const isRab = data?.project.budgetType === "RAB";
+  const budgetLabel = isRab ? "RAB" : "RAP";
+  const marginPercent = Number(data?.project.marginPercent ?? 0);
+  const costLimit = Number(data?.summary.costLimit ?? 0);
+  const realization = data?.summary.realization == null ? null : Number(data.summary.realization);
+  const overLimit = realization !== null && totalRab > 0 && realization > costLimit;
+  const busy = place.isPending || remove.isPending || save.isPending;
+  const editable = canManage && !busy;
+  const update = (row: CostWbsRow, patch: Partial<CostWbsInput>) => save.mutateAsync({ id: row.id, ...patch });
+  const openDraft = (parentId: string | null) => {
+    if (parentId) setCollapsed((current) => { const next = new Set(current); next.delete(parentId); return next; });
+    setSearch("");
+    // key baru: input draf selalu dipasang ulang dalam mode edit dan langsung fokus.
+    setDraft({ parentId, key: Date.now() });
+  };
+  const requestChild = (row: CostWbsRow) => {
+    if (row.isLeaf && (Number(row.total) > 0 || Number(row.volume) > 0)) setConfirmParent(row);
+    else openDraft(row.id);
+  };
+  const createDraft = async (description: string) => {
+    // Tanpa draf terbuka, baris "Baru" di bawah tabel child langsung menambah child ke parent terpilih.
+    const parentId = draft ? draft.parentId : (selected?.id ?? null);
+    const before = new Set(rows.map((row) => row.id));
+    const tree = await save.mutateAsync({ parentId, description });
+    if (!draft && parentId) setQuickFor(parentId);
+    setDraft(null);
+    // Parent baru langsung dipilih agar child-nya bisa segera ditambahkan.
+    if (!parentId) setNavLevel(1);
+    if (!parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
+  };
+  const draftInput = (className?: string) => (
+    <EditableText key={draft?.key ?? `quick-${selected?.id}-${children.length}`} value="" editable autoEdit={!!draft || (!!selected && quickFor === selected.id)} placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
+  );
+  // Baris draf di tabel child: tepat setelah sub-pekerjaan terakhir induknya.
+  const selectedBranch = selected ? new Set([selected.id, ...(meta.descendants.get(selected.id) ?? []).map((row) => row.id)]) : new Set<string>();
+  const draftHere = !!draft?.parentId && selectedBranch.has(draft.parentId);
+  const draftIndex = (() => {
+    if (!draftHere || draft?.parentId === selected?.id) return children.length;
+    const at = children.findIndex((row) => row.id === draft?.parentId);
+    let next = at + 1;
+    while (next < children.length && children[next]!.level > children[at]!.level) next++;
+    return next;
+  })();
+  const draftLevel = (rows.find((row) => row.id === draft?.parentId)?.level ?? 1) + 1;
+  const draftParent = draft?.parentId ? rows.find((row) => row.id === draft.parentId) : undefined;
+  const draftRow = (
+    <TableRow key="draft" className="bg-primary-surface/40">
+      <TableCell className="pl-6">
+        <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 16 }}>
+          <FileText className="size-4" /> {draftParent && draftParent.id !== selected?.id ? `Sub ${draftParent.code}` : "Baru"}
+        </div>
+      </TableCell>
+      <TableCell colSpan={canManage ? 6 : 5}>{draftInput("max-w-md")}</TableCell>
+    </TableRow>
+  );
+  const weight = (row: CostWbsRow) => (totalRab > 0 ? formatPercent((Number(row.total) / totalRab) * 100) : "-");
   const toggle = (rowId: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
@@ -186,26 +246,99 @@ export default function CostWbsPage() {
       else next.add(rowId);
       return next;
     });
+  const deleteButton = (row: CostWbsRow) => <DeleteButton row={row} disabled={busy} onDelete={() => setDeleting(row)} />;
+
+  // Drag & drop: hitung tujuan (induk + urutan) dari baris/kartu tempat jatuh.
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const hintOf = (event: Pick<DragMoveEvent, "active" | "over">): DropHint => {
+    const dragged = String(event.active.id);
+    const overId = event.over ? String(event.over.id) : null;
+    if (!overId) return null;
+    if (overId === ROOT_DROP_ID) return byId.get(dragged)?.parentId ? { targetId: ROOT_DROP_ID, mode: "into" } : null;
+    const target = byId.get(overId);
+    if (!target || target.id === dragged || (meta.descendants.get(dragged) ?? []).some((row) => row.id === target.id)) return null;
+    const mode = dropModeOf(event);
+    if (!mode || (mode === "into" && target.level >= MAX_WBS_DEPTH)) return mode === "into" ? null : mode && { targetId: target.id, mode };
+    return { targetId: target.id, mode };
+  };
+  const drop = (dragged: CostWbsRow, hint: NonNullable<DropHint>) => {
+    let parentId: string | null;
+    let index: number;
+    if (hint.targetId === ROOT_DROP_ID) {
+      parentId = null;
+      index = rows.filter((row) => row.level === 1).length;
+    } else {
+      const target = byId.get(hint.targetId)!;
+      if (hint.mode === "into") {
+        parentId = target.id;
+        index = (meta.siblings.get(target.id) ?? []).filter((id) => id !== dragged.id).length;
+      } else {
+        parentId = target.parentId;
+        const siblings = (meta.siblings.get(parentId) ?? []).filter((id) => id !== dragged.id);
+        index = siblings.indexOf(target.id) + (hint.mode === "after" ? 1 : 0);
+      }
+    }
+    const current = (meta.siblings.get(dragged.parentId) ?? []).indexOf(dragged.id);
+    if (parentId === dragged.parentId && index === current) return;
+    const target = parentId ? byId.get(parentId) : undefined;
+    if (target && parentId !== dragged.parentId && target.isLeaf && (Number(target.total) > 0 || Number(target.volume) > 0)) {
+      setPendingDrop({ row: dragged, parentId, index, target });
+      return;
+    }
+    place.mutate({ id: dragged.id, parentId, index });
+  };
+  const onDragEnd = (event: DragEndEvent) => {
+    const dragged = byId.get(String(event.active.id));
+    const hint = hintOf(event);
+    setDragId(null);
+    setDropHint(null);
+    if (dragged && hint) drop(dragged, hint);
+  };
+  const draggable = canManage && !busy && !query && !draft;
+  const addButton = (row: CostWbsRow) =>
+    canManage && (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span>
+            <button
+              type="button"
+              aria-label={`Tambah sub ${row.description}`}
+              disabled={busy || row.level >= MAX_WBS_DEPTH}
+              onClick={() => requestChild(row)}
+              className="flex h-6 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary-surface text-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Plus className="size-4" />
+            </button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{row.level >= MAX_WBS_DEPTH ? `Maks. ${MAX_WBS_DEPTH} tingkat` : "Tambah sub pekerjaan"}</TooltipContent>
+      </Tooltip>
+    );
 
   return (
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title="WBS" breadcrumbs={[...trail, data?.project.name ?? "Detail", "WBS"]} />
+        <PageHeader title="WBS & RAB" breadcrumbs={[...trail, data?.project.name ?? "Detail", "WBS & RAB"]} />
         <div className="space-y-4 p-4">
-          <div>
-            <h1 className="text-2xl font-bold text-primary-pressed">WBS (Work Breakdown Structure)</h1>
-            <p className="text-primary">Susun struktur pekerjaan dan anggaran proyek di sini</p>
+          <div className="flex items-start gap-3">
+            <ChartNoAxesCombined className="mt-1 size-8 shrink-0 text-primary" />
+            <div>
+              <h1 className="text-xl font-bold text-ink">
+                Work Breakdown Structure (WBS) & {isRab ? "Rencana Anggaran Biaya (RAB)" : "Rencana Anggaran Pelaksanaan (RAP)"}
+              </h1>
+              <p className="text-sm text-ink-secondary">Manage project structure, work items & Anggaran Biaya</p>
+            </div>
           </div>
 
           {wbs.isLoading ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 {Array.from({ length: 5 }, (_, index) => (
-                  <Skeleton key={index} className="h-20 rounded-xl" />
+                  <Skeleton key={index} className="h-24 rounded-xl" />
                 ))}
               </div>
-              <Skeleton className="h-72 rounded-xl" />
+              <Skeleton className="h-96 rounded-xl" />
             </div>
           ) : wbs.isError || !data ? (
             <div className="rounded-xl border border-dashed border-neutral-border bg-white py-16 text-center text-sm text-ink-muted">
@@ -219,146 +352,343 @@ export default function CostWbsPage() {
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <SummaryCard icon={FolderTree} label="Total WBS" value={String(data.summary.itemCount)} hint="Seluruh pekerjaan" />
-                <SummaryCard icon={ListChecks} label="Total Work Item" value={String(data.summary.leafCount)} hint="Pekerjaan paling bawah" />
+                <SummaryCard icon={Folder} label="Parent Items" value={String(parentCount)} suffix={`${data.summary.itemCount - parentCount} Subs Item`} />
+                <SummaryCard icon={LayoutGrid} label="Total Work Items" value={String(data.summary.leafCount)} />
+                <SummaryCard icon={Wallet} label="Total Budget" value={formatRupiah(budget)} />
                 <SummaryCard
-                  icon={Wallet}
-                  label="Total Anggaran (RAB)"
-                  value={formatRupiah(totalRab)}
-                  hint={`${difference < 0 ? "Melebihi" : "Sisa"} anggaran ${formatRupiah(Math.abs(difference))}`}
-                  hintTone={difference < 0 ? "danger" : "success"}
+                  icon={ChartNoAxesCombined}
+                  label={`Total ${budgetLabel}`}
+                  value={formatPrice(totalRab)}
+                  hint={isRab ? `Margin ${formatPercent(marginPercent)} · Batas biaya ${formatRupiah(costLimit)}` : "Batas biaya aktual"}
                 />
                 <SummaryCard
-                  icon={Receipt}
-                  label="Realisasi Biaya"
-                  value={formatRupiah(Number(data.summary.realization ?? 0))}
-                  hint={totalRab > 0 ? `${formatPercent((Number(data.summary.realization ?? 0) / totalRab) * 100)} dari RAB` : "Cost out disetujui"}
+                  icon={ReceiptText}
+                  label="Selisih"
+                  value={formatRupiah(Math.abs(difference))}
+                  tone={difference < 0 ? "danger" : "default"}
+                  hint={
+                    difference < 0
+                      ? `${budgetLabel} melebihi budget`
+                      : budget > 0
+                        ? `${budgetLabel} ${formatPercent((totalRab / budget) * 100)} dari budget`
+                        : "Budget proyek belum diisi"
+                  }
                 />
-                <SummaryCard icon={TrendingUp} label="Progress WBS" value={formatPercent(Number(data.summary.progress ?? 0))} hint="Progress fisik proyek" />
               </div>
 
-              <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="relative w-full lg:max-w-sm">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
-                    <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Cari pekerjaan" className="pl-9" />
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="action" disabled={!rows.length || !!query} onClick={() => setCollapsed(new Set())}>
-                      <ChevronsUpDown className="size-4" />
-                      Expand Semua
+              {overLimit && realization !== null && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                  <p>
+                    Biaya aktual {formatRupiah(realization)} sudah melebihi batas biaya {formatRupiah(costLimit)}
+                    {isRab ? ` (${budgetLabel} setelah margin ${formatPercent(marginPercent)})` : ` (total ${budgetLabel})`} sebesar{" "}
+                    <span className="font-semibold">{formatRupiah(realization - costLimit)}</span>.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="relative w-full max-w-sm">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
+                  <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Cari pekerjaan" className="h-10 bg-white pl-9" />
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="icon" aria-label="Opsi tampilan" className="size-10 bg-white">
+                      <SlidersHorizontal className="size-4" />
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="action"
-                      disabled={!rows.length || !!query}
-                      onClick={() => setCollapsed(new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)))}
-                    >
-                      <ChevronsDownUp className="size-4" />
-                      Collapse Semua
-                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem disabled={!!query} onSelect={() => setCollapsed(new Set())}>
+                      <ChevronsUpDown className="size-4" /> Expand semua
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!!query} onSelect={() => setCollapsed(new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)))}>
+                      <ChevronsDownUp className="size-4" /> Collapse semua
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+
+              <DndContext
+                sensors={sensors}
+                onDragStart={(event) => setDragId(String(event.active.id))}
+                onDragMove={(event) => setDropHint(hintOf(event))}
+                onDragOver={(event) => setDropHint(hintOf(event))}
+                onDragEnd={onDragEnd}
+                onDragCancel={() => {
+                  setDragId(null);
+                  setDropHint(null);
+                }}
+              >
+              <div className={cn("grid gap-4 rounded-2xl border border-neutral-border bg-neutral-surface p-4 lg:grid-cols-[minmax(0,260px)_1fr]", busy && "opacity-70")}>
+                {/* Tinggi panel kiri mengikuti panel kanan (desktop); daftar parent di-scroll di dalamnya. */}
+                <div className="relative min-h-[420px] lg:min-h-[600px]">
+                <aside className="flex h-full flex-col rounded-xl border border-neutral-border bg-white p-3 lg:absolute lg:inset-0">
+                  <div className="flex items-center justify-between gap-2 border-b border-neutral-border pb-3">
+                    <h2 className="font-bold text-ink">Parent pekerjaan</h2>
                     {canManage && (
-                      <Button type="button" size="action" onClick={() => setDialog({ mode: "create", parent: null })}>
-                        <Plus className="size-4" />
-                        Tambah Parent
+                      <Button type="button" variant="outline" size="sm" className="text-primary" disabled={busy || !!draft} onClick={() => openDraft(null)}>
+                        <Plus className="size-4" /> Parent
                       </Button>
                     )}
                   </div>
+                  {levels.length > 1 && (
+                    <Select value={String(level)} onValueChange={(value) => { setNavLevel(Number(value)); setSelectedId(null); }}>
+                      <SelectTrigger aria-label="Level parent" className="mt-3 w-full bg-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {levels.map((value) => (
+                          <SelectItem key={value} value={String(value)}>
+                            Level {value}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <div className="scrollbar-styled -mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
+                    {parents.length === 0 && draft?.parentId !== null ? (
+                      <p className="py-10 text-center text-sm text-ink-muted">
+                        {query ? "Tidak ada pekerjaan yang cocok." : canManage ? "Belum ada pekerjaan. Klik + Parent untuk mulai menyusun WBS." : "Belum ada pekerjaan."}
+                      </p>
+                    ) : (
+                      parents.map((row) => {
+                        const active = row.id === selected?.id;
+                        return (
+                          <DropBox
+                            key={row.id}
+                            dropId={row.id}
+                            disabled={!draggable}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedId(row.id)}
+                            onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && setSelectedId(row.id)}
+                            aria-current={active ? "true" : undefined}
+                            className={cn(
+                              "group relative flex w-full cursor-pointer items-center gap-2 rounded-lg border py-2.5 pr-2 pl-5 text-left transition-colors",
+                              active ? "border-primary/40 bg-primary-surface text-primary" : "border-neutral-border text-ink hover:bg-neutral-surface",
+                              dragId === row.id && "opacity-40",
+                              dropHintClass(dropHint, row.id),
+                            )}
+                          >
+                            <span className="absolute top-1/2 left-0 -translate-y-1/2">
+                              <DragHandle id={row.id} label={row.description} disabled={!draggable} />
+                            </span>
+                            <Folder className="size-4 shrink-0" />
+                            <span className={cn("shrink-0 text-sm tabular-nums", active ? "text-primary" : "text-ink-secondary")}>{row.code}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium" title={row.description}>{row.description}</span>
+                              {row.parentId && <span className="block truncate text-xs text-ink-muted">{byCode.get(row.parentId)?.description}</span>}
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-ink-muted" />
+                          </DropBox>
+                        );
+                      })
+                    )}
+                    {draft?.parentId === null && <div className="rounded-lg border border-primary/40 p-2">{draftInput()}</div>}
+                    {dragId && byId.get(dragId)?.parentId && (
+                      <DropBox dropId={ROOT_DROP_ID} className="rounded-lg border-2 border-dashed border-neutral-border px-3 py-4 text-center text-sm text-ink-muted">
+                        Lepas di sini untuk menjadikan Parent
+                      </DropBox>
+                    )}
+                  </div>
+                </aside>
                 </div>
 
-                {rows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
-                    Belum ada pekerjaan.{" "}
-                    {canManage && "Klik Tambah Parent untuk mulai menyusun WBS. Harga per kategori CBS bisa diisi kemudian."}
-                  </div>
-                ) : visibleRows.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">Tidak ada pekerjaan yang cocok.</div>
-                ) : (
-                  <div className={cn("overflow-x-auto rounded-xl border border-neutral-border", busy && "opacity-70")}>
-                    <Table className="min-w-[860px]">
-                      <TableHeader>
-                        <TableRow className="bg-neutral-surface">
-                          <TableHead className="w-24">Kode</TableHead>
-                          <TableHead className="min-w-64">Nama Pekerjaan</TableHead>
-                          <TableHead className="text-right">Bobot</TableHead>
-                          <TableHead className="text-right">Volume</TableHead>
-                          <TableHead className="text-right">Harga Satuan</TableHead>
-                          <TableHead className="text-right">Total Cost</TableHead>
-                          {canManage && <TableHead className="w-52 border-l border-neutral-border text-center">Aksi</TableHead>}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {visibleRows.map((row) => {
-                          const siblings = meta.siblings.get(row.parentId) ?? [];
-                          const position = siblings.indexOf(row.id);
-                          const isCollapsed = !query && collapsed.has(row.id);
-                          const FolderIcon = isCollapsed ? Folder : FolderOpen;
-                          // Induk yang terbuka tidak menampilkan ringkasan; anak-anaknya sudah terlihat.
-                          const showSummary = row.isLeaf || isCollapsed;
-                          return (
-                            <TableRow key={row.id} className={cn(!row.isLeaf && "bg-neutral-surface/60 font-semibold")}>
-                              <TableCell className="text-ink-secondary tabular-nums">{row.code}</TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-1.5" style={{ paddingLeft: (row.level - 1) * 20 }}>
-                                  {row.isLeaf ? (
-                                    <span className="w-5 shrink-0" />
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => toggle(row.id)}
-                                      disabled={!!query}
-                                      aria-label={isCollapsed ? `Buka ${row.description}` : `Ciutkan ${row.description}`}
-                                      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-secondary hover:bg-neutral-border disabled:cursor-default"
+                <section className="min-w-0 rounded-xl border border-neutral-border bg-white">
+                  {!selected ? (
+                    <div className="flex h-full min-h-[420px] items-center justify-center p-6 text-center text-sm text-ink-muted">Pilih parent pekerjaan untuk melihat rinciannya.</div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-3 border-b border-neutral-border p-5 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">{selected.isLeaf ? "Item pekerjaan" : "Parent terpilih"}</p>
+                          <div className="mt-2 flex items-center gap-3">
+                            <span className="rounded-md bg-primary-surface px-2 py-1 text-sm font-medium text-primary tabular-nums">{selected.code}</span>
+                            <h2 className="min-w-0 text-xl font-bold text-ink">
+                              <EditableText value={selected.description} editable={editable} onSave={(description) => update(selected, { description })} inputClassName="h-9 text-lg font-bold" />
+                            </h2>
+                          </div>
+                          <p className="mt-2 text-sm text-ink-secondary">
+                            Rincian anggaran untuk pekerjaan di dalam kelompok ini.
+                          </p>
+                          {selected.isLeaf && (
+                            <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                              <span className="flex items-center gap-2 text-ink-secondary">
+                                Volume <VolumeCell row={selected} editable={editable} onSave={(patch) => update(selected, patch)} />
+                              </span>
+                              <span className="flex items-center gap-2 text-ink-secondary">
+                                Harga satuan <PriceCell row={selected} categories={categories} editable={editable} onSave={(costs) => update(selected, { costs })} />
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        {canManage && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            {addButton(selected)}
+                            {deleteButton(selected)}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-5">
+                        {selected.isLeaf && !draftHere && !query ? (
+                          // Item terdalam: tidak ada child; tawarkan pemecahan menjadi sub-pekerjaan bila perlu.
+                          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-neutral-border bg-neutral-surface/60 px-6 py-10 text-center">
+                            <span className="flex size-11 items-center justify-center rounded-full bg-primary-surface text-primary">
+                              <FileText className="size-5" />
+                            </span>
+                            <div className="space-y-1">
+                              <p className="font-semibold text-ink">Item pekerjaan terdalam</p>
+                              <p className="max-w-md text-sm text-ink-secondary">
+                                Volume dan harga satuan diisi langsung di atas. Total biaya saat ini{" "}
+                                <span className="font-semibold text-ink tabular-nums">{formatPrice(Number(selected.total))}</span>.
+                              </p>
+                            </div>
+                            {canManage && (
+                              <Button type="button" variant="outline" size="sm" className="text-primary" onClick={() => requestChild(selected)}>
+                                <Plus className="size-4" /> Pecah jadi sub-pekerjaan
+                              </Button>
+                            )}
+                          </div>
+                        ) : (
+                        <>
+                        <div className="mb-3 flex items-center gap-3">
+                          <h3 className="text-base font-bold text-ink">Child pekerjaan</h3>
+                          <span className="rounded-md bg-primary-surface px-2 py-0.5 text-sm font-medium text-primary">{(meta.descendants.get(selected.id) ?? []).length} item</span>
+                        </div>
+                        {children.length === 0 && !draftHere ? (
+                          <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
+                            {query
+                              ? "Tidak ada child yang cocok."
+                              : selected.isLeaf
+                                ? `Parent ini belum punya child (volume ${formatVolume(selected)}). Volume dan harga diisi langsung di atas.`
+                                : "Belum ada child pekerjaan."}
+                            {canManage && !query && (
+                              <div className="mt-3">
+                                <Button type="button" size="sm" onClick={() => requestChild(selected)}>
+                                  <Plus className="size-4" /> Tambah Child
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-xl border border-neutral-border">
+                            <Table className="min-w-[640px] text-sm">
+                              <TableHeader>
+                                <TableRow className="bg-neutral-surface whitespace-nowrap">
+                                  <TableHead className="w-24 pl-6">No.</TableHead>
+                                  <TableHead className="min-w-40">Work Item</TableHead>
+                                  <TableHead>Bobot</TableHead>
+                                  <TableHead>Volume</TableHead>
+                                  <TableHead>Harga satuan</TableHead>
+                                  <TableHead>Total biaya</TableHead>
+                                  {canManage && <TableHead className="w-20">Actions</TableHead>}
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {children.flatMap((row, index) => {
+                                  const element = (() => {
+                                  const isCollapsed = !query && collapsed.has(row.id);
+                                  const FolderIcon = isCollapsed ? Folder : FolderOpen;
+                                  return (
+                                    <DropTableRow
+                                      key={row.id}
+                                      dropId={row.id}
+                                      disabled={!draggable}
+                                      className={cn("group", dragId === row.id && "opacity-40", dropHintClass(dropHint, row.id))}
                                     >
-                                      {isCollapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                                    </button>
-                                  )}
-                                  {row.isLeaf ? <FileText className="size-4 shrink-0 text-ink-muted" /> : <FolderIcon className="size-4 shrink-0 text-primary" />}
-                                  <span className="break-words text-ink">{row.description}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-right tabular-nums">{!showSummary ? null : totalRab > 0 ? formatPercent((Number(row.total) / totalRab) * 100) : "-"}</TableCell>
-                              <TableCell className="text-right whitespace-nowrap tabular-nums">{row.isLeaf ? formatVolume(row) : ""}</TableCell>
-                              <TableCell className="text-right whitespace-nowrap tabular-nums">
-                                <UnitPriceCell row={row} categories={categories} />
-                              </TableCell>
-                              <TableCell className="text-right whitespace-nowrap tabular-nums">{showSummary && formatRupiah(Number(row.total))}</TableCell>
-                              {canManage && (
-                                <TableCell className="border-l border-neutral-border text-center font-normal">
-                                  <div className="flex justify-center gap-0.5">
-                                    <ActionButton icon={Plus} label={row.level >= MAX_WBS_DEPTH ? `Maks. ${MAX_WBS_DEPTH} tingkat` : "Tambah Sub"} disabled={busy || row.level >= MAX_WBS_DEPTH} onClick={() => setDialog({ mode: "create", parent: row })} />
-                                    <ActionButton icon={Pencil} label="Edit" disabled={busy} onClick={() => setDialog({ mode: "edit", row })} />
-                                    <ActionButton icon={MoveRight} label="Pindahkan" disabled={busy} onClick={() => setMoving(row)} />
-                                    <ActionButton icon={ArrowUp} label="Naikkan" disabled={busy || position <= 0} onClick={() => move.mutate({ id: row.id, direction: "up" })} />
-                                    <ActionButton icon={ArrowDown} label="Turunkan" disabled={busy || position === siblings.length - 1} onClick={() => move.mutate({ id: row.id, direction: "down" })} />
-                                    <ActionButton icon={Trash2} label="Delete" danger disabled={busy} onClick={() => setDeleting(row)} />
-                                  </div>
-                                </TableCell>
-                              )}
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                      <TableFooter>
-                        <TableRow className="bg-neutral-focus font-semibold">
-                          <TableCell colSpan={2}>Total</TableCell>
-                          <TableCell className="text-right tabular-nums">{totalRab > 0 ? "100%" : "-"}</TableCell>
-                          <TableCell colSpan={2} />
-                          <TableCell className="text-right whitespace-nowrap tabular-nums">{formatRupiah(totalRab)}</TableCell>
-                          {canManage && <TableCell className="border-l border-neutral-border" />}
-                        </TableRow>
-                      </TableFooter>
-                    </Table>
+                                      <TableCell className="relative pl-6">
+                                        <span className="absolute top-1/2 left-0.5 -translate-y-1/2">
+                                          <DragHandle id={row.id} label={row.description} disabled={!draggable} />
+                                        </span>
+                                        <div className="flex items-center gap-1.5 text-ink-secondary tabular-nums" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 16 }}>
+                                          {row.isLeaf ? null : (
+                                            <button
+                                              type="button"
+                                              onClick={() => toggle(row.id)}
+                                              disabled={!!query}
+                                              aria-label={isCollapsed ? `Buka ${row.description}` : `Ciutkan ${row.description}`}
+                                              className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-neutral-border disabled:cursor-default"
+                                            >
+                                              {isCollapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+                                            </button>
+                                          )}
+                                          {row.isLeaf ? <FileText className="size-4 shrink-0" /> : <FolderIcon className="size-4 shrink-0 text-primary" />}
+                                          {row.code}
+                                        </div>
+                                      </TableCell>
+                                      <TableCell>
+                                        <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 12 }}>
+                                          <EditableText value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
+                                          {addButton(row)}
+                                        </div>
+                                      </TableCell>
+                                      <TableCell className="tabular-nums">{weight(row)}</TableCell>
+                                      <TableCell className="tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} />}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">
+                                        {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} />}
+                                      </TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{formatPrice(Number(row.total))}</TableCell>
+                                      {canManage && (
+                                        <TableCell>
+                                          {deleteButton(row)}
+                                        </TableCell>
+                                      )}
+                                    </DropTableRow>
+                                  );
+                                  })();
+                                  return canManage && index === draftIndex - 1 ? [element, draftRow] : [element];
+                                })}
+                                {draftHere && draftIndex === 0 && draftRow}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )}
+                        </>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </section>
+              </div>
+              <DragOverlay>
+                {dragId && (
+                  <div className="flex items-center gap-2 rounded-lg border border-primary bg-white px-3 py-2 text-sm font-medium text-ink shadow-lg">
+                    <GripVertical className="size-4 text-ink-muted" />
+                    {byId.get(dragId)?.code} {byId.get(dragId)?.description}
                   </div>
                 )}
-              </section>
+              </DragOverlay>
+              </DndContext>
             </>
           )}
         </div>
 
-        {dialog && data && <WbsItemDialog projectId={id} state={dialog} categories={categories} onClose={() => setDialog(null)} />}
-        {moving && <WbsMoveDialog projectId={id} row={moving} rows={rows} onClose={() => setMoving(null)} />}
+        <ConfirmModal
+          isOpen={!!confirmParent}
+          onClose={() => setConfirmParent(null)}
+          onConfirm={() => {
+            const parentId = confirmParent?.id;
+            setConfirmParent(null);
+            // Dibuka setelah dialog selesai menutup; dialog mengembalikan fokus ke tombol + dan akan merebut fokus input draf.
+            if (parentId) window.setTimeout(() => openDraft(parentId), 250);
+          }}
+          title="Jadikan Pekerjaan Induk"
+          description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume dan harga yang sudah diisi (${formatRupiah(Number(confirmParent.total))}) akan dihapus saat sub-pekerjaan disimpan.` : ""}
+          confirmLabel="Lanjutkan"
+        />
+        <ConfirmModal
+          isOpen={!!pendingDrop}
+          onClose={() => setPendingDrop(null)}
+          onConfirm={() => {
+            if (pendingDrop) place.mutate({ id: pendingDrop.row.id, parentId: pendingDrop.parentId, index: pendingDrop.index });
+            setPendingDrop(null);
+          }}
+          title="Jadikan Pekerjaan Induk"
+          description={pendingDrop ? `"${pendingDrop.target.description}" akan menjadi induk "${pendingDrop.row.description}". Volume dan harga yang sudah diisi di sana (${formatRupiah(Number(pendingDrop.target.total))}) akan dihapus.` : ""}
+          confirmLabel="Pindahkan"
+        />
         <ConfirmModal
           isOpen={!!deleting}
           onClose={() => setDeleting(null)}
@@ -375,8 +705,8 @@ export default function CostWbsPage() {
           description={
             deleting
               ? `Hapus ${deleting.code} "${deleting.description}"${
-                  meta.descendants.get(deleting.id) ? ` beserta ${meta.descendants.get(deleting.id)} sub-pekerjaannya` : ""
-                }? Biaya RAB di dalamnya ikut terhapus.`
+                  meta.descendants.get(deleting.id)?.length ? ` beserta ${meta.descendants.get(deleting.id)?.length} sub-pekerjaannya` : ""
+                }? Biaya ${budgetLabel} di dalamnya ikut terhapus.`
               : ""
           }
           confirmLabel="Hapus"

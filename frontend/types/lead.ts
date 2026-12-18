@@ -40,7 +40,9 @@ export interface Lead {
   campaign?: { id: string; name: string };
   budget?: string | number;
   priority: "LOW" | "MEDIUM" | "HIGH";
-  archiveCategory?: "NOT_RESPOND" | "INVALID" | "NOT_QUALIFIED" | "DEAL_LOST" | null;
+  archiveCategoryId?: string | null;
+  /** Kategori arsip (diisi di daftar Arsip Leads). */
+  archiveCategory?: { id: string; code: string | null; name: string; color: string; isSystem: boolean; isActive: boolean; sortOrder: number } | null;
   archiveReason?: string | null;
   archivedAt?: string | null;
   archivedBy?: User | null;

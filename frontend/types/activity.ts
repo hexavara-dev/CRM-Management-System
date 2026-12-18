@@ -64,6 +64,7 @@ export interface LeadActivity {
   leadId: string;
   customerId?: string;
   actorId?: string;
+  actor?: { id: string; name: string } | null;
   activityType: "call" | "task" | "note" | "registration" | string;
   activityDate?: string | null;
   createdAt: string;

@@ -67,6 +67,7 @@ model Company {
   leadLabels                       LeadLabel[]
   leadLabelAssignments             LeadLabelAssignment[]
   leadActivityTypes                LeadActivityType[]
+  leadArchiveCategories            LeadArchiveCategory[]
   leadCampaigns                    LeadCampaign[]
   leadInterests                    LeadInterest[]
   stageEvidences                   StageEvidenceRequirement[]
@@ -328,7 +329,7 @@ model Lead {
   projectId                         String?                  @map("project_id") @db.VarChar(36)
   productVariantId                  String?                  @map("product_variant_id") @db.VarChar(36)
   priority                          LeadPriority             @default(MEDIUM)
-  archiveCategory                   LeadArchiveCategory?     @map("archive_category")
+  archiveCategoryId                 String?                  @map("archive_category_id") @db.VarChar(36)
   archiveReason                     String?                  @map("archive_reason") @db.VarChar(500)
   archivedAt                        DateTime?                @map("archived_at") @db.DateTime(6)
   archivedById                      String?                  @map("archived_by_id") @db.VarChar(36)
@@ -373,6 +374,7 @@ model Lead {
   project                           Product?                 @relation(fields: [projectId], references: [id], onDelete: Restrict)
   productVariant                    ProductVariant?          @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
   archivedBy                        User?                    @relation("UserArchivedLeads", fields: [archivedById], references: [id], onDelete: SetNull)
+  archiveCategory                   LeadArchiveCategory?     @relation(fields: [archiveCategoryId], references: [id], onDelete: Restrict)
   tenant                            Company                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   activities                        LeadActivity[]
   items                             LeadItem[]
@@ -415,7 +417,7 @@ model Lead {
   @@index([projectId])
   @@index([productVariantId])
   @@index([tenantId, archivedAt])
-  @@index([tenantId, archiveCategory, archivedAt])
+  @@index([tenantId, archiveCategoryId, archivedAt])
   @@index([formTemplateVersionId])
   @@index([dealFormTemplateVersionId])
   @@index([tenantId, isDeal, dealCreatedAt])
@@ -429,11 +431,26 @@ enum LeadPriority {
   HIGH
 }
 
-enum LeadArchiveCategory {
-  NOT_RESPOND
-  INVALID
-  NOT_QUALIFIED
-  DEAL_LOST
+/// Kategori arsip Lead yang dapat diatur per company. `code` menandai kategori bawaan;
+/// DEAL_LOST adalah kategori sistem yang diisi otomatis oleh alur Lost Deal.
+model LeadArchiveCategory {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  tenantId  String   @map("company_id") @db.VarChar(36)
+  code      String?  @db.VarChar(30)
+  name      String   @db.VarChar(100)
+  color     String   @db.VarChar(20)
+  isSystem  Boolean  @default(false) @map("is_system")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(6)
+  tenant    Company  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leads     Lead[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, code])
+  @@index([tenantId, sortOrder])
+  @@map("lead_archive_categories")
 }
 
 model LeadItem {
@@ -1577,6 +1594,12 @@ enum CostProjectStatus {
 }
 
 /// Proyek konstruksi (Cost Management), terpisah dari proyek properti CRM.
+/// RAP: total WBS = anggaran biaya pelaksanaan. RAB: total WBS = nilai jual; pagu biaya = total × (100% − margin).
+enum CostBudgetType {
+  RAP
+  RAB
+}
+
 model CostProject {
   id                  String                @id @default(uuid()) @db.VarChar(36)
   tenantId            String                @map("company_id") @db.VarChar(36)
@@ -1588,6 +1611,8 @@ model CostProject {
   endDate             DateTime              @map("end_date") @db.Date
   status              CostProjectStatus     @default(ONGOING)
   isTerminByProgress  Boolean               @default(false) @map("is_termin_by_progress")
+  budgetType          CostBudgetType        @default(RAP) @map("budget_type")
+  marginPercent       Decimal               @default(0) @map("margin_percent") @db.Decimal(5, 2)
   imageUrl            String?               @map("image_url") @db.VarChar(1024)
   progress            Decimal               @default(0) @db.Decimal(5, 2)
   createdById         String?               @map("created_by_id") @db.VarChar(36)

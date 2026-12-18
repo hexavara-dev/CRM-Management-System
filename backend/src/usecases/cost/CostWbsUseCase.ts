@@ -43,6 +43,10 @@ export function lineCost(costType: CostCategoryType, unitCost: Prisma.Decimal | 
  * WBS (pohon pekerjaan) dan RAB (biaya per kategori CBS pada leaf) proyek konstruksi.
  * Kode, level, leaf, dan total dihitung saat dibaca dari baris datar, sehingga tidak pernah tidak sinkron.
  */
+/** Batas biaya aktual dari nilai WBS: dipotong margin (%) untuk proyek RAB; RAP memakai margin 0. */
+export const costLimitOf = (value: Prisma.Decimal, marginPercent: Prisma.Decimal) =>
+  value.mul(D(100).sub(marginPercent)).div(100).toDecimalPlaces(2);
+
 export class CostWbsUseCase {
   constructor(private prisma: PrismaClient) {}
 
@@ -111,16 +115,22 @@ export class CostWbsUseCase {
     };
     const totalRab = walk(null, '', 1);
     const budget = D(project.budget);
+    const margin = project.budgetType === 'RAB' ? D(project.marginPercent) : D(0);
+    const costLimit = costLimitOf(totalRab, margin);
     const approved = stats ? await this.prisma.costOut.aggregate({ where: { projectId, status: 'APPROVED' }, _sum: { totalAmount: true } }) : null;
 
     return {
-      project: { id: project.id, name: project.name, budget: money(budget) },
+      project: { id: project.id, name: project.name, budget: money(budget), budgetType: project.budgetType, marginPercent: money(margin) },
       categories: selections.map(({ category }) => ({ ...category, total: money(categoryTotals.get(category.id) ?? D(0)) })),
       items: rows,
       summary: {
         totalRab: money(totalRab),
         budget: money(budget),
         difference: money(budget.sub(totalRab)),
+        /** Batas biaya aktual: RAP = total WBS; RAB = total WBS × (100% − margin). */
+        costLimit: money(costLimit),
+        /** Margin RAB dalam rupiah (RAP selalu 0). */
+        marginAmount: money(totalRab.sub(costLimit)),
         itemCount: rows.length,
         /** Pekerjaan paling bawah (work item). */
         leafCount: rows.filter((row) => row.isLeaf).length,
@@ -147,14 +157,23 @@ export class CostWbsUseCase {
       }
       if (input.costs?.length) await this.assertProjectCategories(tx, projectId, input.costs);
       const siblings = items.filter((item) => item.parentId === parentId);
+      const sortOrder = siblings.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
+      // Parent paling atas langsung dibuat bersama child pertamanya (mis. 3 → 3.1) agar volume dan harga
+      // bisa segera diisi; volume, satuan, dan biaya dari input dipasang di child tersebut.
+      const root = parentId === null
+        ? await tx.costWbsItem.create({
+            data: { projectId, parentId: null, description: input.description, volume: 0, unit: null, sortOrder, createdById: actor.userId },
+            select: { id: true },
+          })
+        : null;
       const created = await tx.costWbsItem.create({
         data: {
           projectId,
-          parentId,
+          parentId: root?.id ?? parentId,
           description: input.description,
           volume: input.volume ?? 0,
           unit: input.unit ?? null,
-          sortOrder: siblings.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1,
+          sortOrder: root ? 0 : sortOrder,
           createdById: actor.userId,
         },
         select: { id: true },
@@ -273,6 +292,42 @@ export class CostWbsUseCase {
     return this.tree(actor, projectId, { stats: true });
   }
 
+  /**
+   * Drag & drop: letakkan pekerjaan (beserta sub-pekerjaannya) di induk `parentId` (null = paling atas) pada urutan `index`.
+   * Induk sama = hanya mengubah urutan. Aturan kedalaman dan induk baru sama dengan reparent.
+   */
+  async place(actor: CostWbsActor, projectId: string, itemId: string, parentId: string | null, index: number) {
+    this.assertManager(actor);
+    await this.prisma.$transaction(async (tx) => {
+      await this.findProject(tx, actor, projectId);
+      const items = await this.loadItems(tx, projectId);
+      const item = items.find((row) => row.id === itemId);
+      if (!item) throw new Error('Pekerjaan not found');
+      if (item.parentId !== parentId) {
+        const children = this.childrenMap(items);
+        const branch = new Set([itemId]);
+        const height = (id: string): number => 1 + Math.max(0, ...(children.get(id) ?? []).map((child) => (branch.add(child.id), height(child.id))));
+        const branchHeight = height(itemId);
+        if (parentId) {
+          const parent = items.find((row) => row.id === parentId);
+          if (!parent) throw new Error('Pekerjaan induk not found');
+          if (branch.has(parentId)) throw new Error('Invalid parent: tidak bisa dipindah ke dirinya sendiri atau sub-pekerjaannya');
+          if (this.depth(items, parentId) + branchHeight > MAX_WBS_DEPTH) throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
+          if (!children.has(parent.id)) await this.makeParent(tx, parent);
+        } else if (branchHeight > MAX_WBS_DEPTH) {
+          throw new Error(`Invalid parent: WBS maksimal ${MAX_WBS_DEPTH} tingkat`);
+        }
+      }
+      const siblings = items.filter((row) => row.parentId === parentId && row.id !== itemId).sort(bySiblingOrder);
+      siblings.splice(Math.min(Math.max(index, 0), siblings.length), 0, item);
+      for (const [order, row] of siblings.entries()) {
+        if (row.id === itemId) await tx.costWbsItem.update({ where: { id: row.id }, data: { parentId, sortOrder: order } });
+        else if (row.sortOrder !== order) await tx.costWbsItem.update({ where: { id: row.id }, data: { sortOrder: order } });
+      }
+    });
+    return this.tree(actor, projectId, { stats: true });
+  }
+
   /** Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi, jadi tidak boleh sudah dipakai. */
   private async makeParent(tx: Tx, parent: ItemRow) {
     const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parent.id } });
@@ -303,7 +358,7 @@ export class CostWbsUseCase {
         tenantId: actor.tenantId,
         ...(actor.seeAll ? {} : { members: { some: { userId: actor.userId } } }),
       },
-      select: { id: true, name: true, budget: true, progress: true },
+      select: { id: true, name: true, budget: true, progress: true, budgetType: true, marginPercent: true },
     });
     if (!project) throw new Error('Proyek not found');
     return project;

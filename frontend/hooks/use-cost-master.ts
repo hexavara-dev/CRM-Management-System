@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import { errorMessage } from "@/hooks/use-projects";
 
 /** Master data Cost Management (penggabungan CBS). Nilai sama dengan path API /api/cost/master/:kind. */
@@ -64,7 +65,7 @@ const key = (tenantId: string | undefined, kind: CostMasterKind) => ["cost-maste
 
 export function useCostMasterList<K extends CostMasterKind>(kind: K, filters: CostMasterFilters) {
   const { user } = useAuth();
-  const enabled = Boolean(user?.permissions?.includes("cost.master.view"));
+  const enabled = Boolean(hasPermission(user, "cost.master.view"));
   return useQuery({
     queryKey: [...key(user?.tenantId, kind), filters],
     queryFn: async () => (await api.get<CostMasterList<K>>(`/api/cost/master/${kind}`, { params: filters })).data,

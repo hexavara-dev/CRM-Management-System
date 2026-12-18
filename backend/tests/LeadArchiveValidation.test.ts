@@ -14,15 +14,15 @@ describe('Lead archive request validation', () => {
     expect(validateArchiveLead({ category: 'NOT_RESPOND', reason: null })).toEqual({ category: 'NOT_RESPOND', reason: null });
   });
 
-  it('reserves Deal Lost for the automatic workflow but accepts it as a list filter', () => {
-    expect(() => validateArchiveLead({ category: 'DEAL_LOST' })).toThrow(/must be one of/i);
+  it('accepts category IDs and built-in codes; Deal Lost is rejected later by the use case', () => {
+    expect(validateArchiveLead({ category: '33333333-3333-3333-3333-333333333333' })).toEqual({ category: '33333333-3333-3333-3333-333333333333' });
     expect(parseArchiveListQuery({ category: 'DEAL_LOST' })).toEqual(expect.objectContaining({ category: 'DEAL_LOST' }));
   });
 
   it.each([
     [null, /object/i],
     [{}, /category is required/i],
-    [{ category: 'invalid' }, /must be one of/i],
+    [{ category: 'bukan kategori!' }, /valid archive category/i],
     [{ category: 123 }, /must be a string/i],
     [{ category: 'INVALID', reason: 123 }, /reason must be a string/i],
     [{ category: 'INVALID', reason: 'x'.repeat(501) }, /at most 500/i],
@@ -62,7 +62,7 @@ describe('Lead archive request validation', () => {
 
   it.each([
     [{ category: 'NOT_RESPOND', unsupported: 'x' }, /Unsupported query/i],
-    [{ category: 'TYPO' }, /valid archive category/i],
+    [{ category: 'TYPO!' }, /valid archive category/i],
     [{ projectId: '7' }, /projectId must be a valid ID/i],
     [{ from: 'not-a-date' }, /from must be a valid date/i],
     [{ from: '2026-12-02', to: '2026-12-01' }, /from must be before/i],

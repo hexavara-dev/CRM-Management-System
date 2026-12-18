@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostProjectStatus } from "@/hooks/use-cost-projects";
 
 /** Ringkasan Cost Management (/api/cost/dashboard). Angka berupa string desimal. */
@@ -30,7 +31,7 @@ export function useCostDashboard(month: string | null, year: number) {
   return useQuery({
     queryKey: ["cost-dashboard", user?.tenantId, month, year],
     queryFn: async () => (await api.get<CostDashboard>("/api/cost/dashboard", { params: { month: month ?? "all", year } })).data,
-    enabled: Boolean(user?.permissions?.includes("cost.projects.view")),
+    enabled: Boolean(hasPermission(user, "cost.projects.view")),
     retry: false,
   });
 }

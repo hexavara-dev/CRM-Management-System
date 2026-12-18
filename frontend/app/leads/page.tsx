@@ -77,6 +77,9 @@ import { MobileRecordList, type MobileRecordItem } from "@/components/crm/mobile
 import { MobileQuickActionSheet, type QuickActionValues } from "@/components/crm/mobile-quick-action-sheet";
 import { useLeadStageMove } from "@/app/leads/components/use-lead-stage-move";
 import { useLeadActivityTypeCatalog } from "@/hooks/use-lead-activity-types";
+import { activityTypeLabel } from "@/app/leads/[id]/components/tabs/activities-tab";
+import { RecordNotesTooltip } from "@/components/crm/record-notes-tooltip";
+import type { QuickLastActivity } from "@/components/crm/mobile-quick-action-sheet";
 import { useActivities } from "@/hooks/use-activities";
 import { formatRupiah } from "@/lib/helper";
 import { useQueryClient } from "@tanstack/react-query";
@@ -84,6 +87,7 @@ import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   useDeferredValue,
+  useCallback,
   useMemo,
   useState,
 } from "react";
@@ -160,6 +164,42 @@ export default function LeadsPage() {
       ? `${dateLabel(pipelinePeriod.from)} – ${dateLabel(pipelinePeriod.to)}`
       : dateLabel(pipelinePeriod.from)
     : "Semua Periode";
+  // Periode (tanggal Lead dibuat) dipakai bersama oleh tab List dan Pipeline.
+  const periodPicker = (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          title="Periode Leads (tanggal lead dibuat)"
+          className="h-9 w-full justify-start text-sm font-normal"
+        >
+          <CalendarDays className="mr-2 size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{pipelinePeriodLabel}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-auto p-0">
+        <Calendar
+          mode="range"
+          numberOfMonths={2}
+          selected={pipelinePeriod}
+          onSelect={(range) =>
+            setPipelineDateRange({
+              from: range?.from ? dateValue(range.from) : "",
+              to: range?.to ? dateValue(range.to) : "",
+            })
+          }
+        />
+        {pipelineDateRange.from && (
+          <div className="flex justify-end border-t p-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPipelineDateRange({ from: "", to: "" })}>
+              Semua Periode
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 
   const {
     leads,
@@ -179,6 +219,10 @@ export default function LeadsPage() {
         assignedUserId: salesFilter === "all" ? undefined : salesFilter,
         sourceId: sourceFilter === "all" ? undefined : sourceFilter,
         labelId: prospectFilter === "all" ? undefined : prospectFilter,
+        createdFrom: pipelineDateRange.from ? new Date(`${pipelineDateRange.from}T00:00:00`).toISOString() : undefined,
+        createdTo: pipelineDateRange.from
+          ? new Date(`${pipelineDateRange.to || pipelineDateRange.from}T23:59:59.999`).toISOString()
+          : undefined,
       },
     });
   const { user } = useAuth();
@@ -228,6 +272,15 @@ export default function LeadsPage() {
   const quickLead = leads.find((lead) => lead.id === quickLeadId) ?? null;
   const quickItem = mobileLeadItems.find((item) => item.id === quickLeadId) ?? null;
   const activityTypes = useLeadActivityTypeCatalog();
+  const leadLastActivity = useCallback(
+    (lead?: Lead | null): QuickLastActivity | null => {
+      const last = lead?.activities?.[0];
+      return last
+        ? { label: activityTypeLabel(last.activityType, activityTypes.byId), at: last.activityDate ?? last.createdAt, actorName: last.actor?.name, note: last.notes?.[0]?.content }
+        : null;
+    },
+    [activityTypes.byId],
+  );
   const { createLeadActivity } = useActivities();
   const queryClient = useQueryClient();
   const leadStageMove = useLeadStageMove({
@@ -315,22 +368,25 @@ export default function LeadsPage() {
         size: 145,
         accessorFn: (row) =>
           row.labels?.map((label) => label.name).join(", ") || "-",
-        cell: ({ row }) =>
-          row.original.labels?.length ? (
-            <div className="flex flex-col items-start gap-1">
-              {row.original.labels.map((label) => (
-                <LabelBadge
-                  key={label.id}
-                  name={label.name}
-                  color={label.color}
-                  icon={label.icon}
-                  className="lead-list-label"
-                />
-              ))}
-            </div>
-          ) : (
-            "-"
-          ),
+        cell: ({ row }) => (
+          <RecordNotesTooltip notes={row.original.needsNotes} lastActivity={leadLastActivity(row.original)}>
+            {row.original.labels?.length ? (
+              <div className="flex flex-col items-start gap-1">
+                {row.original.labels.map((label) => (
+                  <LabelBadge
+                    key={label.id}
+                    name={label.name}
+                    color={label.color}
+                    icon={label.icon}
+                    className="lead-list-label"
+                  />
+                ))}
+              </div>
+            ) : (
+              <span>-</span>
+            )}
+          </RecordNotesTooltip>
+        ),
       },
       {
         id: "createdAt",
@@ -433,7 +489,7 @@ export default function LeadsPage() {
         },
       },
     ],
-    [canDeleteLead, canUpdateLead, router, setLeadToArchive],
+    [canDeleteLead, canUpdateLead, router, setLeadToArchive, leadLastActivity],
   );
 
   const projectsQuery = useAllProjects({ isActive: true });
@@ -604,7 +660,7 @@ export default function LeadsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 px-4 pb-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(220px,1.6fr)_repeat(5,minmax(140px,1fr))]">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(200px,1.4fr)_repeat(6,minmax(130px,1fr))]">
                     <label className="space-y-1">
                       <span
                         aria-hidden="true"
@@ -690,6 +746,10 @@ export default function LeadsPage() {
                         triggerClassName="h-9 text-sm"
                       />
                     </label>
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium">Periode Leads</span>
+                      {periodPicker}
+                    </div>
                   </div>
                   <SidebarAwareLeadsTable>
                     {() => (
@@ -727,34 +787,7 @@ export default function LeadsPage() {
                 <CardContent className="px-4 pb-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                   <LeadsPipelineTab
                     dateRange={pipelineDateRange}
-                    periodFilter={
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              title="Periode Leads (tanggal lead dibuat)"
-                              className="h-9 w-full justify-start text-sm font-normal"
-                            >
-                              <CalendarDays className="mr-2 size-4 shrink-0 text-muted-foreground" />
-                              <span className="min-w-0 truncate">{pipelinePeriodLabel}</span>
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent align="end" className="w-auto p-0">
-                            <Calendar
-                              mode="range"
-                              numberOfMonths={2}
-                              selected={pipelinePeriod}
-                              onSelect={(range) =>
-                                setPipelineDateRange({
-                                  from: range?.from ? dateValue(range.from) : "",
-                                  to: range?.to ? dateValue(range.to) : "",
-                                })
-                              }
-                            />
-                          </PopoverContent>
-                        </Popover>
-                    }
+                    periodFilter={periodPicker}
                   />
                 </CardContent>
               </Card>
@@ -769,6 +802,8 @@ export default function LeadsPage() {
             { label: "Tipe Rumah", value: quickLead?.productVariant?.name || "-" },
             { label: "Rentang Budget", value: quickLead?.budget ? formatRupiah(Number(quickLead.budget)) : "-" },
           ]}
+          notes={quickLead?.needsNotes}
+          lastActivity={leadLastActivity(quickLead)}
           stageLabel="Fase Leads"
           stages={stages}
           currentStageId={quickLead?.stageId}

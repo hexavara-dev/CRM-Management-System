@@ -5,6 +5,7 @@ import FinanceExpenseCategoriesPage from "@/app/cost/finance/expense-categories/
 import CostMasterPage from "@/app/cost/master/page";
 import FormTemplatePage from "@/app/crm-configuration/form-template/page";
 import LeadsActivityPage from "@/app/crm-configuration/leads-activity/page";
+import LeadsArchiveCategoryPage from "@/app/crm-configuration/leads-archive-category/page";
 import LeadsLabelPage from "@/app/crm-configuration/leads-label/page";
 import LeadsSourcePage from "@/app/crm-configuration/leads-source/page";
 import { PipelineConfigPage } from "@/app/crm-configuration/pipeline/pipeline-config-page";
@@ -20,6 +21,7 @@ const PAGES: Record<string, ComponentType> = {
   "leads-label": LeadsLabelPage,
   "leads-source": LeadsSourcePage,
   "leads-activity": LeadsActivityPage,
+  "leads-archive-category": LeadsArchiveCategoryPage,
   "form-template": FormTemplatePage,
   specifications: SpecificationsPage,
   facilities: FacilitiesPage,

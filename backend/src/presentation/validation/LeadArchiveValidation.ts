@@ -1,16 +1,22 @@
 import { validateBody, type FieldRule } from '../../infrastructure/utils/RequestValidation.js';
 
-export const ARCHIVE_CATEGORIES = ['NOT_RESPOND', 'INVALID', 'NOT_QUALIFIED', 'DEAL_LOST'] as const;
-export type LeadArchiveCategoryInput = (typeof ARCHIVE_CATEGORIES)[number];
-
-const categoryRule: FieldRule = { type: 'string', values: ['NOT_RESPOND', 'INVALID', 'NOT_QUALIFIED'] };
+/** Kategori dirujuk lewat ID atau kode bawaan; keberadaannya dicek per company di use case. */
+const categoryPattern = /^([0-9a-f-]{36}|[A-Z_]{2,30})$/i;
+const categoryRule: FieldRule = { type: 'string', max: 36 };
+const assertCategory = (value: unknown) => {
+  if (typeof value !== 'string' || !categoryPattern.test(value)) throw new Error('category must be a valid archive category');
+  return value;
+};
 const idPattern = /^[0-9a-f-]{36}$/i;
 
-export const validateArchiveLead = (body: unknown) =>
-  validateBody(body, {
+export const validateArchiveLead = (body: unknown) => {
+  const parsed = validateBody(body, {
     category: { ...categoryRule, required: true },
     reason: { type: 'string', max: 500, allowEmpty: true, nullable: true },
-  }) as { category: Exclude<LeadArchiveCategoryInput, 'DEAL_LOST'>; reason?: string | null };
+  }) as { category: string; reason?: string | null };
+  assertCategory(parsed.category);
+  return parsed;
+};
 
 export const validateArchiveCategoryChange = validateArchiveLead;
 
@@ -27,7 +33,8 @@ export const validateArchiveBulkCategoryChange = (body: unknown) => {
     ids: { type: 'array', required: true },
     category: { ...categoryRule, required: true },
     reason: { type: 'string', max: 500, allowEmpty: true, nullable: true },
-  }) as { ids: unknown[]; category: Exclude<LeadArchiveCategoryInput, 'DEAL_LOST'>; reason?: string | null };
+  }) as { ids: unknown[]; category: string; reason?: string | null };
+  assertCategory(parsed.category);
   const ids = validateArchiveBulkIds({ ids: parsed.ids }).ids;
   return { ...parsed, ids };
 };
@@ -48,8 +55,7 @@ export function parseArchiveListQuery(query: Record<string, unknown>) {
   const allowed = new Set(['page', 'limit', 'search', 'category', 'projectId', 'sourceId', 'assignedUserId', 'from', 'to', 'sort', 'direction']);
   const unknown = Object.keys(query).filter((key) => !allowed.has(key));
   if (unknown.length) throw new Error(`Unsupported query parameter(s): ${unknown.join(', ')}`);
-  const category = query.category;
-  if (category !== undefined && (typeof category !== 'string' || !ARCHIVE_CATEGORIES.includes(category as LeadArchiveCategoryInput))) throw new Error('category must be a valid archive category');
+  const category = query.category === undefined ? undefined : assertCategory(query.category);
   const sort = query.sort ?? 'archivedAt';
   const direction = query.direction ?? 'desc';
   if (sort !== 'archivedAt' || !['asc', 'desc'].includes(String(direction))) throw new Error('Unsupported archive sort');
@@ -57,5 +63,5 @@ export function parseArchiveListQuery(query: Record<string, unknown>) {
   const to = parseDate(query.to, 'to');
   if (to && /^\d{4}-\d{2}-\d{2}$/.test(String(query.to))) to.setHours(23, 59, 59, 999);
   if (from && to && from > to) throw new Error('from must be before or equal to to');
-  return { category: category as LeadArchiveCategoryInput | undefined, projectId: parseId(query.projectId, 'projectId'), sourceId: parseId(query.sourceId, 'sourceId'), assignedUserId: parseId(query.assignedUserId, 'assignedUserId'), from, to, direction: direction as 'asc' | 'desc' };
+  return { category, projectId: parseId(query.projectId, 'projectId'), sourceId: parseId(query.sourceId, 'sourceId'), assignedUserId: parseId(query.assignedUserId, 'assignedUserId'), from, to, direction: direction as 'asc' | 'desc' };
 }

@@ -46,7 +46,10 @@ function prisma(over: { stage?: unknown; duplicate?: unknown; all?: unknown[]; o
       update: fn({}),
       updateMany: fn({ count: 1 }),
       findMany: fn(over.ordered ?? over.all ?? [row()]),
+      // Fase Won untuk otomatisasi Deal Won (markDealsWonFromStage).
+      findFirst: fn({ position: 2 }),
     },
+    status: { findFirst: fn({ id: 'won-status' }) },
     stageEvidenceRequirement: { createMany: fn({}), deleteMany: fn({}) },
     lead: { findMany: fn([]), update: fn({}) },
     auditLog: { findMany: fn([]) },
@@ -258,6 +261,19 @@ describe('PipelineStageUseCase', () => {
 });
 
 describe('PipelineStageUseCase for deals', () => {
+  it('marks existing deals at or after the won stage as won', async () => {
+    const db = prisma({ stage: row({ entityType: 'deal' }) });
+    const useCase = new PipelineStageUseCase(db as never);
+    const tx = db.tx as any;
+    tx.lead.findMany.mockResolvedValue([
+      { id: 'd-1', stageId: 's-3', statusId: 'open', unitId: null, unitClaimed: false, amount: 0, preDealState: null, closingDate: null, stage: { isWonStage: false }, status: { isClosingStatus: false, isFailedStatus: false } },
+    ]);
+    tx.lead.update.mockResolvedValue({ id: 'd-1', unitId: null, unitClaimed: false, stage: { isWonStage: false }, status: { isClosingStatus: true, isFailedStatus: false } });
+    await useCase.update('s-1', 't-1', { isWonStage: true });
+    expect(tx.lead.findMany.mock.calls.at(-1)![0].where).toMatchObject({ tenantId: 't-1', isDeal: true, stage: { entityType: 'deal', position: { gte: 2 } } });
+    expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'd-1' }, data: expect.objectContaining({ statusId: 'won-status' }) }));
+  });
+
   const deal = (over: Record<string, unknown> = {}) => row({ entityType: 'deal', ...over });
 
   it('lists deal stages with the number of deals', async () => {

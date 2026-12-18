@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
+import { hasPermission } from "@/lib/permissions";
 import type { CostCategoryType } from "@/hooks/use-cost-master";
 import { errorMessage } from "@/hooks/use-projects";
 
@@ -28,13 +29,17 @@ export interface CostWbsCategory {
 }
 
 export interface CostWbsTree {
-  project: { id: string; name: string; budget: string };
+  project: { id: string; name: string; budget: string; budgetType: "RAP" | "RAB"; marginPercent: string };
   categories: CostWbsCategory[];
   items: CostWbsRow[];
   summary: {
     totalRab: string;
     budget: string;
     difference: string;
+    /** Batas biaya aktual: RAP = total WBS; RAB = total × (100% − margin). */
+    costLimit: string;
+    /** Margin RAB dalam rupiah; RAP selalu "0.00". */
+    marginAmount: string;
     itemCount: number;
     leafCount: number;
     /** Total cost out yang sudah disetujui; null bila tidak diminta. */
@@ -61,7 +66,7 @@ export function useCostWbs(projectId: string | undefined) {
   return useQuery({
     queryKey: key(user?.tenantId, projectId),
     queryFn: async () => (await api.get<CostWbsTree>(`/api/cost/projects/${projectId}/wbs`)).data,
-    enabled: Boolean(projectId && user?.permissions?.includes("cost.planning.view")),
+    enabled: Boolean(projectId && hasPermission(user, "cost.planning.view")),
     retry: false,
   });
 }
@@ -77,11 +82,12 @@ export function useCostWbsMutations(projectId: string) {
   };
 
   const save = useMutation({
-    mutationFn: async ({ id, ...body }: CostWbsInput & { id?: string }) =>
+    mutationFn: async ({ id, ...body }: Partial<CostWbsInput> & { id?: string }) =>
       (id ? await api.put<CostWbsTree>(`${base}/${id}`, body) : await api.post<CostWbsTree>(base, body)).data,
     onSuccess: (tree, variables) => {
       apply(tree);
-      toast.success(`Pekerjaan berhasil ${variables.id ? "diperbarui" : "ditambahkan"}`);
+      // id tetap: simpan beruntun (autosave per sel) mengganti toast sebelumnya, tidak menumpuk.
+      toast.success(variables.id ? "Perubahan berhasil disimpan" : "Pekerjaan berhasil ditambahkan", { id: "cost-wbs-save" });
     },
     onError: (error) => toast.error(errorMessage(error, "Gagal menyimpan pekerjaan.")),
   });
@@ -112,5 +118,13 @@ export function useCostWbsMutations(projectId: string) {
     onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
   });
 
-  return { save, remove, move, reparent };
+  /** Drag & drop: induk (null = paling atas) dan urutan di antara saudara. */
+  const place = useMutation({
+    mutationFn: async ({ id, parentId, index }: { id: string; parentId: string | null; index: number }) =>
+      (await api.post<CostWbsTree>(`${base}/${id}/place`, { parentId, index })).data,
+    onSuccess: apply,
+    onError: (error) => toast.error(errorMessage(error, "Gagal memindahkan pekerjaan.")),
+  });
+
+  return { save, remove, move, reparent, place };
 }
