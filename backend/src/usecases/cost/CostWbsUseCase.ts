@@ -43,6 +43,10 @@ export function lineCost(costType: CostCategoryType, unitCost: Prisma.Decimal | 
  * WBS (pohon pekerjaan) dan RAB (biaya per kategori CBS pada leaf) proyek konstruksi.
  * Kode, level, leaf, dan total dihitung saat dibaca dari baris datar, sehingga tidak pernah tidak sinkron.
  */
+/** Batas biaya aktual dari nilai WBS: dipotong margin (%) untuk proyek RAB; RAP memakai margin 0. */
+export const costLimitOf = (value: Prisma.Decimal, marginPercent: Prisma.Decimal) =>
+  value.mul(D(100).sub(marginPercent)).div(100).toDecimalPlaces(2);
+
 export class CostWbsUseCase {
   constructor(private prisma: PrismaClient) {}
 
@@ -111,16 +115,22 @@ export class CostWbsUseCase {
     };
     const totalRab = walk(null, '', 1);
     const budget = D(project.budget);
+    const margin = project.budgetType === 'RAB' ? D(project.marginPercent) : D(0);
+    const costLimit = costLimitOf(totalRab, margin);
     const approved = stats ? await this.prisma.costOut.aggregate({ where: { projectId, status: 'APPROVED' }, _sum: { totalAmount: true } }) : null;
 
     return {
-      project: { id: project.id, name: project.name, budget: money(budget) },
+      project: { id: project.id, name: project.name, budget: money(budget), budgetType: project.budgetType, marginPercent: money(margin) },
       categories: selections.map(({ category }) => ({ ...category, total: money(categoryTotals.get(category.id) ?? D(0)) })),
       items: rows,
       summary: {
         totalRab: money(totalRab),
         budget: money(budget),
         difference: money(budget.sub(totalRab)),
+        /** Batas biaya aktual: RAP = total WBS; RAB = total WBS × (100% − margin). */
+        costLimit: money(costLimit),
+        /** Margin RAB dalam rupiah (RAP selalu 0). */
+        marginAmount: money(totalRab.sub(costLimit)),
         itemCount: rows.length,
         /** Pekerjaan paling bawah (work item). */
         leafCount: rows.filter((row) => row.isLeaf).length,
@@ -339,7 +349,7 @@ export class CostWbsUseCase {
         tenantId: actor.tenantId,
         ...(actor.seeAll ? {} : { members: { some: { userId: actor.userId } } }),
       },
-      select: { id: true, name: true, budget: true, progress: true },
+      select: { id: true, name: true, budget: true, progress: true, budgetType: true, marginPercent: true },
     });
     if (!project) throw new Error('Proyek not found');
     return project;

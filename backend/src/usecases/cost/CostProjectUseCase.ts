@@ -1,4 +1,4 @@
-import type { CostProjectStatus, Prisma, PrismaClient } from '@prisma/client';
+import type { CostBudgetType, CostProjectStatus, Prisma, PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { COST_ONLY_ROLES } from '../auth/defaultRolePermissions.js';
 
@@ -11,6 +11,10 @@ export type CostProjectInput = {
   endDate?: Date;
   status?: CostProjectStatus;
   isTerminByProgress?: boolean;
+  /** RAP (default) atau RAB; RAB wajib margin. */
+  budgetType?: CostBudgetType;
+  /** Margin RAB dalam persen (0–99,99). Pada RAP selalu 0. */
+  marginPercent?: number;
 };
 
 export type CostProjectImage = { originalname: string; mimetype: string; buffer: Buffer };
@@ -121,6 +125,7 @@ export class CostProjectUseCase {
     await this.assertUniqueName(actor.tenantId, name);
     if (setup.termins.length > 0 && !setup.canPlan) throw new Error('Unauthorized: tidak boleh mengelola termin');
     this.assertTermins(Boolean(input.isTerminByProgress), setup.termins);
+    input = { ...input, ...this.budgetSetting(input.budgetType ?? 'RAP', input.marginPercent) };
     const categoryIds = [...new Set(setup.categoryIds)];
     if (categoryIds.length > 0) {
       const valid = await this.prisma.costCategory.count({ where: { id: { in: categoryIds }, tenantId: actor.tenantId, isActive: true } });
@@ -174,6 +179,15 @@ export class CostProjectUseCase {
     const existing = await this.findOwned(actor.tenantId, id);
     this.assertDateRange(input.startDate ?? existing.startDate, input.endDate ?? existing.endDate);
     if (input.name !== undefined) await this.assertUniqueName(actor.tenantId, input.name, id);
+    if (input.budgetType !== undefined || input.marginPercent !== undefined) {
+      const budgetType = input.budgetType ?? existing.budgetType;
+      if (budgetType !== existing.budgetType) {
+        const priced = await this.prisma.costWbsCost.count({ where: { wbsItem: { projectId: id } } });
+        if (priced > 0) throw new Error('Conflict: jenis anggaran tidak bisa diubah karena WBS sudah memiliki harga');
+      }
+      const margin = input.marginPercent ?? (budgetType === existing.budgetType ? Number(existing.marginPercent) : undefined);
+      input = { ...input, ...this.budgetSetting(budgetType, margin) };
+    }
     const imagePath = image ? await this.storeImage(actor.tenantId, image) : null;
     const data: Prisma.CostProjectUpdateInput = { ...input };
     if (imagePath) data.imageUrl = this.storage.getPublicUrl(imagePath).publicUrl;
@@ -189,6 +203,13 @@ export class CostProjectUseCase {
       if (oldPath) await this.storage.remove([oldPath]);
     }
     return this.detail(actor, id);
+  }
+
+  /** RAB wajib margin 0–99,99%; RAP selalu margin 0. */
+  private budgetSetting(budgetType: CostBudgetType, marginPercent: number | undefined) {
+    if (budgetType === 'RAP') return { budgetType, marginPercent: 0 };
+    if (marginPercent === undefined) throw new Error('Invalid marginPercent: margin wajib diisi untuk anggaran RAB');
+    return { budgetType, marginPercent };
   }
 
   /** Anggota dan pilihan CBS ikut terhapus (cascade). Proyek yang sudah punya WBS, pemasukan, atau pengeluaran tidak bisa dihapus. */
@@ -293,7 +314,7 @@ export class CostProjectUseCase {
   private async findOwned(tenantId: string, id: string) {
     const project = await this.prisma.costProject.findFirst({
       where: { id, tenantId },
-      select: { id: true, startDate: true, endDate: true, imageUrl: true },
+      select: { id: true, startDate: true, endDate: true, imageUrl: true, budgetType: true, marginPercent: true },
     });
     if (!project) throw new Error('Proyek not found');
     return project;

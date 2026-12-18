@@ -12,16 +12,18 @@ import { UsageBar } from "./report-parts";
 const rupiah = (value: string) => formatRupiah(Number(value));
 const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
-/** Rincian satu pekerjaan: RAB vs aktual per kategori dan pengeluaran yang disetujui. */
+/** Rincian satu pekerjaan: anggaran (RAB/RAP) vs aktual per kategori dan pengeluaran yang disetujui. */
 export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId: string; wbsItemId: string; onClose: () => void }) {
   const { data, isLoading, isError, error } = useCostReportItem(projectId, wbsItemId);
+  // Proyek RAB: batas biaya (setelah margin) berbeda dari anggaran; RAP keduanya sama.
+  const withLimit = Boolean(data && data.item.limit !== data.item.rab);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{data ? `${data.item.code} ${data.item.description}` : "Detail Pekerjaan"}</DialogTitle>
-          <DialogDescription>RAB vs biaya aktual (pengeluaran yang disetujui) untuk pekerjaan ini.</DialogDescription>
+          <DialogDescription>Anggaran vs biaya aktual (pengeluaran yang disetujui) untuk pekerjaan ini.</DialogDescription>
         </DialogHeader>
 
         {isLoading ? (
@@ -33,9 +35,10 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
           <p className="py-8 text-center text-sm text-ink-muted">{errorMessage(error, "Gagal memuat detail pekerjaan.")}</p>
         ) : (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className={cn("grid grid-cols-2 gap-3", withLimit ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
               {[
-                ["RAB", rupiah(data.item.rab)],
+                ["Anggaran", rupiah(data.item.rab)],
+                ...(withLimit ? [["Batas biaya", rupiah(data.item.limit)]] : []),
                 ["Aktual", rupiah(data.item.actual)],
                 ["Menunggu", rupiah(data.item.pending)],
                 ["Sisa", rupiah(data.item.remaining)],
@@ -50,14 +53,15 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">Per Kategori</h3>
               {data.categories.length === 0 ? (
-                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-ink-muted">Belum ada RAB maupun pengeluaran.</p>
+                <p className="rounded-lg border border-dashed py-6 text-center text-sm text-ink-muted">Belum ada anggaran maupun pengeluaran.</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-neutral-border">
                   <Table className="min-w-[560px]">
                     <TableHeader>
                       <TableRow className="bg-neutral-surface">
                         <TableHead>Kategori</TableHead>
-                        <TableHead className="text-right">RAB</TableHead>
+                        <TableHead className="text-right">Anggaran</TableHead>
+                        {withLimit && <TableHead className="text-right">Batas biaya</TableHead>}
                         <TableHead className="text-right">Aktual</TableHead>
                         <TableHead className="text-right">Menunggu</TableHead>
                         <TableHead className="w-40">Pemakaian</TableHead>
@@ -68,6 +72,7 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
                         <TableRow key={row.id}>
                           <TableCell>{row.name}</TableCell>
                           <TableCell className="text-right tabular-nums">{rupiah(row.rab)}</TableCell>
+                          {withLimit && <TableCell className="text-right tabular-nums">{rupiah(row.limit)}</TableCell>}
                           <TableCell className="text-right tabular-nums">{rupiah(row.actual)}</TableCell>
                           <TableCell className="text-right text-ink-muted tabular-nums">{rupiah(row.pending)}</TableCell>
                           <TableCell>

@@ -11,6 +11,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  TriangleAlert,
   GripVertical,
   LayoutGrid,
   Plus,
@@ -46,7 +47,7 @@ import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { EditableText, formatVolume, PriceCell, VolumeCell } from "./components/wbs-inline";
+import { EditableText, formatPrice, formatVolume, PriceCell, VolumeCell } from "./components/wbs-inline";
 import { DragHandle, dropHintClass, dropModeOf, DropBox, DropTableRow, ROOT_DROP_ID, type DropHint } from "./components/wbs-dnd";
 
 function SummaryCard({
@@ -108,7 +109,7 @@ export default function CostWbsPage() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Baris draf untuk pekerjaan baru: induknya (null = parent baru). */
-  const [draft, setDraft] = useState<{ parentId: string | null } | null>(null);
+  const [draft, setDraft] = useState<{ parentId: string | null; key: number } | null>(null);
   /** Leaf berisi biaya yang akan diberi sub: konfirmasi dulu karena biayanya terhapus. */
   const [confirmParent, setConfirmParent] = useState<CostWbsRow | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -180,13 +181,20 @@ export default function CostWbsPage() {
   const budget = Number(data?.summary.budget ?? 0);
   const difference = Number(data?.summary.difference ?? 0);
   const parentCount = rows.filter((row) => row.level === 1).length;
+  const isRab = data?.project.budgetType === "RAB";
+  const budgetLabel = isRab ? "RAB" : "RAP";
+  const marginPercent = Number(data?.project.marginPercent ?? 0);
+  const costLimit = Number(data?.summary.costLimit ?? 0);
+  const realization = data?.summary.realization == null ? null : Number(data.summary.realization);
+  const overLimit = realization !== null && totalRab > 0 && realization > costLimit;
   const busy = place.isPending || remove.isPending || save.isPending;
   const editable = canManage && !busy;
-  const update = (row: CostWbsRow, patch: Partial<CostWbsInput>) => save.mutateAsync({ id: row.id, silent: true, ...patch });
+  const update = (row: CostWbsRow, patch: Partial<CostWbsInput>) => save.mutateAsync({ id: row.id, ...patch });
   const openDraft = (parentId: string | null) => {
     if (parentId) setCollapsed((current) => { const next = new Set(current); next.delete(parentId); return next; });
     setSearch("");
-    setDraft({ parentId });
+    // key baru: input draf selalu dipasang ulang dalam mode edit dan langsung fokus.
+    setDraft({ parentId, key: Date.now() });
   };
   const requestChild = (row: CostWbsRow) => {
     if (row.isLeaf && (Number(row.total) > 0 || Number(row.volume) > 0)) setConfirmParent(row);
@@ -195,14 +203,14 @@ export default function CostWbsPage() {
   const createDraft = async (description: string) => {
     if (!draft) return;
     const before = new Set(rows.map((row) => row.id));
-    const tree = await save.mutateAsync({ parentId: draft.parentId, description, silent: true });
+    const tree = await save.mutateAsync({ parentId: draft.parentId, description });
     setDraft(null);
     // Parent baru langsung dipilih agar child-nya bisa segera ditambahkan.
     if (!draft.parentId) setNavLevel(1);
     if (!draft.parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
   };
   const draftInput = (className?: string) => (
-    <EditableText value="" editable autoEdit placeholder="Nama pekerjaan, lalu Enter" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
+    <EditableText key={draft?.key} value="" editable autoEdit placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
   );
   // Baris draf di tabel child: tepat setelah sub-pekerjaan terakhir induknya.
   const selectedBranch = selected ? new Set([selected.id, ...(meta.descendants.get(selected.id) ?? []).map((row) => row.id)]) : new Set<string>();
@@ -311,7 +319,9 @@ export default function CostWbsPage() {
           <div className="flex items-start gap-3">
             <ChartNoAxesCombined className="mt-1 size-8 shrink-0 text-primary" />
             <div>
-              <h1 className="text-xl font-bold text-ink">Work Breakdown Structure (WBS) & Rencana Anggaran Biaya (RAB)</h1>
+              <h1 className="text-xl font-bold text-ink">
+                Work Breakdown Structure (WBS) & {isRab ? "Rencana Anggaran Biaya (RAB)" : "Rencana Anggaran Pelaksanaan (RAP)"}
+              </h1>
               <p className="text-sm text-ink-secondary">Manage project structure, work items & Anggaran Biaya</p>
             </div>
           </div>
@@ -340,7 +350,12 @@ export default function CostWbsPage() {
                 <SummaryCard icon={Folder} label="Parent Items" value={String(parentCount)} suffix={`${data.summary.itemCount - parentCount} Subs Item`} />
                 <SummaryCard icon={LayoutGrid} label="Total Work Items" value={String(data.summary.leafCount)} />
                 <SummaryCard icon={Wallet} label="Total Budget" value={formatRupiah(budget)} />
-                <SummaryCard icon={ChartNoAxesCombined} label="Total RAB" value={formatRupiah(totalRab)} />
+                <SummaryCard
+                  icon={ChartNoAxesCombined}
+                  label={`Total ${budgetLabel}`}
+                  value={formatPrice(totalRab)}
+                  hint={isRab ? `Margin ${formatPercent(marginPercent)} · Batas biaya ${formatRupiah(costLimit)}` : "Batas biaya aktual"}
+                />
                 <SummaryCard
                   icon={ReceiptText}
                   label="Selisih"
@@ -348,13 +363,24 @@ export default function CostWbsPage() {
                   tone={difference < 0 ? "danger" : "default"}
                   hint={
                     difference < 0
-                      ? "RAB melebihi budget"
+                      ? `${budgetLabel} melebihi budget`
                       : budget > 0
-                        ? `RAB ${formatPercent((totalRab / budget) * 100)} dari budget`
+                        ? `${budgetLabel} ${formatPercent((totalRab / budget) * 100)} dari budget`
                         : "Budget proyek belum diisi"
                   }
                 />
               </div>
+
+              {overLimit && realization !== null && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                  <p>
+                    Biaya aktual {formatRupiah(realization)} sudah melebihi batas biaya {formatRupiah(costLimit)}
+                    {isRab ? ` (${budgetLabel} setelah margin ${formatPercent(marginPercent)})` : ` (total ${budgetLabel})`} sebesar{" "}
+                    <span className="font-semibold">{formatRupiah(realization - costLimit)}</span>.
+                  </p>
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-3">
                 <div className="relative w-full max-w-sm">
@@ -574,7 +600,7 @@ export default function CostWbsPage() {
                                       <TableCell className="whitespace-nowrap tabular-nums">
                                         {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} />}
                                       </TableCell>
-                                      <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.total))}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{formatPrice(Number(row.total))}</TableCell>
                                       {canManage && (
                                         <TableCell>
                                           {deleteButton(row)}
@@ -647,7 +673,7 @@ export default function CostWbsPage() {
             deleting
               ? `Hapus ${deleting.code} "${deleting.description}"${
                   meta.descendants.get(deleting.id)?.length ? ` beserta ${meta.descendants.get(deleting.id)?.length} sub-pekerjaannya` : ""
-                }? Biaya RAB di dalamnya ikut terhapus.`
+                }? Biaya ${budgetLabel} di dalamnya ikut terhapus.`
               : ""
           }
           confirmLabel="Hapus"

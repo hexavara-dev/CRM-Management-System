@@ -19,7 +19,7 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
       findFirst: jest.fn(async (args: any) => {
         if ('name' in args.where) return over.duplicate ?? null;
         if (args.include) return 'detail' in over ? over.detail : { id: args.where.id };
-        return 'owned' in over ? over.owned : { id: args.where.id, startDate: START, endDate: END };
+        return 'owned' in over ? over.owned : { id: args.where.id, startDate: START, endDate: END, budgetType: 'RAP', marginPercent: '0.00' };
       }),
       create: fn({ id: 'p-new' }),
       update: fn({}),
@@ -33,7 +33,7 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costIn: { count: fn(0) },
     costOut: { count: fn(0), groupBy: fn([]) },
     costOutItem: { findMany: fn([]) },
-    costWbsCost: { findMany: fn([]) },
+    costWbsCost: { findMany: fn([]), count: fn(0) },
     user: { findMany: fn([]) },
     $transaction: jest.fn(async (arg: any): Promise<any> => (typeof arg === 'function' ? arg(prisma) : [])),
   };
@@ -115,11 +115,34 @@ describe('CostProjectUseCase', () => {
     const { prisma, useCase } = setup();
     await useCase.create(MANAGER, { name: 'Gudang A', budget: 1000, startDate: START, endDate: END });
     expect(prisma.costProject.create.mock.calls[0]![0].data).toEqual({
-      name: 'Gudang A', budget: 1000, startDate: START, endDate: END, imageUrl: null, tenantId: 't-1', createdById: 'u-pm',
+      name: 'Gudang A', budget: 1000, startDate: START, endDate: END, budgetType: 'RAP', marginPercent: 0, imageUrl: null, tenantId: 't-1', createdById: 'u-pm',
     });
     await expect(useCase.create(MANAGER, { name: 'B', startDate: END, endDate: START })).rejects.toThrow(/Invalid date range/);
     // Saat ubah, tanggal yang tidak dikirim diambil dari data lama.
     await expect(useCase.update(MANAGER, 'p-1', { endDate: new Date('2025-12-31') })).rejects.toThrow(/Invalid date range/);
+  });
+
+  it('sets RAB margin, forces RAP margin to 0 and locks the type once WBS is priced', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.create(MANAGER, { name: 'A', startDate: START, endDate: END, budgetType: 'RAB', marginPercent: 30 });
+    expect(prisma.costProject.create.mock.calls[0]![0].data).toMatchObject({ budgetType: 'RAB', marginPercent: 30 });
+    await useCase.create(MANAGER, { name: 'B', startDate: START, endDate: END, budgetType: 'RAP', marginPercent: 30 });
+    expect(prisma.costProject.create.mock.calls[1]![0].data).toMatchObject({ budgetType: 'RAP', marginPercent: 0 });
+    await expect(useCase.create(MANAGER, { name: 'C', startDate: START, endDate: END, budgetType: 'RAB' })).rejects.toThrow(/margin wajib diisi/);
+
+    // Ganti RAP -> RAB saat WBS belum punya harga: boleh, margin wajib.
+    await useCase.update(MANAGER, 'p-1', { budgetType: 'RAB', marginPercent: 25 });
+    expect(prisma.costProject.update.mock.calls[0]![0].data).toMatchObject({ budgetType: 'RAB', marginPercent: 25 });
+    await expect(useCase.update(MANAGER, 'p-1', { budgetType: 'RAB' })).rejects.toThrow(/margin wajib diisi/);
+
+    // WBS sudah punya harga: jenis terkunci, margin tetap boleh diubah.
+    prisma.costWbsCost.count.mockResolvedValue(3);
+    await expect(useCase.update(MANAGER, 'p-1', { budgetType: 'RAB', marginPercent: 25 })).rejects.toThrow(/Conflict: jenis anggaran/);
+    prisma.costProject.findFirst.mockImplementation(async (args: any) =>
+      'name' in args.where ? null : args.include ? { id: args.where.id } : { id: args.where.id, startDate: START, endDate: END, budgetType: 'RAB', marginPercent: '30.00' },
+    );
+    await useCase.update(MANAGER, 'p-1', { marginPercent: 20 });
+    expect(prisma.costProject.update.mock.calls.at(-1)![0].data).toMatchObject({ budgetType: 'RAB', marginPercent: 20 });
   });
 
   it('rejects duplicate names within the company only', async () => {
@@ -242,6 +265,10 @@ describe('cost project validation', () => {
     expect(() => validateCostProjectInput({ progress: 50 }, true)).toThrow(/Unsupported field/);
     expect(() => validateCostProjectInput({ tenantId: 't-2' }, true)).toThrow(/Unsupported field/);
     expect(() => validateCostProjectInput({ name: '   ' }, true)).toThrow(/cannot be empty/);
+    expect(validateCostProjectInput({ budgetType: 'RAB', marginPercent: 30.5 }, true)).toEqual({ budgetType: 'RAB', marginPercent: 30.5 });
+    expect(() => validateCostProjectInput({ budgetType: 'RAX' }, true)).toThrow(/budgetType must be one of/);
+    expect(() => validateCostProjectInput({ marginPercent: 100 }, true)).toThrow(/at most 99.99/);
+    expect(() => validateCostProjectInput({ marginPercent: 10.555 }, true)).toThrow(/maksimal 2 angka desimal/);
   });
 
   it('reads list queries and id lists', async () => {

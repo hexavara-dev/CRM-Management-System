@@ -47,6 +47,8 @@ type InputSelectProps = {
   onSearchChange?: (value: string) => void;
   onValueChange?: (value: string) => void;
   renderOption?: (option: SelectOptions, selected: boolean) => ReactNode;
+  /** Posisi daftar (non-searchable): "popper" tampil di bawah trigger, bawaan menimpa trigger. */
+  position?: "item-aligned" | "popper";
 } & React.HTMLAttributes<HTMLSelectElement>;
 
 export default function FormSelect({
@@ -68,6 +70,7 @@ export default function FormSelect({
   onSearchChange,
   onValueChange,
   renderOption,
+  position,
 }: InputSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [internalSearch, setInternalSearch] = useState("");
@@ -202,7 +205,7 @@ export default function FormSelect({
                 >
                   <SelectValue placeholder={placeholder} />
                 </SelectTrigger>
-                <SelectContent className="z-[999]">
+                <SelectContent className="z-[999]" position={position} sideOffset={position === "popper" ? 6 : undefined}>
                   {options.length > 0 ? (
                     options.map((option) => (
                       <SelectItem

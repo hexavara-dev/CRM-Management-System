@@ -351,6 +351,7 @@ export default function CostOutPage() {
         )}
         {openId && (
           <CostOutDetailDialog
+            summary={data?.summary}
             projectId={id}
             costOutId={openId}
             onClose={() => setOpenId(null)}
@@ -360,7 +361,7 @@ export default function CostOutPage() {
             }}
           />
         )}
-        {review?.kind === "approve" && <ApproveCostOutDialog projectId={id} target={review.row} onClose={() => setReview(null)} />}
+        {review?.kind === "approve" && <ApproveCostOutDialog projectId={id} target={review.row} summary={data?.summary} onClose={() => setReview(null)} />}
         {review?.kind === "reject" && <RejectCostOutDialog projectId={id} target={review.row} onClose={() => setReview(null)} />}
       </SidebarInset>
     </SidebarProvider>

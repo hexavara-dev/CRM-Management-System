@@ -1577,6 +1577,12 @@ enum CostProjectStatus {
 }
 
 /// Proyek konstruksi (Cost Management), terpisah dari proyek properti CRM.
+/// RAP: total WBS = anggaran biaya pelaksanaan. RAB: total WBS = nilai jual; pagu biaya = total × (100% − margin).
+enum CostBudgetType {
+  RAP
+  RAB
+}
+
 model CostProject {
   id                  String                @id @default(uuid()) @db.VarChar(36)
   tenantId            String                @map("company_id") @db.VarChar(36)
@@ -1588,6 +1594,8 @@ model CostProject {
   endDate             DateTime              @map("end_date") @db.Date
   status              CostProjectStatus     @default(ONGOING)
   isTerminByProgress  Boolean               @default(false) @map("is_termin_by_progress")
+  budgetType          CostBudgetType        @default(RAP) @map("budget_type")
+  marginPercent       Decimal               @default(0) @map("margin_percent") @db.Decimal(5, 2)
   imageUrl            String?               @map("image_url") @db.VarChar(1024)
   progress            Decimal               @default(0) @db.Decimal(5, 2)
   createdById         String?               @map("created_by_id") @db.VarChar(36)

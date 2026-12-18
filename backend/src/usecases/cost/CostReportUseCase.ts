@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { CostWbsUseCase } from './CostWbsUseCase.js';
+import { costLimitOf, CostWbsUseCase } from './CostWbsUseCase.js';
 
 /** seeAll = cost.projects.manage (semua proyek company); selain itu hanya proyek tempat user menjadi anggota. */
 export type CostReportActor = { tenantId: string; userId: string; seeAll: boolean };
@@ -11,15 +11,20 @@ const D = (value: Prisma.Decimal | string | number) => new Prisma.Decimal(value)
 const money = (value: Prisma.Decimal) => value.toDecimalPlaces(2).toFixed(2);
 const PENDING = ['PENDING', 'IN_REVIEW'] as const;
 
-/** Angka pembanding RAB: sisa, pemakaian (%), dan tanda melebihi RAB. */
-export function compare(rab: Prisma.Decimal, actual: Prisma.Decimal, pending: Prisma.Decimal) {
+/**
+ * Angka pembanding anggaran: `rab` = nilai WBS (RAB/RAP), `limit` = batas biaya aktual (RAB dipotong margin).
+ * Sisa, pemakaian (%), dan tanda melebihi dihitung terhadap `limit`; melebihi hanya peringatan, tidak memblokir.
+ */
+export function compare(rab: Prisma.Decimal, actual: Prisma.Decimal, pending: Prisma.Decimal, marginPercent: Prisma.Decimal = D(0)) {
+  const limit = costLimitOf(rab, marginPercent);
   return {
     rab: money(rab),
+    limit: money(limit),
     actual: money(actual),
     pending: money(pending),
-    remaining: money(rab.sub(actual)),
-    usage: rab.gt(0) ? money(actual.div(rab).mul(100)) : null,
-    overBudget: actual.gt(rab),
+    remaining: money(limit.sub(actual)),
+    usage: limit.gt(0) ? money(actual.div(limit).mul(100)) : null,
+    overBudget: actual.gt(limit),
   };
 }
 
@@ -81,24 +86,25 @@ export class CostReportUseCase {
     const doneMap = new Map(done.map((row) => [row.wbsItemId, D(row._sum.volume ?? 0)]));
 
     const totalRab = D(tree.summary.totalRab);
+    const margin = D(tree.project.marginPercent);
     const actual = categories.reduce((sum, row) => sum.add(byCategory.get(row.id)?.actual ?? D(0)), D(0));
     const pending = categories.reduce((sum, row) => sum.add(byCategory.get(row.id)?.pending ?? D(0)), D(0));
     const budget = D(project.budget);
     const adendumTotal = D(adendum._sum.nominal ?? 0);
 
     return {
-      project: { id: project.id, name: project.name },
+      project: { id: project.id, name: project.name, budgetType: tree.project.budgetType, marginPercent: tree.project.marginPercent },
       summary: {
         budget: money(budget),
         adendum: money(adendumTotal),
         contractValue: money(budget.add(adendumTotal)),
         costIn: money(D(costIn._sum.amount ?? 0)),
         progress: money(D(project.progress)),
-        ...compare(totalRab, actual, pending),
+        ...compare(totalRab, actual, pending, margin),
       },
       categories: categories.map((row) => {
         const amounts = byCategory.get(row.id) ?? zero();
-        return { id: row.id, name: row.name, costType: row.costType, ...compare(row.rab, amounts.actual, amounts.pending) };
+        return { id: row.id, name: row.name, costType: row.costType, ...compare(row.rab, amounts.actual, amounts.pending, margin) };
       }),
       items: tree.items.map((item) => {
         const amounts = itemAmounts.get(item.id)!;
@@ -113,7 +119,7 @@ export class CostReportUseCase {
           volume: item.volume,
           unit: item.unit,
           progress: item.isLeaf && volume.gt(0) ? money(Prisma.Decimal.min((doneMap.get(item.id) ?? D(0)).div(volume).mul(100), 100)) : null,
-          ...compare(D(item.total), amounts.actual, amounts.pending),
+          ...compare(D(item.total), amounts.actual, amounts.pending, margin),
         };
       }),
     };
@@ -154,12 +160,13 @@ export class CostReportUseCase {
     const categoryIds = [...new Set([...rab.keys(), ...byCategory.keys()])];
     const actual = [...byCategory.values()].reduce((sum, row) => sum.add(row.actual), D(0));
     const pending = [...byCategory.values()].reduce((sum, row) => sum.add(row.pending), D(0));
+    const margin = D(tree.project.marginPercent);
 
     return {
-      item: { id: item.id, code: item.code, description: item.description, volume: item.volume, unit: item.unit, ...compare(D(item.total), actual, pending) },
+      item: { id: item.id, code: item.code, description: item.description, volume: item.volume, unit: item.unit, ...compare(D(item.total), actual, pending, margin) },
       categories: categoryIds.map((id) => {
         const amounts = byCategory.get(id) ?? zero();
-        return { id, name: names.get(id) ?? '-', ...compare(rab.get(id) ?? D(0), amounts.actual, amounts.pending) };
+        return { id, name: names.get(id) ?? '-', ...compare(rab.get(id) ?? D(0), amounts.actual, amounts.pending, margin) };
       }),
       costOuts: outs
         .filter((out) => out.status === 'APPROVED')

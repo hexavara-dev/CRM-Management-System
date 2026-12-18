@@ -29,12 +29,23 @@ export interface CostProject {
   endDate: string;
   status: CostProjectStatus;
   isTerminByProgress: boolean;
+  /** RAP: total WBS = anggaran pelaksanaan. RAB: total WBS = nilai jual, pagu biaya = total × (100% − margin). */
+  budgetType: CostBudgetType;
+  /** Margin RAB (%), Decimal sebagai string; RAP selalu "0". */
+  marginPercent: string;
   /** Foto proyek; null berarti memakai gambar default. */
   imageUrl: string | null;
   progress: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type CostBudgetType = "RAP" | "RAB";
+
+export const COST_BUDGET_TYPE_LABEL: Record<CostBudgetType, string> = {
+  RAP: "RAP (Rencana Anggaran Pelaksanaan)",
+  RAB: "RAB (Rencana Anggaran Biaya)",
+};
 
 export interface CostProjectListItem extends CostProject {
   _count: { members: number; categories: number };
@@ -87,6 +98,8 @@ export interface CostProjectInput {
   endDate: string;
   status?: CostProjectStatus;
   isTerminByProgress: boolean;
+  budgetType: CostBudgetType;
+  marginPercent: number;
 }
 
 /** Semua key proyek per company; daftar dan detail sama-sama dimuat ulang setelah perubahan. */

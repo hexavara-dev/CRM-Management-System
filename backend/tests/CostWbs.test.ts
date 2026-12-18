@@ -81,7 +81,10 @@ describe('CostWbsUseCase', () => {
       { categoryId: 'c-mat', unitCost: '100000.00', total: '250000.00' },
       { categoryId: 'c-bor', unitCost: '3000000.00', total: '3000000.00' },
     ]);
-    expect(result.summary).toEqual({ totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', itemCount: 5, leafCount: 3, realization: null, progress: null });
+    expect(result.summary).toEqual({
+      totalRab: '11750000.00', budget: '10000000.00', difference: '-1750000.00', costLimit: '11750000.00', marginAmount: '0.00',
+      itemCount: 5, leafCount: 3, realization: null, progress: null,
+    });
     expect(result.categories.map((category) => [category.id, category.total])).toEqual([
       ['c-mat', '750000.00'],
       ['c-bor', '11000000.00'],
@@ -193,6 +196,15 @@ describe('CostWbsUseCase', () => {
     await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'a')).rejects.toThrow(/sudah berada/);
     await expect(useCase.reparent(MANAGER, 'p-1', 'a1', 'zz')).rejects.toThrow(/induk not found/);
     await expect(useCase.reparent(MANDOR, 'p-1', 'a1', null)).rejects.toThrow();
+  });
+
+  it('cuts the cost limit by the margin for RAB projects', async () => {
+    const { useCase } = setup([item({ id: 'a', parentId: null, volume: '1', costs: [{ categoryId: 'c-bor', unitCost: '10000000', costType: 'BORONGAN' }] })], {
+      project: { id: 'p-1', name: 'Gudang', budget: '10000000.00', budgetType: 'RAB', marginPercent: '30.00' },
+    });
+    const result = await useCase.tree(MANAGER, 'p-1');
+    expect(result.project).toMatchObject({ budgetType: 'RAB', marginPercent: '30.00' });
+    expect(result.summary).toMatchObject({ totalRab: '10000000.00', costLimit: '7000000.00', marginAmount: '3000000.00' });
   });
 
   it('places an item at a position among siblings, within or across parents', async () => {

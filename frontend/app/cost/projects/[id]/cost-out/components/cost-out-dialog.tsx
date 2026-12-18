@@ -131,6 +131,9 @@ export function CostOutDialog({ projectId, summary, costOut, onClose }: { projec
   // Pengajuan Menunggu yang diubah sudah terhitung di "menunggu"; kembalikan nilainya agar tidak dihitung dua kali.
   const available = Number(summary.availableBudget) + (costOut?.status === "PENDING" ? Number(costOut.totalAmount) : 0);
   const overBudget = total > 0 && total > available;
+  // Batas biaya dari WBS (RAB setelah margin / RAP); hanya diperiksa bila WBS sudah punya nilai.
+  const availableLimit = Number(summary.availableCostLimit) + (costOut?.status === "PENDING" ? Number(costOut.totalAmount) : 0);
+  const overLimit = total > 0 && Number(summary.costLimit) > 0 && total > availableLimit;
   const data = options.data;
   const missing = data && [data.wbsItems.length === 0 && "pekerjaan WBS", data.vendors.length === 0 && "vendor aktif", data.categories.length === 0 && "kategori CBS proyek"].filter(Boolean);
   const checkNota = (file: File | null) => (file || !costOut ? checkCostFile(file, "Nota") : null);
@@ -306,6 +309,13 @@ export function CostOutDialog({ projectId, summary, costOut, onClose }: { projec
                     ))}
                   </div>
                   <ErrorText>{form.formState.errors.items?.root?.message ?? form.formState.errors.items?.message}</ErrorText>
+                  {overLimit && (
+                    <p className="mt-3 flex items-start gap-2 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                      Biaya sudah melebihi batas biaya proyek. Sisa batas biaya {formatRupiah(Math.max(availableLimit, 0))} dari {formatRupiah(Number(summary.costLimit))}
+                      {Number(summary.costLimit) < Number(summary.totalRab) ? " (RAB setelah margin)" : " (total RAP)"}. Pengajuan tetap bisa dikirim.
+                    </p>
+                  )}
                   {overBudget && (
                     <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
                       <AlertTriangle className="mt-0.5 size-4 shrink-0" />

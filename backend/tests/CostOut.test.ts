@@ -102,6 +102,8 @@ describe('CostOutUseCase', () => {
     expect(result.summary).toEqual({
       budget: '1000000.00',
       totalRab: '0.00',
+      costLimit: '0.00',
+      availableCostLimit: '-600000.00',
       approved: '300000.00',
       pending: '300000.00',
       pendingCount: 2,

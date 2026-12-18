@@ -50,6 +50,10 @@ export interface CostOutDetail extends CostOutRow {
 export interface CostOutSummary {
   budget: string;
   totalRab: string;
+  /** Batas biaya aktual: RAP = total WBS; RAB = total setelah margin. */
+  costLimit: string;
+  /** Batas biaya dikurangi pengeluaran disetujui dan yang masih menunggu (peringatan saja). */
+  availableCostLimit: string;
   approved: string;
   pending: string;
   pendingCount: number;

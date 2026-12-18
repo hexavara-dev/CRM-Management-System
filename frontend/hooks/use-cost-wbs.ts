@@ -28,13 +28,17 @@ export interface CostWbsCategory {
 }
 
 export interface CostWbsTree {
-  project: { id: string; name: string; budget: string };
+  project: { id: string; name: string; budget: string; budgetType: "RAP" | "RAB"; marginPercent: string };
   categories: CostWbsCategory[];
   items: CostWbsRow[];
   summary: {
     totalRab: string;
     budget: string;
     difference: string;
+    /** Batas biaya aktual: RAP = total WBS; RAB = total × (100% − margin). */
+    costLimit: string;
+    /** Margin RAB dalam rupiah; RAP selalu "0.00". */
+    marginAmount: string;
     itemCount: number;
     leafCount: number;
     /** Total cost out yang sudah disetujui; null bila tidak diminta. */
@@ -77,12 +81,12 @@ export function useCostWbsMutations(projectId: string) {
   };
 
   const save = useMutation({
-    /** `silent`: tanpa toast sukses (edit langsung per sel di tabel). */
-    mutationFn: async ({ id, silent: _silent, ...body }: Partial<CostWbsInput> & { id?: string; silent?: boolean }) =>
+    mutationFn: async ({ id, ...body }: Partial<CostWbsInput> & { id?: string }) =>
       (id ? await api.put<CostWbsTree>(`${base}/${id}`, body) : await api.post<CostWbsTree>(base, body)).data,
     onSuccess: (tree, variables) => {
       apply(tree);
-      if (!variables.silent) toast.success(`Pekerjaan berhasil ${variables.id ? "diperbarui" : "ditambahkan"}`);
+      // id tetap: simpan beruntun (autosave per sel) mengganti toast sebelumnya, tidak menumpuk.
+      toast.success(variables.id ? "Perubahan berhasil disimpan" : "Pekerjaan berhasil ditambahkan", { id: "cost-wbs-save" });
     },
     onError: (error) => toast.error(errorMessage(error, "Gagal menyimpan pekerjaan.")),
   });

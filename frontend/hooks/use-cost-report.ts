@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth/auth-provider";
 import api from "@/lib/api";
 
-/** RAB vs aktual: angka berupa string desimal; usage null bila RAB 0. */
+/** Anggaran vs aktual: angka berupa string desimal. `rab` = nilai WBS (RAB/RAP), `limit` = batas biaya aktual
+ * (RAB dipotong margin). Sisa/pemakaian/overBudget dihitung terhadap `limit`; usage null bila limit 0. */
 export interface CostComparison {
   rab: string;
+  limit: string;
   actual: string;
   pending: string;
   remaining: string;
@@ -13,7 +15,7 @@ export interface CostComparison {
 }
 
 export interface CostReportOverview {
-  project: { id: string; name: string };
+  project: { id: string; name: string; budgetType: "RAP" | "RAB"; marginPercent: string };
   summary: CostComparison & { budget: string; adendum: string; contractValue: string; costIn: string; progress: string };
   categories: (CostComparison & { id: string; name: string; costType: string })[];
   items: (CostComparison & {

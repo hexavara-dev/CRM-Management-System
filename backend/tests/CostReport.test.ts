@@ -80,10 +80,21 @@ describe('compare', () => {
   it('computes remaining, usage and the over-budget flag', () => {
     expect(compare(new Prisma.Decimal(200), new Prisma.Decimal(250), new Prisma.Decimal(5))).toEqual({
       rab: '200.00',
+      limit: '200.00',
       actual: '250.00',
       pending: '5.00',
       remaining: '-50.00',
       usage: '125.00',
+      overBudget: true,
+    });
+  });
+
+  it('compares against the RAB after margin', () => {
+    // RAB 200 dengan margin 30% -> batas biaya 140; aktual 150 melebihi batas walau masih di bawah RAB.
+    expect(compare(new Prisma.Decimal(200), new Prisma.Decimal(150), new Prisma.Decimal(0), new Prisma.Decimal(30))).toMatchObject({
+      rab: '200.00',
+      limit: '140.00',
+      remaining: '-10.00',
       overBudget: true,
     });
   });

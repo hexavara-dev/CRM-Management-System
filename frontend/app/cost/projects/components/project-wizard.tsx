@@ -14,16 +14,19 @@ import { FormFileUpload } from "@/components/ui/form-file-upload";
 import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { FormTextarea } from "@/components/ui/form-textarea";
+import { HelperText } from "@/components/ui/helper-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCostMasterList } from "@/hooks/use-cost-master";
 import {
+  COST_BUDGET_TYPE_LABEL,
   COST_PROJECT_STATUS_LABEL,
   type CostProjectDetail,
   type CostProjectTerminDraft,
   useCostProjectWizard,
 } from "@/hooks/use-cost-projects";
 import { useCostTermins } from "@/hooks/use-cost-termins";
+import { useCostWbs } from "@/hooks/use-cost-wbs";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
 import { projectDuration } from "./project-card";
@@ -33,6 +36,7 @@ const STEPS = ["Project", "Termin", "Cost Breakdown Structure (CBS)", "Preview"]
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_MONEY = 999_999_999_999_999;
+const BUDGET_TYPE_OPTIONS = Object.entries(COST_BUDGET_TYPE_LABEL).map(([value, label]) => ({ value, label }));
 const STATUS_OPTIONS = Object.entries(COST_PROJECT_STATUS_LABEL).map(([value, label]) => ({ value, label }));
 
 // Sama dengan validasi backend (presentation/validation/costProject.ts).
@@ -46,10 +50,19 @@ const projectSchema = z
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal selesai."),
     description: z.string().trim().max(5000, "Maksimal 5000 karakter."),
     isTerminByProgress: z.boolean(),
+    budgetType: z.enum(["RAP", "RAB"], { message: "Pilih jenis anggaran." }),
+    marginPercent: z.string().trim(),
     image: z
       .any()
       .refine((files?: FileList) => !files?.[0] || IMAGE_TYPES.includes(files[0].type), "Foto harus JPG, PNG, atau WEBP.")
       .refine((files?: FileList) => !files?.[0] || files[0].size <= MAX_IMAGE_BYTES, "Ukuran foto maksimal 5 MB."),
+  })
+  .superRefine((value, ctx) => {
+    if (value.budgetType !== "RAB") return;
+    const margin = Number(value.marginPercent.replace(",", "."));
+    if (value.marginPercent === "") ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Wajib diisi untuk RAB." });
+    else if (!Number.isFinite(margin) || margin < 0 || margin >= 100) ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Margin harus 0 sampai 99,99%." });
+    else if (Math.round(margin * 100) !== margin * 100) ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Maksimal 2 angka desimal." });
   })
   .refine((value) => !value.startDate || !value.endDate || value.endDate >= value.startDate, {
     path: ["endDate"],
@@ -95,6 +108,8 @@ function projectDefaults(project?: CostProjectDetail): ProjectInput {
     endDate: project?.endDate.slice(0, 10) ?? "",
     description: project?.description ?? "",
     isTerminByProgress: project?.isTerminByProgress ?? false,
+    budgetType: project?.budgetType ?? "RAP",
+    marginPercent: project?.budgetType === "RAB" ? String(Number(project.marginPercent)) : "",
     image: undefined,
   };
 }
@@ -147,6 +162,11 @@ export function ProjectWizard({
     return [...active, ...inactive];
   }, [categories.data, project]);
 
+  // Jenis anggaran terkunci setelah WBS punya harga (backend juga menolak).
+  const wbs = useCostWbs(project?.id);
+  const budgetTypeLocked = Boolean(wbs.data?.items.some((row) => row.costs.length > 0));
+  const isRab = values.budgetType === "RAB";
+  const margin = Number(String(values.marginPercent ?? "").replace(",", ".")) || 0;
   const budget = typeof values.budget === "number" ? values.budget : 0;
   const byProgress = Boolean(values.isTerminByProgress);
   const totalTermin = termins.reduce((sum, termin) => sum + termin.nominal, 0);
@@ -195,14 +215,20 @@ export function ProjectWizard({
       setStep(0);
       return;
     }
-    const { budget: budgetValue, image, isTerminByProgress, ...rest } = projectSchema.parse(form.getValues());
+    const { budget: budgetValue, image, isTerminByProgress, budgetType, marginPercent, ...rest } = projectSchema.parse(form.getValues());
     const file = (image as FileList | undefined)?.[0] ?? null;
     try {
       const saved = await save.mutateAsync({
         id: project?.id,
         existingTermins,
         input: {
-          project: { ...rest, budget: budgetValue, isTerminByProgress },
+          project: {
+            ...rest,
+            budget: budgetValue,
+            isTerminByProgress,
+            budgetType,
+            marginPercent: budgetType === "RAB" ? Number(marginPercent.replace(",", ".")) : 0,
+          },
           // Persentase hanya dikirim untuk proyek berbasis progress.
           termins: termins.map((termin) => ({ ...termin, progressPercent: isTerminByProgress ? termin.progressPercent : null })),
           categoryIds,
@@ -217,7 +243,8 @@ export function ProjectWizard({
     }
   };
 
-  const canNext = step === 0 ? Boolean(values.name && values.budget !== "" && values.location && values.startDate && values.endDate) : true;
+  const canNext =
+    step === 0 ? Boolean(values.name && values.budget !== "" && values.location && values.startDate && values.endDate && (!isRab || values.marginPercent)) : true;
   const selectedCategories = categoryChoices.filter((category) => categoryIds.includes(category.id));
 
   return (
@@ -238,10 +265,46 @@ export function ProjectWizard({
                 <div className="grid gap-4 md:grid-cols-2">
                   <FormInput name="name" label="Project Name" placeholder="Input Project Name" required />
                   <FormInput name="budget" label="Budget" currency placeholder="Rp 0" required />
-                  <FormSelect name="status" label="Status" options={STATUS_OPTIONS} placeholder="Select Status" required portalInsideDialog />
+                  <FormSelect name="status" label="Status" options={STATUS_OPTIONS} placeholder="Select Status" required portalInsideDialog position="popper" className="data-[size=default]:h-9 rounded-md px-3 shadow-sm" />
                   <FormInput name="startDate" label="Start Date" type="date" required />
                   <FormInput name="location" label="Location" placeholder="Input Location" required />
                   <FormInput name="endDate" label="End Date" type="date" required />
+                  <div>
+                    <FormSelect
+                      name="budgetType"
+                      label="Jenis Anggaran"
+                      options={BUDGET_TYPE_OPTIONS}
+                      placeholder="Pilih Jenis Anggaran"
+                      required
+                      disabled={budgetTypeLocked}
+                      portalInsideDialog
+                      position="popper"
+                      className="data-[size=default]:h-9 rounded-md px-3 shadow-sm"
+                    />
+                    <HelperText className="mt-1.5">
+                      {budgetTypeLocked
+                        ? "Tidak bisa diubah karena WBS sudah memiliki harga."
+                        : isRab
+                          ? "Total WBS = nilai jual; batas biaya aktual dipotong margin."
+                          : "Total WBS = anggaran biaya pelaksanaan (batas biaya aktual)."}
+                    </HelperText>
+                  </div>
+                  {isRab ? (
+                    <FormInput
+                      name="marginPercent"
+                      label="Margin (%)"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={99.99}
+                      step="0.01"
+                      placeholder="Contoh: 30"
+                      required
+                      helperText={`Batas biaya aktual = ${(100 - margin).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari total RAB.`}
+                    />
+                  ) : (
+                    <div className="hidden md:block" />
+                  )}
                   <div className="md:col-span-2">
                     <FormTextarea name="description" label="Description" placeholder="Deskripsi singkat proyek (opsional)" rows={2} />
                   </div>
@@ -455,6 +518,10 @@ export function ProjectWizard({
                   <div className="rounded-lg border border-success-border bg-success-bg px-4 py-3">
                     <p className="text-sm text-success">Budget</p>
                     <p className="font-semibold text-ink">{formatRupiah(budget)}</p>
+                  </div>
+                  <div className="rounded-lg border border-neutral-border bg-neutral-surface px-4 py-3">
+                    <p className="text-sm text-ink-muted">Jenis Anggaran</p>
+                    <p className="font-semibold text-ink">{isRab ? `RAB · Margin ${margin.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%` : "RAP"}</p>
                   </div>
                   <div className="rounded-lg border border-neutral-border bg-neutral-surface px-4 py-3">
                     <p className="text-sm text-ink-muted">Date</p>
