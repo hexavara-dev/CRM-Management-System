@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { defaultLeadActivityTypes } from '../crm/LeadActivityTypeUseCase.js';
+import { defaultLeadArchiveCategories } from '../crm/LeadArchiveCategoryUseCase.js';
 import { defaultProjectFacilities } from '../product/projectFacilities.js';
 import { defaultFinancingBanks } from '../deal/defaultFinancingBanks.js';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from './defaultRolePermissions.js';
@@ -29,6 +30,7 @@ export async function createTenantDefaults(tx: Prisma.TransactionClient, tenantI
     })),
   });
   await tx.leadActivityType.createMany({ data: defaultLeadActivityTypes(tenantId) });
+  await tx.leadArchiveCategory.createMany({ data: defaultLeadArchiveCategories(tenantId) });
   await tx.projectFacility.createMany({ data: defaultProjectFacilities(tenantId) });
   await tx.financingBank.createMany({ data: defaultFinancingBanks(tenantId) });
   await createDefaultRolePermissions(tx, tenantId);

@@ -4,7 +4,9 @@ import type { ArchivedLead } from "@/types/lead";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-export type ArchiveCategory = "NOT_RESPOND" | "INVALID" | "NOT_QUALIFIED" | "DEAL_LOST";
+/** ID kategori arsip dari pengaturan Kategori Arsip. */
+export type ArchiveCategory = string;
+export type ArchiveCategorySummary = { id: string; code: string | null; name: string; color: string; isSystem: boolean; isActive: boolean; sortOrder: number; count: number };
 export type ArchiveLeadInput = {
   id: string;
   category: ArchiveCategory;
@@ -27,10 +29,8 @@ export type ArchiveResponse = {
   meta: { total: number; page: number; limit: number; totalPages: number };
   summary: {
     total: number;
-    notRespond: number;
-    invalid: number;
-    notQualified: number;
-    dealLost: number;
+    /** Jumlah per kategori, urut sesuai pengaturan Kategori Arsip. */
+    categories: ArchiveCategorySummary[];
   };
 };
 

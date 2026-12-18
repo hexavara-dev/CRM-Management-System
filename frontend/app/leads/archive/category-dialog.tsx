@@ -9,13 +9,9 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { ArchiveCategory } from "@/hooks/use-lead-archive";
-
-import { ARCHIVE_LABELS } from "./archive-table";
+import { useSelectableArchiveCategories } from "@/hooks/use-lead-archive-categories";
 
 const MAX_REASON = 500;
-const CATEGORY_OPTIONS = (Object.entries(ARCHIVE_LABELS) as [ArchiveCategory, string][])
-  .filter(([value]) => value !== "DEAL_LOST")
-  .map(([value, label]) => ({ value, label }));
 
 type CategoryDialogProps = {
   open: boolean;
@@ -50,7 +46,10 @@ export function CategoryDialog({ open, onOpenChange, ...props }: CategoryDialogP
 }
 
 function CategoryForm({ initialCategory, initialReason, onSave, saving, onCancel }: Omit<CategoryDialogProps, "open" | "onOpenChange"> & { onCancel: () => void }) {
-  const [category, setCategory] = useState<ArchiveCategory>(initialCategory && initialCategory !== "DEAL_LOST" ? initialCategory : "NOT_RESPOND");
+  const categories = useSelectableArchiveCategories();
+  const [picked, setPicked] = useState<ArchiveCategory | undefined>(initialCategory);
+  // Kategori awal yang kini nonaktif/sistem diganti kategori aktif pertama.
+  const category = categories.options.some((option) => option.id === picked) ? picked : categories.options[0]?.id;
   const [reason, setReason] = useState(initialReason ?? "");
 
   return (
@@ -58,7 +57,7 @@ function CategoryForm({ initialCategory, initialReason, onSave, saving, onCancel
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void onSave(category, reason);
+        if (category) void onSave(category, reason);
       }}
     >
       <div className="grid gap-4 px-6 py-5">
@@ -68,9 +67,10 @@ function CategoryForm({ initialCategory, initialReason, onSave, saving, onCancel
           </Label>
           <SearchableSelect
             value={category}
-            onChange={(next) => next && setCategory(next as ArchiveCategory)}
-            options={CATEGORY_OPTIONS}
-            placeholder="Pilih kategori"
+            onChange={(next) => next && setPicked(next)}
+            options={categories.options.map((option) => ({ value: option.id, label: option.name }))}
+            loading={categories.isLoading}
+            placeholder={categories.isLoading ? "Memuat kategori..." : categories.options.length ? "Pilih kategori" : "Belum ada kategori aktif"}
             searchPlaceholder="Cari kategori..."
             disabled={saving}
             triggerClassName="h-10 w-full bg-white text-sm"
@@ -94,7 +94,7 @@ function CategoryForm({ initialCategory, initialReason, onSave, saving, onCancel
         <Button type="button" variant="outline" className="border-[#C9D9F3]" disabled={saving} onClick={onCancel}>
           Batal
         </Button>
-        <Button type="submit" className="bg-[#0B63F6] px-5 hover:bg-[#0755D6]" disabled={saving}>
+        <Button type="submit" className="bg-[#0B63F6] px-5 hover:bg-[#0755D6]" disabled={saving || !category}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           {saving ? "Menyimpan..." : "Simpan"}
         </Button>

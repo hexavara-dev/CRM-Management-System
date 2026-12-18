@@ -132,7 +132,8 @@ async function main() {
         stageId: stage?.id,
         projectId: project?.id,
         priority: fixture.category === 'NOT_QUALIFIED' ? 'LOW' as const : 'MEDIUM' as const,
-        archiveCategory: fixture.category,
+        // Kategori bawaan company dicari lewat kode (dibuat oleh migrasi kategori arsip).
+        archiveCategoryId: (await tx.leadArchiveCategory.findFirstOrThrow({ where: { tenantId, code: fixture.category }, select: { id: true } })).id,
         archiveReason: fixture.reason,
         archivedAt,
         archivedById: assignedUser.id,

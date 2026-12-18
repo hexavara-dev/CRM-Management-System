@@ -1,4 +1,5 @@
 import {
+  Archive,
   CalendarDays,
   Columns3,
   Database,
@@ -35,6 +36,7 @@ export const TEMPLATE_GROUPS: { label: string; items: TemplateSection[] }[] = [
       { value: "leads-label", label: "Label", title: "Konfigurasi Leads Label", icon: Tag },
       { value: "leads-source", label: "Sumber & Campaign", title: "Konfigurasi Leads Source", icon: Target },
       { value: "leads-activity", label: "Jenis Aktivitas", title: "Konfigurasi Leads Activity", icon: CalendarDays },
+      { value: "leads-archive-category", label: "Kategori Arsip", title: "Konfigurasi Kategori Arsip", icon: Archive },
       { value: "form-template", label: "Form Template", title: "Konfigurasi Form Template", icon: FileText },
     ],
   },

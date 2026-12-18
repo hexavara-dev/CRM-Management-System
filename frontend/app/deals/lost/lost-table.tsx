@@ -15,7 +15,7 @@ import type { DealLostRequestStatus } from "@/types/deal";
 
 export const LOST_STATUS_LABELS: Record<DealLostRequestStatus, string> = {
   PENDING: "Menunggu Verifikasi",
-  APPROVED: "Disetujui (Lost)",
+  APPROVED: "Lost",
   REJECTED: "Ditolak",
 };
 export const STATUS_CLASS: Record<DealLostRequestStatus, string> = {
@@ -30,7 +30,7 @@ const personName = (user?: { name?: string | null; email: string } | null) => us
 export const customerName = (row: LostDealRow) =>
   [row.deal?.customer?.firstName, row.deal?.customer?.lastName].filter(Boolean).join(" ") || "-";
 
-/** Tabel pengajuan Lost Deal dengan pagination server. */
+/** Riwayat Deal Lost dengan pagination server; aksi Verifikasi hanya untuk pengajuan lama yang masih menunggu. */
 export function LostTable({
   rows, total, page, limit, isLoading, canReview, currentUserId, onPageChange, onLimitChange, onReview,
 }: {
@@ -87,45 +87,22 @@ export function LostTable({
     },
     {
       id: "reason",
-      header: "Alasan",
+      header: "Catatan",
       cell: ({ row }) => (
-        <div className="max-w-48 min-w-0">
-          <span className="block truncate font-medium" title={row.original.reason}>{row.original.reason}</span>
-          <span className="block truncate text-[11px] text-[#667085]" title={row.original.chronology}>{row.original.chronology}</span>
-        </div>
+        <span className="line-clamp-2 max-w-64 min-w-0 whitespace-normal" title={row.original.chronology}>
+          {row.original.chronology}
+        </span>
       ),
     },
     {
       id: "requested",
-      header: "Diajukan",
+      header: "Ditandai Lost",
       cell: ({ row }) => (
         <div className="min-w-0">
           <span className="block max-w-32 truncate">{personName(row.original.requestedBy)}</span>
           <span className="block whitespace-nowrap text-[11px] text-[#667085]">{dateTime(row.original.requestedAt)}</span>
         </div>
       ),
-    },
-    {
-      id: "status",
-      header: "Status",
-      cell: ({ row }) => (
-        <span className={`inline-flex whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium ${STATUS_CLASS[row.original.status]}`}>
-          {LOST_STATUS_LABELS[row.original.status]}
-        </span>
-      ),
-    },
-    {
-      id: "reviewed",
-      header: "Diverifikasi",
-      cell: ({ row }) =>
-        row.original.reviewedBy ? (
-          <div className="min-w-0">
-            <span className="block max-w-32 truncate">{personName(row.original.reviewedBy)}</span>
-            <span className="block whitespace-nowrap text-[11px] text-[#667085]">{dateTime(row.original.reviewedAt)}</span>
-          </div>
-        ) : (
-          <span className="text-[#98A2B3]">-</span>
-        ),
     },
     {
       id: "actions",

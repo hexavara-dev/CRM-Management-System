@@ -10,6 +10,7 @@ function createPrisma() {
       findFirst: jest.fn(), update: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn(), count: jest.fn(), groupBy: jest.fn(),
     },
     leadActivity: { create: jest.fn() },
+    leadArchiveCategory: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn() },
   };
   return {
@@ -35,33 +36,51 @@ describe('LeadArchiveUseCase', () => {
   it('archives with category, trims an optional reason, and writes both history records atomically', async () => {
     const prisma = createPrisma();
     prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1' });
-    prisma.lead.update.mockResolvedValue({ id: ID, archiveCategory: 'INVALID' });
+    prisma.leadArchiveCategory.findFirst.mockResolvedValue({ id: 'cat-invalid', code: 'INVALID', name: 'Invalid', isSystem: false, isActive: true });
+    prisma.lead.update.mockResolvedValue({ id: ID, archiveCategoryId: 'cat-invalid' });
     const useCase = new LeadArchiveUseCase(prisma as any);
 
-    await expect(useCase.archive(ID, 'tenant-1', ACTOR, { category: 'INVALID', reason: '  nomor tidak aktif  ' }, 'owner')).resolves.toEqual({ id: ID, archiveCategory: 'INVALID' });
-    expect(prisma.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ archiveCategory: 'INVALID', archiveReason: 'nomor tidak aktif', archivedBy: { connect: { id: ACTOR } } }) }));
+    await expect(useCase.archive(ID, 'tenant-1', ACTOR, { category: 'INVALID', reason: '  nomor tidak aktif  ' }, 'owner')).resolves.toEqual({ id: ID, archiveCategoryId: 'cat-invalid' });
+    // Kategori dicari per company lewat kode bawaan.
+    expect(prisma.leadArchiveCategory.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', code: 'INVALID' } }));
+    expect(prisma.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ archiveCategory: { connect: { id: 'cat-invalid' } }, archiveReason: 'nomor tidak aktif', archivedBy: { connect: { id: ACTOR } } }) }));
     expect(prisma.leadActivity.create).toHaveBeenCalledWith({ data: expect.objectContaining({ leadId: ID, customerId: 'customer-1', actorId: ACTOR, activityType: 'archive' }) });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ entityId: ID, action: 'archive', actorId: ACTOR }) });
   });
 
   it('reactivates without changing the last stage and clears only archive state', async () => {
     const prisma = createPrisma();
-    prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1', archiveCategory: 'NOT_RESPOND', archiveReason: null, stageId: 'stage-kept' });
+    prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1', archiveCategory: { code: 'NOT_RESPOND', isSystem: false }, archiveReason: null, stageId: 'stage-kept' });
     prisma.lead.update.mockResolvedValue({ id: ID, stageId: 'stage-kept', archivedAt: null });
     const useCase = new LeadArchiveUseCase(prisma as any);
 
     await useCase.reactivate(ID, 'tenant-1', ACTOR, 'owner');
-    expect(prisma.lead.update).toHaveBeenCalledWith({ where: { id: ID }, data: { archiveCategory: null, archiveReason: null, archivedAt: null, archivedBy: { disconnect: true } } });
+    expect(prisma.lead.update).toHaveBeenCalledWith({ where: { id: ID }, data: { archiveCategory: { disconnect: true }, archiveReason: null, archivedAt: null, archivedBy: { disconnect: true } } });
     expect(prisma.leadActivity.create).toHaveBeenCalledWith({ data: expect.objectContaining({ activityType: 'reactivation' }) });
     expect(prisma.lead.update.mock.calls[0]?.[0].data).not.toHaveProperty('stageId');
   });
 
   it('does not directly reactivate an archived Lead from a Lost Deal', async () => {
     const prisma = createPrisma();
-    prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1', archiveCategory: 'DEAL_LOST', archiveReason: 'Batal' });
+    prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1', archiveCategory: { code: 'DEAL_LOST', isSystem: true }, archiveReason: 'Batal' });
     const useCase = new LeadArchiveUseCase(prisma as any);
 
     await expect(useCase.reactivate(ID, 'tenant-1', ACTOR, 'owner')).rejects.toThrow(/cannot be reactivated directly/i);
+    expect(prisma.lead.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, /valid archive category/i],
+    [{ id: 'cat-lost', code: 'DEAL_LOST', name: 'Deal Lost', isSystem: true, isActive: true }, /managed by the Lost Deal workflow/i],
+    [{ id: 'cat-old', code: null, name: 'Lama', isSystem: false, isActive: false }, /active archive category/i],
+  ])('rejects archiving into a missing, system, or inactive category %#', async (category, message) => {
+    const prisma = createPrisma();
+    prisma.lead.findFirst.mockResolvedValue({ id: ID, customerId: 'customer-1' });
+    prisma.leadArchiveCategory.findFirst.mockResolvedValue(category);
+    const useCase = new LeadArchiveUseCase(prisma as any);
+
+    await expect(useCase.archive(ID, 'tenant-1', ACTOR, { category: '33333333-3333-3333-3333-333333333333' }, 'owner')).rejects.toThrow(message);
+    expect(prisma.leadArchiveCategory.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', id: '33333333-3333-3333-3333-333333333333' } }));
     expect(prisma.lead.update).not.toHaveBeenCalled();
   });
 

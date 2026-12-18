@@ -37,12 +37,19 @@ export function validatePayment(input: unknown, partial = false): PaymentInput |
   };
 }
 
+/**
+ * Lost Deal cukup berisi catatan (kronologi). `reason` opsional untuk klien lama;
+ * bila kosong diambil dari baris pertama catatan sebagai ringkasan.
+ */
 export function validateLostRequest(input: unknown) {
   const result = validateBody(input, {
-    reason: { type: 'string', required: true, min: 1, max: 500 },
+    reason: { type: 'string', min: 1, max: 500 },
     chronology: { type: 'string', required: true, min: 1, max: 10000 },
   });
-  return { reason: result.reason as string, chronology: result.chronology as string };
+  const chronology = (result.chronology as string).trim();
+  if (!chronology) throw new Error('chronology is required');
+  const summary = ((result.reason as string | undefined)?.trim() || chronology.split(/\r?\n/)[0]!.trim()).slice(0, 191);
+  return { reason: summary, chronology };
 }
 
 /** Query halaman Lost Deals; nilai tidak dikenal ditolak agar filter tidak diam-diam diabaikan. */

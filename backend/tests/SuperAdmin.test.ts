@@ -14,6 +14,7 @@ function setup(over: { company?: unknown; user?: unknown; email?: unknown; other
     user: { create: jest.fn(async ({ data }: any) => ({ id: 'u-new', ...data })) },
     status: { createMany: fn({}) },
     leadActivityType: { createMany: fn({}) },
+    leadArchiveCategory: { createMany: fn({}) },
     projectFacility: { createMany: fn({}) },
     financingBank: { createMany: fn({}) },
     role: { findMany: fn([{ id: 'r-owner', code: 'owner' }]) },

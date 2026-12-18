@@ -33,6 +33,7 @@ function database(overrides: Record<string, unknown> = {}) {
     leadActivity: { create: jest.fn().mockResolvedValue({ id: 'lead-activity-1' }) },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }), findMany: jest.fn() },
     status: { findFirst: jest.fn().mockResolvedValue({ id: 'lost-status' }) },
+    leadArchiveCategory: { findFirst: jest.fn().mockResolvedValue({ id: 'cat-deal-lost' }) },
   };
   Object.assign(db, overrides);
   db.$transaction = jest.fn(async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
@@ -40,8 +41,9 @@ function database(overrides: Record<string, unknown> = {}) {
 }
 
 describe('DealDetailUseCase Lost workflow', () => {
-  it('creates the request, activity, and audit in one transaction', async () => {
+  it('marks the Deal Lost directly without approval and archives the Lead as Deal Lost', async () => {
     const db = database();
+    db.dealLostRequest.create.mockResolvedValue({ id: 'request-1', reason: 'Harga', chronology: 'Customer batal', status: 'APPROVED' });
     const useCase = new DealDetailUseCase(db as never);
 
     const result = await useCase.requestLost(
@@ -51,13 +53,14 @@ describe('DealDetailUseCase Lost workflow', () => {
       ' Customer batal '
     );
 
-    expect(result.id).toBe('request-1');
+    expect(result.status).toBe('APPROVED');
     expect(db.dealLostRequest.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ reason: 'Harga', chronology: 'Customer batal' }) })
+      expect.objectContaining({ data: expect.objectContaining({ reason: 'Harga', chronology: 'Customer batal', status: 'APPROVED', reviewedById: 'sales-1', activeGuard: null }) })
     );
-    expect(db.dealActivity.create).toHaveBeenCalledTimes(1);
+    expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ statusId: 'lost-status' }) }));
+    expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ archiveCategoryId: 'cat-deal-lost', archiveReason: 'Harga' }) }));
     expect(db.auditLog.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ action: 'lost_requested' }) })
+      expect.objectContaining({ data: expect.objectContaining({ action: 'lost_approved' }) })
     );
   });
 
@@ -103,7 +106,7 @@ describe('DealDetailUseCase Lost workflow', () => {
     );
     expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'deal-1' },
-      data: expect.objectContaining({ archiveCategory: 'DEAL_LOST', archiveReason: 'Harga' }),
+      data: expect.objectContaining({ archiveCategoryId: 'cat-deal-lost', archiveReason: 'Harga' }),
     }));
   });
 });
