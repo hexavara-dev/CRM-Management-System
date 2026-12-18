@@ -588,7 +588,16 @@ export class LeadUseCases {
   ) {
     const skip = (page - 1) * limit;
     const take = limit;
-    const { labelId, ...directFilters } = filters;
+    const { labelId, createdFrom, createdTo, ...directFilters } = filters;
+    // Periode Lead (tanggal dibuat); frontend mengirim batas awal/akhir hari dalam zona waktu user.
+    const parseBound = (value: unknown, name: string) => {
+      if (value === undefined || value === null || value === '') return undefined;
+      const date = value instanceof Date ? value : new Date(String(value));
+      if (Number.isNaN(date.getTime())) throw new Error(`${name} must be a valid date`);
+      return date;
+    };
+    const createdGte = parseBound(createdFrom, 'createdFrom');
+    const createdLte = parseBound(createdTo, 'createdTo');
     if (
       labelId !== undefined &&
       (typeof labelId !== 'string' || !/^[0-9a-f-]{36}$/i.test(labelId))
@@ -600,6 +609,9 @@ export class LeadUseCases {
       tenantId,
       isDeleted: false,
       archivedAt: null,
+      ...(createdGte || createdLte
+        ? { createdAt: { ...(createdGte ? { gte: createdGte } : {}), ...(createdLte ? { lte: createdLte } : {}) } }
+        : {}),
       ...(labelId
         ? {
             labelAssignments: {
@@ -669,7 +681,11 @@ export class LeadUseCases {
             select: {
               id: true,
               activityType: true,
+              activityDate: true,
               createdAt: true,
+              // Ringkasan aktivitas terakhir di quick action mobile.
+              actor: { select: { id: true, name: true } },
+              notes: { select: { content: true }, take: 1 },
               tasks: {
                 select: {
                   id: true,

@@ -13,6 +13,9 @@ type UseLeadsTableOptions = {
     assignedUserId?: string;
     sourceId?: string;
     labelId?: string;
+    /** Batas periode tanggal Lead dibuat (ISO). */
+    createdFrom?: string;
+    createdTo?: string;
   };
 };
 
@@ -34,6 +37,8 @@ export function useLeadsTable(options: UseLeadsTableOptions = {}) {
         user?.role === "owner" ? filters.assignedUserId || undefined : user?.id,
       sourceId: filters.sourceId || undefined,
       labelId: filters.labelId || undefined,
+      createdFrom: filters.createdFrom || undefined,
+      createdTo: filters.createdTo || undefined,
       isDeleted: false,
       // Lead yang sudah menjadi Deal hanya tampil di halaman Deals.
       converted: false,
@@ -50,6 +55,8 @@ export function useLeadsTable(options: UseLeadsTableOptions = {}) {
     filters.assignedUserId,
     filters.sourceId,
     filters.labelId,
+    filters.createdFrom,
+    filters.createdTo,
   ]);
 
   const { pagination, isLoading, isFetching } = leadsQuery;
