@@ -114,7 +114,10 @@ describe('CostWbsUseCase', () => {
     const { prisma, useCase } = setup([item({ id: 'a', parentId: null, sortOrder: 0 }), item({ id: 'b', parentId: null, sortOrder: 4 })], { selected: 1 });
     await useCase.create(MANAGER, 'p-1', { description: 'Atap', volume: 3, unit: 'm2', costs: [{ categoryId: 'c-mat', unitCost: 1000 }] });
     expect(prisma.costWbsItem.create.mock.calls[0]![0].data).toEqual({
-      projectId: 'p-1', parentId: null, description: 'Atap', volume: 3, unit: 'm2', sortOrder: 5, createdById: 'u-pm',
+      projectId: 'p-1', parentId: null, description: 'Atap', volume: 0, unit: null, sortOrder: 5, createdById: 'u-pm',
+    });
+    expect(prisma.costWbsItem.create.mock.calls[1]![0].data).toEqual({
+      projectId: 'p-1', parentId: 'w-new', description: 'Atap', volume: 3, unit: 'm2', sortOrder: 0, createdById: 'u-pm',
     });
     expect(prisma.costProjectCategory.count.mock.calls[0]![0].where).toEqual({ projectId: 'p-1', categoryId: { in: ['c-mat'] } });
     expect(prisma.costWbsCost.createMany).toHaveBeenCalledWith({ data: [{ wbsItemId: 'w-new', categoryId: 'c-mat', unitCost: 1000 }] });

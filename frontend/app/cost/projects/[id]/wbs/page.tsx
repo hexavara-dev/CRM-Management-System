@@ -110,6 +110,8 @@ export default function CostWbsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Baris draf untuk pekerjaan baru: induknya (null = parent baru). */
   const [draft, setDraft] = useState<{ parentId: string | null; key: number } | null>(null);
+  // Parent yang baris "Baru"-nya baru saja dipakai: input tetap terbuka untuk child berikutnya, tapi tidak saat halaman dibuka.
+  const [quickFor, setQuickFor] = useState<string | null>(null);
   /** Leaf berisi biaya yang akan diberi sub: konfirmasi dulu karena biayanya terhapus. */
   const [confirmParent, setConfirmParent] = useState<CostWbsRow | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -201,16 +203,18 @@ export default function CostWbsPage() {
     else openDraft(row.id);
   };
   const createDraft = async (description: string) => {
-    if (!draft) return;
+    // Tanpa draf terbuka, baris "Baru" di bawah tabel child langsung menambah child ke parent terpilih.
+    const parentId = draft ? draft.parentId : (selected?.id ?? null);
     const before = new Set(rows.map((row) => row.id));
-    const tree = await save.mutateAsync({ parentId: draft.parentId, description });
+    const tree = await save.mutateAsync({ parentId, description });
+    if (!draft && parentId) setQuickFor(parentId);
     setDraft(null);
     // Parent baru langsung dipilih agar child-nya bisa segera ditambahkan.
-    if (!draft.parentId) setNavLevel(1);
-    if (!draft.parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
+    if (!parentId) setNavLevel(1);
+    if (!parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
   };
   const draftInput = (className?: string) => (
-    <EditableText key={draft?.key} value="" editable autoEdit placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
+    <EditableText key={draft?.key ?? `quick-${selected?.id}-${children.length}`} value="" editable autoEdit={!!draft || (!!selected && quickFor === selected.id)} placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
   );
   // Baris draf di tabel child: tepat setelah sub-pekerjaan terakhir induknya.
   const selectedBranch = selected ? new Set([selected.id, ...(meta.descendants.get(selected.id) ?? []).map((row) => row.id)]) : new Set<string>();
@@ -223,11 +227,12 @@ export default function CostWbsPage() {
     return next;
   })();
   const draftLevel = (rows.find((row) => row.id === draft?.parentId)?.level ?? 1) + 1;
+  const draftParent = draft?.parentId ? rows.find((row) => row.id === draft.parentId) : undefined;
   const draftRow = (
     <TableRow key="draft" className="bg-primary-surface/40">
       <TableCell className="pl-6">
         <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 16 }}>
-          <FileText className="size-4" /> Baru
+          <FileText className="size-4" /> {draftParent && draftParent.id !== selected?.id ? `Sub ${draftParent.code}` : "Baru"}
         </div>
       </TableCell>
       <TableCell colSpan={canManage ? 6 : 5}>{draftInput("max-w-md")}</TableCell>
@@ -609,7 +614,7 @@ export default function CostWbsPage() {
                                     </DropTableRow>
                                   );
                                   })();
-                                  return index === draftIndex - 1 ? [element, draftRow] : [element];
+                                  return canManage && index === draftIndex - 1 ? [element, draftRow] : [element];
                                 })}
                                 {draftHere && draftIndex === 0 && draftRow}
                               </TableBody>
@@ -638,8 +643,10 @@ export default function CostWbsPage() {
           isOpen={!!confirmParent}
           onClose={() => setConfirmParent(null)}
           onConfirm={() => {
-            if (confirmParent) openDraft(confirmParent.id);
+            const parentId = confirmParent?.id;
             setConfirmParent(null);
+            // Dibuka setelah dialog selesai menutup; dialog mengembalikan fokus ke tombol + dan akan merebut fokus input draf.
+            if (parentId) window.setTimeout(() => openDraft(parentId), 250);
           }}
           title="Jadikan Pekerjaan Induk"
           description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume dan harga yang sudah diisi (${formatRupiah(Number(confirmParent.total))}) akan dihapus saat sub-pekerjaan disimpan.` : ""}

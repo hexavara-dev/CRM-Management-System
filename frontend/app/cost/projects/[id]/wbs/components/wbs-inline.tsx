@@ -11,6 +11,8 @@ import type { CostWbsCategory, CostWbsRow } from "@/hooks/use-cost-wbs";
 import { cn } from "@/lib/utils";
 
 const CELL = "cursor-text rounded px-1.5 py-1 -mx-1.5 hover:bg-primary-surface/70 hover:outline hover:outline-1 hover:outline-primary/30";
+// Sel angka (volume/harga) mengisi lebar kolom dengan garis putus-putus agar jelas bisa diisi.
+const FIELD = "flex min-h-8 w-full min-w-24 items-center rounded border border-dashed border-neutral-border px-2 py-1 text-left hover:border-primary/50 hover:bg-primary-surface/70";
 
 /** Satuan volume yang umum di pekerjaan konstruksi; dipilih agar penulisan seragam. */
 export const WBS_UNITS = ["m", "m²", "m³", "kg", "ton", "liter", "unit", "buah", "titik", "set", "batang", "lembar", "sak", "roll", "ls", "OH", "hari", "bulan"] as const;
@@ -92,10 +94,17 @@ export function EditableText({
       value={text}
       maxLength={500}
       placeholder={placeholder}
-      onChange={(event) => setText(event.target.value)}
+      onChange={(event) => {
+        // Ketikan baru membuka kembali penyimpanan, agar draf tidak pernah terkunci oleh percobaan sebelumnya.
+        done.current = false;
+        setText(event.target.value);
+      }}
       onBlur={() => finish(true, true)}
       onKeyDown={(event) => {
-        if (event.key === "Enter") finish(true);
+        if (event.key === "Enter") {
+          event.preventDefault();
+          finish(true);
+        }
         if (event.key === "Escape") finish(false);
       }}
       className={cn("h-8", inputClassName)}
@@ -143,7 +152,7 @@ export function VolumeCell({
 
   if (!editing) {
     return (
-      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable && CELL)}>
+      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined)}>
         {formatVolume(row)}
       </span>
     );
@@ -231,7 +240,7 @@ export function PriceCell({
   return (
     <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("whitespace-nowrap tabular-nums", CELL, row.costs.length && "underline underline-offset-4")}>
+        <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4")}>
           {label}
         </button>
       </PopoverTrigger>

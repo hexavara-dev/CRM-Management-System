@@ -157,14 +157,23 @@ export class CostWbsUseCase {
       }
       if (input.costs?.length) await this.assertProjectCategories(tx, projectId, input.costs);
       const siblings = items.filter((item) => item.parentId === parentId);
+      const sortOrder = siblings.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
+      // Parent paling atas langsung dibuat bersama child pertamanya (mis. 3 → 3.1) agar volume dan harga
+      // bisa segera diisi; volume, satuan, dan biaya dari input dipasang di child tersebut.
+      const root = parentId === null
+        ? await tx.costWbsItem.create({
+            data: { projectId, parentId: null, description: input.description, volume: 0, unit: null, sortOrder, createdById: actor.userId },
+            select: { id: true },
+          })
+        : null;
       const created = await tx.costWbsItem.create({
         data: {
           projectId,
-          parentId,
+          parentId: root?.id ?? parentId,
           description: input.description,
           volume: input.volume ?? 0,
           unit: input.unit ?? null,
-          sortOrder: siblings.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1,
+          sortOrder: root ? 0 : sortOrder,
           createdById: actor.userId,
         },
         select: { id: true },
