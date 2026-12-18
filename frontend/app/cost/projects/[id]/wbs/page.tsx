@@ -156,12 +156,12 @@ export default function CostWbsPage() {
     return keep;
   }, [query, rows]);
 
-  // Panel kiri: pekerjaan pada level terpilih (level 1 s.d. satu level di atas leaf terdalam).
+  // Panel kiri: semua pekerjaan pada level terpilih, termasuk item terdalam (leaf) yang volume & harganya diisi langsung.
   const maxLevel = rows.reduce((max, row) => Math.max(max, row.level), 1);
-  const levels = Array.from({ length: Math.max(1, maxLevel - 1) }, (_, index) => index + 1);
+  const levels = Array.from({ length: maxLevel }, (_, index) => index + 1);
   const level = Math.min(navLevel, levels.length);
   const byCode = new Map(rows.map((row) => [row.id, row]));
-  const parents = rows.filter((row) => row.level === level && (level === 1 || !row.isLeaf) && (!matches || matches.has(row.id)));
+  const parents = rows.filter((row) => row.level === level && (!matches || matches.has(row.id)));
   const selected = parents.find((row) => row.id === selectedId) ?? parents[0];
   const children = useMemo(() => {
     if (!selected) return [];
@@ -421,7 +421,9 @@ export default function CostWbsPage() {
                 }}
               >
               <div className={cn("grid gap-4 rounded-2xl border border-neutral-border bg-neutral-surface p-4 lg:grid-cols-[minmax(0,260px)_1fr]", busy && "opacity-70")}>
-                <aside className="flex min-h-[420px] flex-col rounded-xl border border-neutral-border bg-white p-3">
+                {/* Tinggi panel kiri mengikuti panel kanan (desktop); daftar parent di-scroll di dalamnya. */}
+                <div className="relative min-h-[420px]">
+                <aside className="flex h-full flex-col rounded-xl border border-neutral-border bg-white p-3 lg:absolute lg:inset-0">
                   <div className="flex items-center justify-between gap-2 border-b border-neutral-border pb-3">
                     <h2 className="font-bold text-ink">Parent pekerjaan</h2>
                     {canManage && (
@@ -444,7 +446,7 @@ export default function CostWbsPage() {
                       </SelectContent>
                     </Select>
                   )}
-                  <div className="mt-3 space-y-2">
+                  <div className="-mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
                     {parents.length === 0 && draft?.parentId !== null ? (
                       <p className="py-10 text-center text-sm text-ink-muted">
                         {query ? "Tidak ada pekerjaan yang cocok." : canManage ? "Belum ada pekerjaan. Klik + Parent untuk mulai menyusun WBS." : "Belum ada pekerjaan."}
@@ -491,6 +493,7 @@ export default function CostWbsPage() {
                     )}
                   </div>
                 </aside>
+                </div>
 
                 <section className="min-w-0 rounded-xl border border-neutral-border bg-white">
                   {!selected ? (
