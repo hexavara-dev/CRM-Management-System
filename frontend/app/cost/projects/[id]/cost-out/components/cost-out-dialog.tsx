@@ -14,6 +14,7 @@ import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type CostOutDetail, type CostOutSummary, useCostOutMutations, useCostOutOptions } from "@/hooks/use-cost-out";
+import { useCostBudgetLabel } from "@/hooks/use-cost-projects";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { todayInJakarta } from "../../cost-in/components/cost-in-dialog";
@@ -99,6 +100,7 @@ function TotalBar({ total }: { total: number }) {
  */
 export function CostOutDialog({ projectId, summary, costOut, onClose }: { projectId: string; summary: CostOutSummary; costOut?: CostOutDetail; onClose: () => void }) {
   const options = useCostOutOptions(projectId, true);
+  const budgetLabel = useCostBudgetLabel(projectId);
   const { create, update } = useCostOutMutations(projectId);
   const save = costOut ? update : create;
   const [step, setStep] = useState(0);
@@ -313,7 +315,7 @@ export function CostOutDialog({ projectId, summary, costOut, onClose }: { projec
                     <p className="mt-3 flex items-start gap-2 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger">
                       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                       Biaya sudah melebihi batas biaya proyek. Sisa batas biaya {formatRupiah(Math.max(availableLimit, 0))} dari {formatRupiah(Number(summary.costLimit))}
-                      {Number(summary.costLimit) < Number(summary.totalRab) ? " (RAB setelah margin)" : " (total RAP)"}. Pengajuan tetap bisa dikirim.
+                      {Number(summary.costLimit) < Number(summary.totalRab) ? ` (${budgetLabel} setelah margin)` : ` (total ${budgetLabel})`}. Pengajuan tetap bisa dikirim.
                     </p>
                   )}
                   {overBudget && (

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCostBudgetLabel } from "@/hooks/use-cost-projects";
 import { type CostTerminLeaf, type CostTerminRow, useCostTerminMutations } from "@/hooks/use-cost-termins";
 import { formatRupiah } from "@/lib/helper";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ export function AllocationDialog({
   onClose: () => void;
 }) {
   const { allocate } = useCostTerminMutations(projectId);
+  const budgetLabel = useCostBudgetLabel(projectId);
   const current = new Map(termin.allocations.map((allocation) => [allocation.wbsItemId, Number(allocation.volume)]));
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(leaves.map((leaf) => [leaf.id, current.has(leaf.id) ? String(current.get(leaf.id)) : ""])),
@@ -63,7 +65,7 @@ export function AllocationDialog({
         </DialogHeader>
         {leaves.length === 0 ? (
           <p className="rounded-lg border border-dashed border-neutral-border p-6 text-center text-sm text-ink-muted">
-            Belum ada pekerjaan dengan volume. Susun WBS & RAB terlebih dahulu.
+            Belum ada pekerjaan dengan volume. Susun WBS & {budgetLabel} terlebih dahulu.
           </p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-neutral-border">

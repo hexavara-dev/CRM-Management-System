@@ -126,6 +126,11 @@ export function useCostProject(id: string | undefined) {
   });
 }
 
+/** Sebutan anggaran proyek sesuai pengaturannya (RAB/RAP); netral selama jenisnya belum diketahui. */
+export function useCostBudgetLabel(projectId: string | undefined) {
+  return useCostProject(projectId).data?.budgetType ?? "Anggaran";
+}
+
 /** Project Manager dan Mandor aktif yang bisa ditugaskan (khusus pengelola proyek). */
 export function useCostProjectMemberOptions(enabled: boolean) {
   const { user } = useAuth();

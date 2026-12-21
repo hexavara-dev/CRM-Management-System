@@ -23,11 +23,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { PageHeader } from "@/components/PageHeader";
 import { getBreadcrumbTrail } from "@/components/PageHeading";
 import { AppSidebar } from "@/components/Sidebar";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import {
@@ -54,15 +55,14 @@ function SummaryCard({
   icon: Icon,
   label,
   value,
-  suffix,
   hint,
   tone = "default",
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
-  suffix?: string;
-  hint?: string;
+  /** Satu baris keterangan; diisi di semua kartu agar tingginya seragam. */
+  hint: string;
   tone?: "default" | "danger";
 }) {
   return (
@@ -71,12 +71,11 @@ function SummaryCard({
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="text-sm text-ink-secondary">{label}</p>
+        <p className="truncate text-sm text-ink-secondary" title={label}>{label}</p>
         <p className={cn("truncate text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")}>
           {value}
-          {suffix && <span className="ml-1.5 text-sm font-normal text-ink-secondary">{suffix}</span>}
         </p>
-        {hint && <p className={cn("truncate text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")}>{hint}</p>}
+        <p className={cn("truncate text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")} title={hint}>{hint}</p>
       </div>
     </div>
   );
@@ -163,6 +162,9 @@ export default function CostWbsPage() {
   const byCode = new Map(rows.map((row) => [row.id, row]));
   const parents = rows.filter((row) => row.level === level && (!matches || matches.has(row.id)));
   const selected = parents.find((row) => row.id === selectedId) ?? parents[0];
+  // Induk pekerjaan terpilih, dari level 1 sampai induk langsungnya (untuk breadcrumb di judul).
+  const ancestors: CostWbsRow[] = [];
+  for (let parent = byCode.get(selected?.parentId ?? ""); parent; parent = byCode.get(parent.parentId ?? "")) ancestors.unshift(parent);
   const children = useMemo(() => {
     if (!selected) return [];
     const list = meta.descendants.get(selected.id) ?? [];
@@ -184,7 +186,7 @@ export default function CostWbsPage() {
   const difference = Number(data?.summary.difference ?? 0);
   const parentCount = rows.filter((row) => row.level === 1).length;
   const isRab = data?.project.budgetType === "RAB";
-  const budgetLabel = isRab ? "RAB" : "RAP";
+  const budgetLabel = data?.project.budgetType ?? "Anggaran";
   const marginPercent = Number(data?.project.marginPercent ?? 0);
   const costLimit = Number(data?.summary.costLimit ?? 0);
   const realization = data?.summary.realization == null ? null : Number(data.summary.realization);
@@ -202,19 +204,24 @@ export default function CostWbsPage() {
     if (row.isLeaf && (Number(row.total) > 0 || Number(row.volume) > 0)) setConfirmParent(row);
     else openDraft(row.id);
   };
-  const createDraft = async (description: string) => {
-    // Tanpa draf terbuka, baris "Baru" di bawah tabel child langsung menambah child ke parent terpilih.
-    const parentId = draft ? draft.parentId : (selected?.id ?? null);
+  /** Pindah pekerjaan terpilih; draf sub yang belum disimpan di pekerjaan lama ikut ditutup. */
+  const select = (rowId: string | null) => {
+    setSelectedId(rowId);
+    setDraft((current) => (current?.parentId ? null : current));
+  };
+  const createDraft = async (target: typeof draft, description: string) => {
+    // Tanpa draf (target null), baris "Baru" di bawah tabel child langsung menambah child ke parent terpilih.
+    const parentId = target ? target.parentId : (selected?.id ?? null);
     const before = new Set(rows.map((row) => row.id));
     const tree = await save.mutateAsync({ parentId, description });
-    if (!draft && parentId) setQuickFor(parentId);
-    setDraft(null);
+    if (target) setDraft(null);
+    else setQuickFor(parentId);
     // Parent baru langsung dipilih agar child-nya bisa segera ditambahkan.
     if (!parentId) setNavLevel(1);
     if (!parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
   };
-  const draftInput = (className?: string) => (
-    <EditableText key={draft?.key ?? `quick-${selected?.id}-${children.length}`} value="" editable autoEdit={!!draft || (!!selected && quickFor === selected.id)} placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={createDraft} onCancel={() => setDraft(null)} inputClassName={className} />
+  const draftInput = (target: typeof draft, className?: string) => (
+    <EditableText key={target?.key ?? `quick-${selected?.id}-${children.length}`} value="" editable autoEdit={!!target || (!!selected && quickFor === selected.id)} placeholder="Nama pekerjaan · Enter simpan, Esc batal" onSave={(description) => createDraft(target, description)} onCancel={() => (target ? setDraft(null) : setQuickFor(null))} inputClassName={className} />
   );
   // Baris draf di tabel child: tepat setelah sub-pekerjaan terakhir induknya.
   const selectedBranch = selected ? new Set([selected.id, ...(meta.descendants.get(selected.id) ?? []).map((row) => row.id)]) : new Set<string>();
@@ -226,16 +233,21 @@ export default function CostWbsPage() {
     while (next < children.length && children[next]!.level > children[at]!.level) next++;
     return next;
   })();
-  const draftLevel = (rows.find((row) => row.id === draft?.parentId)?.level ?? 1) + 1;
-  const draftParent = draft?.parentId ? rows.find((row) => row.id === draft.parentId) : undefined;
+  const draftParent = draftHere ? byCode.get(draft?.parentId ?? "") : selected;
+  const draftLevel = (draftParent?.level ?? 1) + 1;
+  // Nomor yang akan didapat pekerjaan baru: setelah sub terakhir induknya (sama dengan penomoran backend).
+  const nextCode = (parent: CostWbsRow | undefined) => {
+    const position = rows.filter((row) => row.parentId === (parent?.id ?? null)).length + 1;
+    return parent ? `${parent.code}.${position}` : String(position);
+  };
   const draftRow = (
     <TableRow key="draft" className="bg-primary-surface/40">
       <TableCell className="pl-6">
         <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 16 }}>
-          <FileText className="size-4" /> {draftParent && draftParent.id !== selected?.id ? `Sub ${draftParent.code}` : "Baru"}
+          <FileText className="size-4 shrink-0" /> <span className="whitespace-nowrap tabular-nums">{nextCode(draftParent)}</span>
         </div>
       </TableCell>
-      <TableCell colSpan={canManage ? 6 : 5}>{draftInput("max-w-md")}</TableCell>
+      <TableCell colSpan={canManage ? 6 : 5}>{draftInput(draftHere ? draft : null, "max-w-md")}</TableCell>
     </TableRow>
   );
   const weight = (row: CostWbsRow) => (totalRab > 0 ? formatPercent((Number(row.total) / totalRab) * 100) : "-");
@@ -319,13 +331,13 @@ export default function CostWbsPage() {
     <SidebarProvider className="overflow-hidden">
       <AppSidebar />
       <SidebarInset className="w-0">
-        <PageHeader title="WBS & RAB" breadcrumbs={[...trail, data?.project.name ?? "Detail", "WBS & RAB"]} />
+        <PageHeader title={`WBS & ${budgetLabel}`} breadcrumbs={[...trail, data?.project.name ?? "Detail", `WBS & ${budgetLabel}`]} />
         <div className="space-y-4 p-4">
           <div className="flex items-start gap-3">
             <ChartNoAxesCombined className="mt-1 size-8 shrink-0 text-primary" />
             <div>
               <h1 className="text-xl font-bold text-ink">
-                Work Breakdown Structure (WBS) & {isRab ? "Rencana Anggaran Biaya (RAB)" : "Rencana Anggaran Pelaksanaan (RAP)"}
+                Work Breakdown Structure (WBS) & {!data ? "Rencana Anggaran" : isRab ? "Rencana Anggaran Biaya (RAB)" : "Rencana Anggaran Pelaksanaan (RAP)"}
               </h1>
               <p className="text-sm text-ink-secondary">Manage project structure, work items & Anggaran Biaya</p>
             </div>
@@ -352,14 +364,14 @@ export default function CostWbsPage() {
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <SummaryCard icon={Folder} label="Parent Items" value={String(parentCount)} suffix={`${data.summary.itemCount - parentCount} Subs Item`} />
-                <SummaryCard icon={LayoutGrid} label="Total Work Items" value={String(data.summary.leafCount)} />
-                <SummaryCard icon={Wallet} label="Total Budget" value={formatRupiah(budget)} />
+                <SummaryCard icon={Folder} label="Parent Items" value={String(parentCount)} hint={`${data.summary.itemCount - parentCount} sub item`} />
+                <SummaryCard icon={LayoutGrid} label="Total Work Items" value={String(data.summary.leafCount)} hint="Item terdalam" />
+                <SummaryCard icon={Wallet} label="Total Budget" value={formatRupiah(budget)} hint="Anggaran proyek" />
                 <SummaryCard
                   icon={ChartNoAxesCombined}
-                  label={`Total ${budgetLabel}`}
+                  label={isRab ? `Total RAB · Margin ${formatPercent(marginPercent)}` : `Total ${budgetLabel}`}
                   value={formatPrice(totalRab)}
-                  hint={isRab ? `Margin ${formatPercent(marginPercent)} · Batas biaya ${formatRupiah(costLimit)}` : "Batas biaya aktual"}
+                  hint={isRab ? `Batas ${formatRupiah(costLimit)}` : "Batas biaya aktual"}
                 />
                 <SummaryCard
                   icon={ReceiptText}
@@ -433,7 +445,7 @@ export default function CostWbsPage() {
                     )}
                   </div>
                   {levels.length > 1 && (
-                    <Select value={String(level)} onValueChange={(value) => { setNavLevel(Number(value)); setSelectedId(null); }}>
+                    <Select value={String(level)} onValueChange={(value) => { setNavLevel(Number(value)); select(null); }}>
                       <SelectTrigger aria-label="Level parent" className="mt-3 w-full bg-white">
                         <SelectValue />
                       </SelectTrigger>
@@ -461,8 +473,8 @@ export default function CostWbsPage() {
                             disabled={!draggable}
                             role="button"
                             tabIndex={0}
-                            onClick={() => setSelectedId(row.id)}
-                            onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && setSelectedId(row.id)}
+                            onClick={() => select(row.id)}
+                            onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && select(row.id)}
                             aria-current={active ? "true" : undefined}
                             className={cn(
                               "group relative flex w-full cursor-pointer items-center gap-2 rounded-lg border py-2.5 pr-2 pl-5 text-left transition-colors",
@@ -485,7 +497,12 @@ export default function CostWbsPage() {
                         );
                       })
                     )}
-                    {draft?.parentId === null && <div className="rounded-lg border border-primary/40 p-2">{draftInput()}</div>}
+                    {draft?.parentId === null && (
+                      <div className="flex items-center gap-2 rounded-lg border border-primary/40 p-2">
+                        <span className="shrink-0 pl-1 text-sm text-ink-secondary tabular-nums">{nextCode(undefined)}</span>
+                        <div className="min-w-0 flex-1">{draftInput(draft)}</div>
+                      </div>
+                    )}
                     {dragId && byId.get(dragId)?.parentId && (
                       <DropBox dropId={ROOT_DROP_ID} className="rounded-lg border-2 border-dashed border-neutral-border px-3 py-4 text-center text-sm text-ink-muted">
                         Lepas di sini untuk menjadikan Parent
@@ -502,7 +519,29 @@ export default function CostWbsPage() {
                     <>
                       <div className="flex flex-col gap-3 border-b border-neutral-border p-5 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">{selected.isLeaf ? "Item pekerjaan" : "Parent terpilih"}</p>
+                          {ancestors.length > 0 ? (
+                            <Breadcrumb aria-label="Induk pekerjaan">
+                              <BreadcrumbList className="gap-1.5 text-xs">
+                                {ancestors.map((row) => (
+                                  <Fragment key={row.id}>
+                                    <BreadcrumbItem className="min-w-0">
+                                      <BreadcrumbLink asChild>
+                                        <button type="button" title={row.description} className="max-w-64 cursor-pointer truncate text-ink-secondary hover:text-primary" onClick={() => { setNavLevel(row.level); select(row.id); }}>
+                                          <span className="tabular-nums">{row.code}</span> {row.description}
+                                        </button>
+                                      </BreadcrumbLink>
+                                    </BreadcrumbItem>
+                                    <BreadcrumbSeparator />
+                                  </Fragment>
+                                ))}
+                                <BreadcrumbItem>
+                                  <BreadcrumbPage className="font-medium text-ink tabular-nums">{selected.code}</BreadcrumbPage>
+                                </BreadcrumbItem>
+                              </BreadcrumbList>
+                            </Breadcrumb>
+                          ) : (
+                            <p className="text-xs font-semibold tracking-wide text-ink-secondary uppercase">{selected.isLeaf ? "Item pekerjaan" : "Parent terpilih"}</p>
+                          )}
                           <div className="mt-2 flex items-center gap-3">
                             <span className="rounded-md bg-primary-surface px-2 py-1 text-sm font-medium text-primary tabular-nums">{selected.code}</span>
                             <h2 className="min-w-0 text-xl font-bold text-ink">
@@ -510,7 +549,7 @@ export default function CostWbsPage() {
                             </h2>
                           </div>
                           <p className="mt-2 text-sm text-ink-secondary">
-                            Rincian anggaran untuk pekerjaan di dalam kelompok ini.
+                            Total biaya <span className="ml-1 text-base font-semibold text-ink tabular-nums">{formatPrice(Number(selected.total))}</span>
                           </p>
                           {selected.isLeaf && (
                             <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -541,8 +580,7 @@ export default function CostWbsPage() {
                             <div className="space-y-1">
                               <p className="font-semibold text-ink">Item pekerjaan terdalam</p>
                               <p className="max-w-md text-sm text-ink-secondary">
-                                Volume dan harga satuan diisi langsung di atas. Total biaya saat ini{" "}
-                                <span className="font-semibold text-ink tabular-nums">{formatPrice(Number(selected.total))}</span>.
+                                Volume dan harga satuan diisi langsung di atas.
                               </p>
                             </div>
                             {canManage && (

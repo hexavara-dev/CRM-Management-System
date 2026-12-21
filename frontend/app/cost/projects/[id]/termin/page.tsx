@@ -14,6 +14,7 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCostBudgetLabel } from "@/hooks/use-cost-projects";
 import { type CostTerminRow, useCostTerminMutations, useCostTermins } from "@/hooks/use-cost-termins";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
@@ -43,6 +44,7 @@ const formatVolume = (value: string) => Number(value).toLocaleString("id-ID", { 
 /** Termin penagihan, adendum, dan alokasi volume pekerjaan per termin. */
 export default function CostTerminPage() {
   const { id } = useParams<{ id: string }>();
+  const budgetLabel = useCostBudgetLabel(id);
   const trail = getBreadcrumbTrail(usePathname());
   const { user, isLoading } = useAuth();
   const router = useRouter();
@@ -221,7 +223,7 @@ export default function CostTerminPage() {
                   <div className="rounded-xl border border-dashed border-neutral-border py-12 text-center text-sm text-ink-muted">
                     Belum ada pekerjaan.{" "}
                     <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-primary hover:underline">
-                      Susun WBS & RAB
+                      Susun WBS & {budgetLabel}
                     </Link>{" "}
                     terlebih dahulu.
                   </div>

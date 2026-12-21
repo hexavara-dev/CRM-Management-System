@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-provider";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuItem } from "@/components/ui/sidebar";
+import { useCostBudgetLabel } from "@/hooks/use-cost-projects";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
@@ -40,7 +41,7 @@ const GROUPS: NavGroup[] = [
     label: "Project Management",
     items: [
       { title: "Project Overview", path: "", icon: Info, permission: "cost.projects.view" },
-      { title: "WBS & RAB", path: "/wbs", icon: ChartNoAxesCombined, permission: "cost.planning.view" },
+      { title: "WBS", path: "/wbs", icon: ChartNoAxesCombined, permission: "cost.planning.view" },
       { title: "Contract", icon: FileText },
       { title: "Schedule Timeline", icon: CalendarRange },
     ],
@@ -70,11 +71,11 @@ const GROUPS: NavGroup[] = [
   },
 ];
 
-function NavLink({ item, base, pathname }: { item: NavItem; base: string; pathname: string }) {
+function NavLink({ item, title = item.title, base, pathname }: { item: NavItem; title?: string; base: string; pathname: string }) {
   const content = (active: boolean) => (
     <>
       <item.icon className={cn("size-5 shrink-0", active ? "text-[#1980C0]" : "text-[#4f4f4f]")} />
-      <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", active ? "text-[#1980C0]" : "text-[#1f1f1f]")}>{item.title}</span>
+      <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", active ? "text-[#1980C0]" : "text-[#1f1f1f]")}>{title}</span>
     </>
   );
   if (item.path === undefined) {
@@ -100,6 +101,7 @@ function NavLink({ item, base, pathname }: { item: NavItem; base: string; pathna
 /** Navigasi sidebar di dalam satu proyek konstruksi: kembali ke daftar dan menu per kelompok sesuai permission. */
 export function CostProjectNav({ projectId, pathname }: { projectId: string; pathname: string }) {
   const { user } = useAuth();
+  const budgetLabel = useCostBudgetLabel(projectId);
   const base = `/cost/projects/${projectId}`;
   const groups = GROUPS.map((group) => ({
     ...group,
@@ -124,7 +126,7 @@ export function CostProjectNav({ projectId, pathname }: { projectId: string; pat
             <SidebarMenu className="gap-1">
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <NavLink item={item} base={base} pathname={pathname} />
+                  <NavLink item={item} title={item.path === "/wbs" ? `WBS & ${budgetLabel}` : undefined} base={base} pathname={pathname} />
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
