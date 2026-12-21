@@ -2,9 +2,9 @@ import { cn } from "@/lib/utils";
 
 export const formatPercent = (value: string | number | null) => (value === null ? "-" : `${Number(value).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`);
 
-/** Pemakaian RAB: hijau ≤ 80%, kuning ≤ 100%, merah bila melebihi. */
+/** Pemakaian anggaran: hijau ≤ 80%, kuning ≤ 100%, merah bila melebihi. */
 export function UsageBar({ usage, overBudget, marker }: { usage: string | null; overBudget: boolean; marker?: number }) {
-  if (usage === null) return <span className={cn("text-sm", overBudget ? "font-medium text-danger" : "text-ink-subtle")}>{overBudget ? "Tanpa RAB" : "-"}</span>;
+  if (usage === null) return <span className={cn("text-sm", overBudget ? "font-medium text-danger" : "text-ink-subtle")}>{overBudget ? "Tanpa anggaran" : "-"}</span>;
   const value = Number(usage);
   const color = overBudget ? "bg-danger" : value > 80 ? "bg-[#F79009]" : "bg-[#12B76A]";
   return (

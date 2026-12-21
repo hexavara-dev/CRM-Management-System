@@ -233,7 +233,7 @@ export default function CostProjectDetailPage() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <StatCard icon={Wallet} label="Total Budget" value={formatRupiah(Number(data.budget))} />
                 <StatCard icon={ReceiptText} label="Total Realisasi Cost" value={money(report.data?.summary.actual)} loading={report.isLoading} />
-                <StatCard icon={ChartSpline} label="Total RAP" value={money(report.data?.summary.rab)} loading={report.isLoading} />
+                <StatCard icon={ChartSpline} label={`Total ${data.budgetType}`} value={money(report.data?.summary.rab)} loading={report.isLoading} />
                 <StatCard icon={ChartColumn} label="Total Expense" value={money(report.data?.summary.pending)} loading={report.isLoading} />
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-border bg-white p-4">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
@@ -285,7 +285,7 @@ export default function CostProjectDetailPage() {
                 }
               >
                 {data.categories.length === 0 ? (
-                  <Empty>Belum ada kategori CBS. {canManage ? "Pilih kategori yang akan dipakai untuk RAB proyek ini." : ""}</Empty>
+                  <Empty>Belum ada kategori CBS. {canManage ? `Pilih kategori yang akan dipakai untuk ${data.budgetType} proyek ini.` : ""}</Empty>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {data.categories.map(({ id: rowId, category }) => (

@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type CostProgressReport, useCostProgress, useCostProgressMutations, useCostProgressReports } from "@/hooks/use-cost-progress";
+import { useCostBudgetLabel } from "@/hooks/use-cost-projects";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
@@ -80,6 +81,7 @@ const formatDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDate
 /** Progres pekerjaan proyek: ringkasan, kurva S, progres per pekerjaan dan termin, serta riwayat laporan dengan foto. */
 export default function CostProgressPage() {
   const { id } = useParams<{ id: string }>();
+  const budgetLabel = useCostBudgetLabel(id);
   const trail = getBreadcrumbTrail(usePathname());
   const { user, isLoading } = useAuth();
   const router = useRouter();
@@ -194,7 +196,7 @@ export default function CostProgressPage() {
                     {hasPermission(user, "cost.planning.view") && (
                       <>
                         <Link href={`/cost/projects/${id}/wbs`} className="font-medium text-primary hover:underline">
-                          Susun WBS & RAB
+                          Susun WBS & {budgetLabel}
                         </Link>{" "}
                         terlebih dahulu.
                       </>
@@ -208,14 +210,14 @@ export default function CostProgressPage() {
               <Section
                 icon={ListChecks}
                 title="Progres per Pekerjaan"
-                subtitle="Pekerjaan dengan nilai RAB lebih besar punya bobot lebih besar terhadap progres proyek."
+                subtitle={`Pekerjaan dengan nilai ${budgetLabel} lebih besar punya bobot lebih besar terhadap progres proyek.`}
                 info={
                   <>
                     <p>
                       <b>Progres</b> = Dikerjakan ÷ Volume (maks. 100%).
                     </p>
                     <p>
-                      <b>Bobot</b> = RAB pekerjaan ÷ total RAB. Bila RAB masih 0, semua pekerjaan berbobot sama.
+                      <b>Bobot</b> = {budgetLabel} pekerjaan ÷ total {budgetLabel}. Bila {budgetLabel} masih 0, semua pekerjaan berbobot sama.
                       Pekerjaan bervolume 0 tidak dihitung.
                     </p>
                     <p>
@@ -278,7 +280,7 @@ export default function CostProgressPage() {
                 info={
                   <>
                     <p>
-                      <b>Harga per satuan</b> = RAB pekerjaan ÷ volume pekerjaan.
+                      <b>Harga per satuan</b> = {budgetLabel} pekerjaan ÷ volume pekerjaan.
                     </p>
                     <p>
                       <b>Nilai Rencana</b> = Σ (volume yang dialokasikan ke termin × harga per satuan).
