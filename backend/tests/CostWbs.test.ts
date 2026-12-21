@@ -38,6 +38,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
       delete: fn({}),
     },
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
+    costScheduleWeek: { deleteMany: fn({}) },
     costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
     costOut: { count: fn(0), aggregate: fn({ _sum: { totalAmount: '250000.00' } }) },
     costProgressReport: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
@@ -127,6 +128,7 @@ describe('CostWbsUseCase', () => {
     const { prisma, useCase } = setup([item({ id: 'a', parentId: null, volume: '5', costs: [{ categoryId: 'c-mat', unitCost: '1', costType: 'PER_ITEM' }] })]);
     await useCase.create(MANAGER, 'p-1', { parentId: 'a', description: 'Sub' });
     expect(prisma.costWbsCost.deleteMany).toHaveBeenCalledWith({ where: { wbsItemId: 'a' } });
+    expect(prisma.costScheduleWeek.deleteMany).toHaveBeenCalledWith({ where: { wbsItemId: 'a' } });
     expect(prisma.costWbsItem.update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { volume: 0, unit: null } });
     expect(prisma.costWbsItem.create.mock.calls[0]![0].data).toMatchObject({ parentId: 'a', sortOrder: 0 });
   });

@@ -65,6 +65,8 @@ import { MAX_FINANCE_ATTACHMENTS } from './presentation/validation/financeTransa
 import { CostProjectController } from './presentation/controllers/CostProjectController.js';
 import { CostProjectUseCase } from './usecases/cost/CostProjectUseCase.js';
 import { CostWbsController } from './presentation/controllers/CostWbsController.js';
+import { CostScheduleController } from './presentation/controllers/CostScheduleController.js';
+import { CostScheduleUseCase } from './usecases/cost/CostScheduleUseCase.js';
 import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
 import { CostTerminController } from './presentation/controllers/CostTerminController.js';
 import { CostTerminUseCase } from './usecases/cost/CostTerminUseCase.js';
@@ -623,6 +625,10 @@ app.delete('/api/cost/projects/:id/wbs/:itemId', authMiddleware, manageCostPlann
 app.post('/api/cost/projects/:id/wbs/:itemId/move', authMiddleware, manageCostPlanning, costWbs.move);
 app.post('/api/cost/projects/:id/wbs/:itemId/reparent', authMiddleware, manageCostPlanning, costWbs.reparent);
 app.post('/api/cost/projects/:id/wbs/:itemId/place', authMiddleware, manageCostPlanning, costWbs.place);
+
+const costSchedule = new CostScheduleController(new CostScheduleUseCase(prisma));
+app.get('/api/cost/projects/:id/schedule', authMiddleware, viewCostPlanning, costSchedule.overview);
+app.put('/api/cost/projects/:id/schedule', authMiddleware, manageCostPlanning, costSchedule.save);
 
 const costTermins = new CostTerminController(new CostTerminUseCase(prisma));
 app.get('/api/cost/projects/:id/termins', authMiddleware, viewCostPlanning, costTermins.overview);

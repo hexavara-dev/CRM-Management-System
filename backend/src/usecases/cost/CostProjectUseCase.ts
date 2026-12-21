@@ -1,6 +1,7 @@
 import type { CostBudgetType, CostProjectStatus, Prisma, PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { COST_ONLY_ROLES } from '../auth/defaultRolePermissions.js';
+import { dateOnly, mondayOf } from './costSchedule.js';
 
 export type CostProjectInput = {
   name?: string;
@@ -178,6 +179,7 @@ export class CostProjectUseCase {
     this.assertManager(actor);
     const existing = await this.findOwned(actor.tenantId, id);
     this.assertDateRange(input.startDate ?? existing.startDate, input.endDate ?? existing.endDate);
+    await this.assertScheduleInside(id, existing, input);
     if (input.name !== undefined) await this.assertUniqueName(actor.tenantId, input.name, id);
     if (input.budgetType !== undefined || input.marginPercent !== undefined) {
       const budgetType = input.budgetType ?? existing.budgetType;
@@ -203,6 +205,24 @@ export class CostProjectUseCase {
       if (oldPath) await this.storage.remove([oldPath]);
     }
     return this.detail(actor, id);
+  }
+
+  /** Tanggal proyek tidak boleh dipersempit sampai memotong minggu yang sudah dijadwalkan. */
+  private async assertScheduleInside(projectId: string, existing: { startDate: Date; endDate: Date }, input: CostProjectInput) {
+    const start = input.startDate ?? existing.startDate;
+    const end = input.endDate ?? existing.endDate;
+    if (start <= existing.startDate && end >= existing.endDate) return;
+    const outside = await this.prisma.costScheduleWeek.findMany({
+      where: {
+        wbsItem: { projectId },
+        OR: [{ weekStart: { lt: new Date(`${mondayOf(dateOnly(start))}T00:00:00Z`) } }, { weekStart: { gt: end } }],
+      },
+      distinct: ['wbsItemId'],
+      select: { wbsItemId: true },
+    });
+    if (outside.length > 0) {
+      throw new Error(`Conflict: ${outside.length} pekerjaan sudah dijadwalkan di luar tanggal baru, sesuaikan Schedule Timeline terlebih dahulu`);
+    }
   }
 
   /** RAB wajib margin 0–99,99%; RAP selalu margin 0. */

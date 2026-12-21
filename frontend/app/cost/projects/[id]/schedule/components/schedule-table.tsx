@@ -1,0 +1,420 @@
+"use client";
+
+import { ChevronDown, ChevronRight, CircleCheck, FileText, FolderOpen, TriangleAlert } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import type { CostScheduleItem } from "@/hooks/use-cost-schedule";
+import { cn } from "@/lib/utils";
+import { type Column, EMPTY_PLAN, formatPercent, type Period, type Plan, type Plans, sumPlan, type View } from "./schedule-plan";
+
+const COLUMN_WIDTH: Record<Period, number> = { week: 116, month: 96 };
+const ROW_HEIGHT = 48;
+/** Kolom cadangan di luar layar; jangkauan digeser per kelipatan ini agar tidak merender ulang setiap piksel. */
+const OVERSCAN = 4;
+
+const formatVolume = (item: CostScheduleItem) =>
+  item.isLeaf && Number(item.volume) ? `${Number(item.volume).toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${item.unit ?? ""}`.trim() : "";
+
+/** `pinned`: Volume di kiri dan Total di kanan ikut menempel. */
+type Layout = { code: number; name: number; volume: number; total: number; pinned: boolean };
+const WIDE: Layout = { code: 136, name: 260, volume: 120, total: 112, pinned: true };
+/** Layar HP: Volume dan Total ikut bergeser agar kolom waktu masih terlihat. */
+const NARROW: Layout = { code: 92, name: 140, volume: 96, total: 104, pinned: false };
+
+/** "12,5" → 12.5; kosong → 0; null bila bukan angka 0 ke atas dengan maksimal 2 desimal. */
+function parsePercent(text: string) {
+  const value = text.replace("%", "").trim();
+  if (!value) return 0;
+  return /^\d{1,3}([.,]\d{1,2})?$/.test(value) ? Number(value.replace(",", ".")) : null;
+}
+
+/** Kotak isian persentase; nilainya baru diterapkan saat Enter atau pindah kotak. */
+function PercentCell({
+  value,
+  max,
+  index,
+  label,
+  onCommit,
+}: {
+  /** null = tidak terjadwal. */
+  value: number | null;
+  /** Persentase terbesar yang masih boleh diisi di kotak ini. */
+  max: number;
+  index: number;
+  label: string;
+  onCommit: (value: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const locked = max <= 0;
+  // Terkunci saat sedang fokus (mis. Tab dari kotak yang membuat total 100%): buang isian yang tertinggal.
+  if (locked && text !== null) setText(null);
+  const raw = value === null ? "" : String(value).replace(".", ",");
+  const typed = text === null ? 0 : parsePercent(text);
+  const problem = typed === null ? "Angka 0–100" : typed > max ? `Sisa ${formatPercent(max)}` : null;
+  return (
+    <div className="flex flex-col items-center justify-center px-1.5" style={{ height: ROW_HEIGHT - 1 }}>
+      <input
+        type="text"
+        inputMode="decimal"
+        data-column={index}
+        aria-label={label}
+        aria-invalid={!!problem}
+        disabled={locked}
+        title={locked ? "Total sudah 100%" : undefined}
+        placeholder="0%"
+        value={text ?? (value === null ? "" : formatPercent(value))}
+        className={cn(
+          "h-7 w-full rounded-md border border-neutral-border bg-white px-1 text-center text-xs text-ink tabular-nums outline-none placeholder:text-ink-subtle focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-neutral-surface",
+          value !== null && "border-primary/40 bg-primary-surface font-medium text-primary focus:bg-white",
+          problem && "border-danger text-danger focus:border-danger focus:ring-danger",
+        )}
+        onFocus={(event) => {
+          const input = event.currentTarget;
+          setText(raw);
+          requestAnimationFrame(() => input.select());
+        }}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !problem) event.currentTarget.blur();
+          if (event.key === "Escape") setText(raw);
+        }}
+        onBlur={() => {
+          setText(null);
+          if (text === null || text === raw) return;
+          if (typed === null) toast.error("Persentase tidak disimpan. Isi angka 0–100, maksimal 2 angka di belakang koma.");
+          else if (typed > max) toast.error(`Persentase tidak disimpan. Total pekerjaan maksimal 100%, sisa yang bisa diisi ${formatPercent(max)}.`);
+          else onCommit(typed);
+        }}
+      />
+      {problem && <span className="text-[10px] leading-3 whitespace-nowrap text-danger">{problem}</span>}
+    </div>
+  );
+}
+
+type RowProps = {
+  item: CostScheduleItem;
+  plan: Plan;
+  columns: Column[];
+  before: boolean;
+  after: boolean;
+  layout: Layout;
+  collapsed: boolean;
+  editing: boolean;
+  view: View;
+  /** Posisi kolom pertama di `columns` terhadap seluruh kolom. */
+  offset: number;
+  /** Petunjuk "klik di sini" pada kolom pertama yang terlihat. */
+  hint: boolean;
+  onCollapse: (id: string) => void;
+  onToggle: (id: string, weeks: string[]) => void;
+  onFill: (id: string, weeks: string[], percent: number) => void;
+};
+
+const ScheduleRow = memo(function ScheduleRow({
+  item,
+  plan,
+  columns,
+  before,
+  after,
+  layout,
+  collapsed,
+  editing,
+  view,
+  offset,
+  hint,
+  onCollapse,
+  onToggle,
+  onFill,
+}: RowProps) {
+  // Pekerjaan tingkat 1: judul kelompok berlatar abu-abu, dengan ringkasan jadwal sub-pekerjaannya.
+  const isGroup = !item.isLeaf && item.level === 1;
+  const border = "border-b border-neutral-border";
+  const idle = isGroup ? "bg-neutral-surface" : "bg-white";
+  const total = sumPlan(plan);
+  return (
+    <tr style={{ height: ROW_HEIGHT }}>
+      <td className={cn("sticky left-0 z-10 bg-white px-2", border)}>
+        <div className="flex items-center gap-1.5 text-ink-secondary" style={{ paddingLeft: (item.level - 1) * 8 }}>
+          {item.isLeaf ? (
+            <FileText className="size-4 shrink-0" />
+          ) : (
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? "Buka" : "Tutup"} ${item.description}`}
+              className="flex shrink-0 cursor-pointer items-center gap-1 rounded hover:bg-neutral-focus"
+              onClick={() => onCollapse(item.id)}
+            >
+              {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+              <FolderOpen className="size-4 text-primary" />
+            </button>
+          )}
+          <span className="whitespace-nowrap tabular-nums">{item.code}</span>
+        </div>
+      </td>
+      <td className={cn("sticky z-10 bg-white px-3", border)} style={{ left: layout.code }}>
+        <p className={cn("line-clamp-2 leading-tight text-ink", isGroup && "font-semibold")} title={item.description}>
+          {item.description}
+        </p>
+      </td>
+      <td
+        className={cn("truncate border-x px-3 text-ink-secondary tabular-nums", border, idle, layout.pinned && "sticky z-10")}
+        style={layout.pinned ? { left: layout.code + layout.name } : undefined}
+        title={formatVolume(item)}
+      >
+        {formatVolume(item)}
+      </td>
+      {before && <td className={cn(border, idle)} />}
+      {columns.map((column, index) => {
+        const planned = column.weeks.filter((week) => week in plan).length;
+        if (view === "percent") {
+          const value = planned > 0 ? sumPlan(plan, column.weeks) : null;
+          const base = cn("border-r p-0 text-center text-xs tabular-nums", border);
+          if (editing && item.isLeaf) {
+            const max = Math.round((100 - total + (value ?? 0)) * 100) / 100;
+            return (
+              <td key={column.key} className={cn(base, idle)}>
+                <PercentCell
+                  value={value}
+                  max={max}
+                  index={offset + index}
+                  label={`Persentase ${item.code} ${item.description}, ${column.label} ${column.year}`}
+                  onCommit={(percent) => onFill(item.id, column.weeks, percent)}
+                />
+              </td>
+            );
+          }
+          return (
+            <td
+              key={column.key}
+              className={cn(base, value === null ? cn(idle, "text-ink-subtle") : item.isLeaf ? "bg-primary-surface font-medium text-primary" : "bg-primary-surface/50 text-ink-secondary", isGroup && "font-semibold")}
+            >
+              {value === null ? "—" : formatPercent(value)}
+            </td>
+          );
+        }
+        const full = planned === column.weeks.length;
+        const fill = planned === 0 ? idle : item.isLeaf ? (full ? "bg-primary" : "bg-primary/45") : full ? "bg-primary/30" : "bg-primary/15";
+        const cell = cn("border-r p-0", border, fill);
+        if (!editing || !item.isLeaf) return <td key={column.key} className={cell} />;
+        return (
+          <td key={column.key} className={cell}>
+            <button
+              type="button"
+              aria-pressed={full ? true : planned > 0 ? "mixed" : false}
+              aria-label={`${item.code} ${item.description}, ${column.label} ${column.year}`}
+              className={cn(
+                "block w-full cursor-pointer px-2 text-left text-[11px] leading-tight text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-pressed",
+                planned ? "hover:bg-white/25" : "hover:bg-primary-surface",
+              )}
+              style={{ height: ROW_HEIGHT - 1 }}
+              onClick={() => onToggle(item.id, column.weeks)}
+            >
+              {hint && index === 0 && !before && "*Klik di sini untuk plot jadwal"}
+            </button>
+          </td>
+        );
+      })}
+      {after && <td className={cn(border, idle)} />}
+      {view === "percent" && (
+        <td className={cn("border-l px-3 tabular-nums", border, idle, layout.pinned && "sticky right-0 z-10")}>
+          <span
+            className={cn("flex items-center justify-between gap-1", item.isLeaf ? "font-medium text-ink" : "text-ink-secondary", isGroup && "font-semibold")}
+            title={item.isLeaf && total < 100 ? `Belum dijadwalkan ${formatPercent(Math.round((100 - total) * 100) / 100)}` : undefined}
+          >
+            {formatPercent(total)}
+            {item.isLeaf &&
+              (total >= 100 ? (
+                <CircleCheck className="size-4 shrink-0 text-success" aria-label="Lengkap" />
+              ) : (
+                <TriangleAlert className="size-4 shrink-0 text-warning" aria-label="Belum 100%" />
+              ))}
+          </span>
+        </td>
+      )}
+    </tr>
+  );
+});
+
+/**
+ * Tabel jadwal: No., Work item, dan Volume tetap di kiri, kolom waktu digeser horizontal.
+ * Hanya kolom yang terlihat yang dirender; sisanya diganti satu kolom kosong selebar kolom yang dilewati.
+ */
+export function ScheduleTable({
+  items,
+  plans,
+  parents,
+  columns,
+  period,
+  view,
+  today,
+  editing,
+  showHint,
+  collapsed,
+  onCollapse,
+  onToggle,
+  onFill,
+}: {
+  items: CostScheduleItem[];
+  plans: Plans;
+  parents: Plans;
+  columns: Column[];
+  period: Period;
+  view: View;
+  today: string;
+  editing: boolean;
+  showHint: boolean;
+  collapsed: Set<string>;
+  onCollapse: (id: string) => void;
+  onToggle: (id: string, weeks: string[]) => void;
+  onFill: (id: string, weeks: string[], percent: number) => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [first, setFirst] = useState(0);
+  /** Tanggal di tepi kiri; dipertahankan saat berganti Mingguan/Bulanan. */
+  const anchor = useRef<string | null>(null);
+
+  const layout = width < 640 ? NARROW : WIDE;
+  const totalWidth = view === "percent" ? layout.total : 0;
+  const fixed = layout.code + layout.name + layout.volume + totalWidth;
+  const stickyWidth = layout.code + layout.name + (layout.pinned ? layout.volume : 0);
+  // Proyek pendek: kolom melebar mengisi layar.
+  const columnWidth = Math.max(COLUMN_WIDTH[period], Math.floor((width - fixed) / columns.length));
+  const start = Math.min(first, columns.length - 1);
+  const count = Math.ceil(width / columnWidth) + OVERSCAN * 3;
+  const visible = useMemo(() => columns.slice(start, start + count), [columns, count, start]);
+  const rest = columns.length - start - visible.length;
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    setWidth(element.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const onScroll = useCallback(() => {
+    const left = scroller.current?.scrollLeft ?? 0;
+    const index = Math.min(Math.floor(left / columnWidth), columns.length - 1);
+    anchor.current = columns[index].start;
+    const next = Math.max(0, Math.floor(index / OVERSCAN) * OVERSCAN - OVERSCAN);
+    // Kotak yang sedang diisi akan hilang dari tabel: terapkan dulu isinya.
+    const input = document.activeElement;
+    if (input instanceof HTMLInputElement && scroller.current?.contains(input)) {
+      const column = Number(input.dataset.column);
+      if (column < next || column >= next + count) input.blur();
+    }
+    setFirst(next);
+  }, [columnWidth, columns, count]);
+
+  // Pertama dibuka: geser ke minggu berjalan. Ganti periode: tetap di tanggal yang sama.
+  const ready = width > 0;
+  // Dependensi sengaja terbatas: hanya saat siap atau berganti periode, bukan setiap lebar berubah
+  useEffect(() => {
+    if (!ready || !scroller.current) return;
+    const target = anchor.current ?? today;
+    const index = columns.findIndex((column) => column.end >= target);
+    scroller.current.scrollLeft = Math.max(index, 0) * columnWidth;
+    onScroll();
+  }, [ready, period]);
+
+  const years: { year: string; span: number }[] = [];
+  for (const column of visible) {
+    const last = years.at(-1);
+    if (last?.year === column.year) last.span++;
+    else years.push({ year: column.year, span: 1 });
+  }
+  const firstLeaf = showHint ? items.find((item) => item.isLeaf)?.id : undefined;
+  const head = "border-b border-neutral-border bg-neutral-surface font-medium text-ink-secondary";
+
+  return (
+    <div
+      ref={scroller}
+      onScroll={onScroll}
+      className="scrollbar-styled max-h-[70vh] min-h-64 overflow-auto rounded-xl border border-neutral-border bg-white"
+      // Kotak yang difokus lewat Tab tidak tertutup header dan kolom yang menempel
+      style={{ scrollPadding: `80px ${layout.pinned ? totalWidth : 0}px 0 ${stickyWidth}px` }}
+    >
+      <table className="table-fixed border-separate border-spacing-0 text-sm" style={{ width: fixed + columns.length * columnWidth }}>
+        <colgroup>
+          <col style={{ width: layout.code }} />
+          <col style={{ width: layout.name }} />
+          <col style={{ width: layout.volume }} />
+          {start > 0 && <col style={{ width: start * columnWidth }} />}
+          {visible.map((column) => (
+            <col key={column.key} style={{ width: columnWidth }} />
+          ))}
+          {rest > 0 && <col style={{ width: rest * columnWidth }} />}
+          {totalWidth > 0 && <col style={{ width: totalWidth }} />}
+        </colgroup>
+        <thead>
+          <tr className="h-10">
+            <th colSpan={layout.pinned ? 3 : 2} aria-hidden="true" className={cn("sticky top-0 left-0 z-30 border-r", head)} />
+            {!layout.pinned && <th aria-hidden="true" className={cn("sticky top-0 z-20 border-r", head)} />}
+            {start > 0 && <th aria-hidden="true" className={cn("sticky top-0 z-20", head)} />}
+            {years.map(({ year, span }) => (
+              <th key={year} colSpan={span} className={cn("sticky top-0 z-20 border-r text-left", head)}>
+                <span className="sticky inline-block px-3" style={{ left: stickyWidth }}>
+                  {year}
+                </span>
+              </th>
+            ))}
+            {rest > 0 && <th aria-hidden="true" className={cn("sticky top-0 z-20", head)} />}
+            {totalWidth > 0 && <th aria-hidden="true" className={cn("sticky top-0 border-l", head, layout.pinned ? "right-0 z-30" : "z-20")} />}
+          </tr>
+          <tr className="h-10">
+            <th className={cn("sticky top-10 left-0 z-30 px-3 text-left", head)}>No.</th>
+            <th className={cn("sticky top-10 z-30 px-3 text-left", head)} style={{ left: layout.code }}>
+              Work item
+            </th>
+            <th
+              className={cn("sticky top-10 border-x px-3 text-left", head, layout.pinned ? "z-30" : "z-20")}
+              style={layout.pinned ? { left: layout.code + layout.name } : undefined}
+            >
+              Volume
+            </th>
+            {start > 0 && <th aria-hidden="true" className={cn("sticky top-10 z-20", head)} />}
+            {visible.map((column) => {
+              const current = column.start <= today && today <= column.end;
+              return (
+                <th
+                  key={column.key}
+                  aria-current={current ? "date" : undefined}
+                  className={cn("sticky top-10 z-20 border-r px-1 text-center text-xs whitespace-nowrap", head, current && "bg-primary-surface font-semibold text-primary")}
+                >
+                  {column.label}
+                </th>
+              );
+            })}
+            {rest > 0 && <th aria-hidden="true" className={cn("sticky top-10 z-20", head)} />}
+            {totalWidth > 0 && <th className={cn("sticky top-10 border-l px-3 text-left", head, layout.pinned ? "right-0 z-30" : "z-20")}>Total</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {ready &&
+            items.map((item) => (
+              <ScheduleRow
+                key={item.id}
+                item={item}
+                plan={(item.isLeaf ? plans : parents)[item.id] ?? EMPTY_PLAN}
+                columns={visible}
+                before={start > 0}
+                after={rest > 0}
+                layout={layout}
+                collapsed={collapsed.has(item.id)}
+                editing={editing}
+                view={view}
+                offset={start}
+                hint={item.id === firstLeaf}
+                onCollapse={onCollapse}
+                onToggle={onToggle}
+                onFill={onFill}
+              />
+            ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

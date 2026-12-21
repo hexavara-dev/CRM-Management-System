@@ -1,6 +1,9 @@
 import { Prisma, type CostTerminCategory, type PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
+import { loadSchedulePlans } from './CostScheduleUseCase.js';
 import { CostWbsUseCase } from './CostWbsUseCase.js';
+import { idealCurve, projectProgress, type ProgressLeaf } from './costProgressMath.js';
+import { projectPlan, scheduleStatus } from './costSchedule.js';
 
 /** seeAll = cost.projects.manage (semua proyek + hapus laporan orang lain); canCreate = cost.progress.create. */
 export type CostProgressActor = { tenantId: string; userId: string; seeAll: boolean; canCreate: boolean };
@@ -9,7 +12,7 @@ export type CostProgressPhotoFile = { originalname: string; mimetype: string; bu
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaClient;
-type Leaf = { id: string; volume: string; total: string };
+type Leaf = ProgressLeaf;
 
 const D = (value: Prisma.Decimal | string | number) => new Prisma.Decimal(value);
 const money = (value: Prisma.Decimal) => value.toDecimalPlaces(2).toFixed(2);
@@ -19,30 +22,7 @@ const MAX_CURVE_POINTS = 120;
 const LABEL: Record<CostTerminCategory, string> = { TERMIN: 'Termin', ADENDUM: 'Adendum' };
 const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
 
-/**
- * Progres proyek (0–100): rata-rata progres pekerjaan dibobot nilai RAB-nya, atau rata bila RAB masih 0.
- * Pekerjaan bervolume 0 tidak bisa dilaporkan sehingga tidak ikut dihitung.
- */
-export function projectProgress(leaves: Leaf[], done: Map<string, Prisma.Decimal>) {
-  const measurable = leaves.filter((leaf) => D(leaf.volume).gt(0));
-  if (measurable.length === 0) return D(0);
-  const totalRab = measurable.reduce((sum, leaf) => sum.add(D(leaf.total)), D(0));
-  let weighted = D(0);
-  let weights = D(0);
-  for (const leaf of measurable) {
-    const weight = totalRab.gt(0) ? D(leaf.total) : D(1);
-    const ratio = Prisma.Decimal.min((done.get(leaf.id) ?? D(0)).div(D(leaf.volume)), 1);
-    weighted = weighted.add(ratio.mul(weight));
-    weights = weights.add(weight);
-  }
-  return weights.gt(0) ? weighted.div(weights).mul(100) : D(0);
-}
-
-/** Kurva S ideal (0–100) pada posisi waktu t ∈ [0, 1]. */
-export function idealCurve(t: number) {
-  const x = Math.min(Math.max(t, 0), 1);
-  return (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x)) * 100;
-}
+export { idealCurve, projectProgress };
 
 /**
  * Laporan progres lapangan, progres proyek berbobot RAB, realisasi per termin, dan kurva S.
@@ -57,7 +37,7 @@ export class CostProgressUseCase {
 
   async overview(actor: CostProgressActor, projectId: string) {
     const project = await this.findProject(this.prisma, actor, projectId);
-    const [tree, reports, termins] = await Promise.all([
+    const [tree, reports, termins, schedule] = await Promise.all([
       this.wbs.tree(this.wbsActor(actor), projectId),
       this.prisma.costProgressReport.findMany({
         where: { projectId },
@@ -69,6 +49,7 @@ export class CostProgressUseCase {
         orderBy: [{ category: 'asc' }, { sequence: 'asc' }, { createdAt: 'asc' }],
         select: { id: true, category: true, progressPercent: true, allocations: { select: { wbsItemId: true, volume: true } } },
       }),
+      loadSchedulePlans(this.prisma, projectId),
     ]);
 
     const leaves = tree.items.filter((item) => item.isLeaf);
@@ -92,9 +73,9 @@ export class CostProgressUseCase {
       };
     });
 
-    const curve = this.curve(project.startDate, project.endDate, leaves, reports);
-    const today = dateOnly(this.now());
-    const plannedToday = this.plannedAt(project.startDate, project.endDate, today);
+    const plan = projectPlan(project, leaves, schedule);
+    const curve = this.curve(project.startDate, project.endDate, leaves, reports, plan.plannedAt);
+    const plannedToday = plan.plannedAt(dateOnly(this.now()));
 
     return {
       project: {
@@ -106,9 +87,15 @@ export class CostProgressUseCase {
       },
       summary: {
         progress: pct(progress),
-        plannedToday: pct(D(plannedToday)),
-        /** Aktual dikurangi rencana ideal hari ini; minus berarti terlambat. */
-        deviation: pct(progress.sub(D(plannedToday))),
+        plannedToday: pct(plannedToday),
+        /** Aktual dikurangi rencana hari ini; minus berarti tertinggal. */
+        deviation: pct(progress.sub(plannedToday)),
+        status: scheduleStatus(progress, plannedToday),
+        /** SCHEDULE = dari Schedule Timeline; IDEAL = kurva ideal karena jadwal belum lengkap. */
+        planSource: plan.source,
+        /** Pekerjaan bervolume, dan yang jadwalnya belum 100%. */
+        plannableCount: plan.itemCount,
+        incompleteCount: plan.incompleteCount,
         lastReportDate: reports.length ? dateOnly(reports[reports.length - 1]!.reportDate) : null,
         reportCount: reports.length,
         itemCount: leaves.length,
@@ -278,17 +265,17 @@ export class CostProgressUseCase {
     });
   }
 
-  private plannedAt(start: Date, end: Date, date: string) {
-    const span = end.getTime() - start.getTime();
-    if (span <= 0) return date >= dateOnly(end) ? 100 : 0;
-    return idealCurve((new Date(`${date}T00:00:00Z`).getTime() - start.getTime()) / span);
-  }
-
   /**
    * Titik kurva S dari tanggal mulai sampai selesai (diperpanjang sampai hari ini bila proyek terlambat).
    * Jarak titik minimal 7 hari dan paling banyak 120 titik; garis aktual berhenti di hari ini.
    */
-  private curve(start: Date, end: Date, leaves: Leaf[], reports: { wbsItemId: string; reportDate: Date; volume: Prisma.Decimal }[]) {
+  private curve(
+    start: Date,
+    end: Date,
+    leaves: Leaf[],
+    reports: { wbsItemId: string; reportDate: Date; volume: Prisma.Decimal }[],
+    plannedAt: (date: string) => Prisma.Decimal
+  ) {
     const today = dateOnly(this.now());
     const startTime = new Date(`${dateOnly(start)}T00:00:00Z`).getTime();
     const lastTime = Math.max(new Date(`${dateOnly(end)}T00:00:00Z`).getTime(), Math.min(new Date(`${today}T00:00:00Z`).getTime(), startTime + 3650 * DAY));
@@ -307,7 +294,7 @@ export class CostProgressUseCase {
       }
       return {
         date,
-        planned: Number(this.plannedAt(start, end, date).toFixed(2)),
+        planned: Number(plannedAt(date).toFixed(2)),
         actual: date <= today ? Number(projectProgress(leaves, done).toFixed(2)) : null,
       };
     });

@@ -141,6 +141,7 @@ model User {
   assignedCostProjectMembers    CostProjectMember[]       @relation("CostProjectMemberAssigner")
   selectedCostProjectCategories CostProjectCategory[]     @relation("CostProjectCategorySelector")
   createdCostWbsItems           CostWbsItem[]             @relation("CostWbsItemCreator")
+  updatedCostScheduleWeeks      CostScheduleWeek[]        @relation("CostScheduleWeekUpdater")
   createdCostTermins            CostTermin[]              @relation("CostTerminCreator")
   createdCostIns                CostIn[]                  @relation("CostInCreator")
   submittedCostOuts             CostOut[]                 @relation("CostOutSubmitter")
@@ -1690,11 +1691,29 @@ model CostWbsItem {
   allocations     CostTerminAllocation[]
   costOuts        CostOut[]
   progressReports CostProgressReport[]
+  scheduleWeeks   CostScheduleWeek[]
 
   @@index([projectId, parentId, sortOrder])
   @@index([parentId])
   @@index([createdById])
   @@map("cost_wbs_items")
+}
+
+/// Jadwal pekerjaan leaf: persentase volume yang direncanakan pada satu minggu (weekStart selalu Senin).
+model CostScheduleWeek {
+  id          String      @id @default(uuid()) @db.VarChar(36)
+  wbsItemId   String      @map("wbs_item_id") @db.VarChar(36)
+  weekStart   DateTime    @map("week_start") @db.Date
+  percent     Decimal     @default(0) @db.Decimal(5, 2)
+  updatedById String?     @map("updated_by_id") @db.VarChar(36)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.DateTime(6)
+  wbsItem     CostWbsItem @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+  updatedBy   User?       @relation("CostScheduleWeekUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([wbsItemId, weekStart])
+  @@index([updatedById])
+  @@map("cost_schedule_weeks")
 }
 
 /// RAB: harga per kategori CBS pada pekerjaan leaf.

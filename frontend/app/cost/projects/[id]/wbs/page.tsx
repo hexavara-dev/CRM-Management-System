@@ -713,7 +713,7 @@ export default function CostWbsPage() {
             if (parentId) window.setTimeout(() => openDraft(parentId), 250);
           }}
           title="Jadikan Pekerjaan Induk"
-          description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume dan harga yang sudah diisi (${formatRupiah(Number(confirmParent.total))}) akan dihapus saat sub-pekerjaan disimpan.` : ""}
+          description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume, harga (${formatRupiah(Number(confirmParent.total))}), dan jadwalnya akan dihapus saat sub-pekerjaan disimpan.` : ""}
           confirmLabel="Lanjutkan"
         />
         <ConfirmModal
@@ -724,7 +724,7 @@ export default function CostWbsPage() {
             setPendingDrop(null);
           }}
           title="Jadikan Pekerjaan Induk"
-          description={pendingDrop ? `"${pendingDrop.target.description}" akan menjadi induk "${pendingDrop.row.description}". Volume dan harga yang sudah diisi di sana (${formatRupiah(Number(pendingDrop.target.total))}) akan dihapus.` : ""}
+          description={pendingDrop ? `"${pendingDrop.target.description}" akan menjadi induk "${pendingDrop.row.description}". Volume, harga (${formatRupiah(Number(pendingDrop.target.total))}), dan jadwalnya akan dihapus.` : ""}
           confirmLabel="Pindahkan"
         />
         <ConfirmModal

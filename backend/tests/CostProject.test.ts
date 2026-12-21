@@ -29,6 +29,7 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costProjectCategory: { deleteMany: fn({}), createMany: fn({}), findMany: fn([]) },
     costCategory: { findMany: fn([]), count: fn(0) },
     costTermin: { createMany: fn({}) },
+    costScheduleWeek: { findMany: fn([]) },
     costWbsItem: { count: fn(0) },
     costIn: { count: fn(0) },
     costOut: { count: fn(0), groupBy: fn([]) },
@@ -46,6 +47,20 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
 }
 
 describe('CostProjectUseCase', () => {
+  it('blocks shrinking the project dates over scheduled weeks but allows extending them', async () => {
+    const { prisma, useCase } = setup();
+    prisma.costScheduleWeek.findMany.mockResolvedValue([{ wbsItemId: 'w-1' }, { wbsItemId: 'w-2' }]);
+    await expect(useCase.update(MANAGER, 'p-1', { startDate: new Date('2026-01-15') })).rejects.toThrow(/Conflict: 2 pekerjaan/);
+    // 15 Jan 2026 = Kamis; minggu yang dimulai Senin 12 Jan masih termasuk proyek.
+    expect(prisma.costScheduleWeek.findMany.mock.calls[0]![0].where).toEqual({
+      wbsItem: { projectId: 'p-1' },
+      OR: [{ weekStart: { lt: new Date('2026-01-12T00:00:00Z') } }, { weekStart: { gt: END } }],
+    });
+    expect(prisma.costProject.update).not.toHaveBeenCalled();
+    await useCase.update(MANAGER, 'p-1', { endDate: new Date('2026-12-31') });
+    expect(prisma.costProject.update).toHaveBeenCalledTimes(1);
+  });
+
   it('lists every company project for managers with search, status, pagination and a summary', async () => {
     const { prisma, useCase } = setup();
     prisma.costProject.count.mockResolvedValue(21);
