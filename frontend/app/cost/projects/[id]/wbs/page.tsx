@@ -242,8 +242,8 @@ export default function CostWbsPage() {
   };
   const draftRow = (
     <TableRow key="draft" className="bg-primary-surface/40">
-      <TableCell className="pl-6">
-        <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 16 }}>
+      <TableCell className="pl-6!">
+        <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 10 }}>
           <FileText className="size-4 shrink-0" /> <span className="whitespace-nowrap tabular-nums">{nextCode(draftParent)}</span>
         </div>
       </TableCell>
@@ -612,16 +612,17 @@ export default function CostWbsPage() {
                           </div>
                         ) : (
                           <div className="overflow-x-auto rounded-xl border border-neutral-border">
-                            <Table className="min-w-[640px] text-sm">
+                            {/* Lebar kolom tetap; sisa ruang untuk Work Item yang dipotong "..." sehingga tabel tidak perlu digeser */}
+                            <Table className="min-w-[760px] table-fixed text-sm [&_td]:px-2 [&_th]:px-2">
                               <TableHeader>
                                 <TableRow className="bg-neutral-surface whitespace-nowrap">
-                                  <TableHead className="w-24 pl-6">No.</TableHead>
-                                  <TableHead className="min-w-40">Work Item</TableHead>
-                                  <TableHead>Bobot</TableHead>
-                                  <TableHead>Volume</TableHead>
-                                  <TableHead>Harga satuan</TableHead>
-                                  <TableHead>Total biaya</TableHead>
-                                  {canManage && <TableHead className="w-20">Actions</TableHead>}
+                                  <TableHead className="w-[152px] pl-6!">No.</TableHead>
+                                  <TableHead>Work Item</TableHead>
+                                  <TableHead className="w-[68px]">Bobot</TableHead>
+                                  <TableHead className="w-[100px]">Volume</TableHead>
+                                  <TableHead className="w-[136px]">Harga satuan</TableHead>
+                                  <TableHead className="w-[144px]">Total biaya</TableHead>
+                                  {canManage && <TableHead className="w-12"><span className="sr-only">Aksi</span></TableHead>}
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -636,11 +637,11 @@ export default function CostWbsPage() {
                                       disabled={!draggable}
                                       className={cn("group", dragId === row.id && "opacity-40", dropHintClass(dropHint, row.id))}
                                     >
-                                      <TableCell className="relative pl-6">
+                                      <TableCell className="relative pl-6!">
                                         <span className="absolute top-1/2 left-0.5 -translate-y-1/2">
                                           <DragHandle id={row.id} label={row.description} disabled={!draggable} />
                                         </span>
-                                        <div className="flex items-center gap-1.5 text-ink-secondary tabular-nums" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 16 }}>
+                                        <div className="flex items-center gap-1.5 text-ink-secondary tabular-nums" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 10 }}>
                                           {row.isLeaf ? null : (
                                             <button
                                               type="button"
@@ -657,17 +658,17 @@ export default function CostWbsPage() {
                                         </div>
                                       </TableCell>
                                       <TableCell>
-                                        <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 12 }}>
-                                          <EditableText value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
+                                        <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 8 }}>
+                                          <EditableText truncate value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
                                           {addButton(row)}
                                         </div>
                                       </TableCell>
                                       <TableCell className="tabular-nums">{weight(row)}</TableCell>
-                                      <TableCell className="tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} />}</TableCell>
+                                      <TableCell className="tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} className="min-w-0" />}</TableCell>
                                       <TableCell className="whitespace-nowrap tabular-nums">
-                                        {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} />}
+                                        {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} className="min-w-0" />}
                                       </TableCell>
-                                      <TableCell className="whitespace-nowrap tabular-nums">{formatPrice(Number(row.total))}</TableCell>
+                                      <TableCell className="truncate tabular-nums" title={formatPrice(Number(row.total))}>{formatPrice(Number(row.total))}</TableCell>
                                       {canManage && (
                                         <TableCell>
                                           {deleteButton(row)}

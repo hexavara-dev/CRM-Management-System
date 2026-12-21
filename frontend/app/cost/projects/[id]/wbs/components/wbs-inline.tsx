@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { COST_CATEGORY_TYPE_LABEL } from "@/hooks/use-cost-master";
 import type { CostWbsCategory, CostWbsRow } from "@/hooks/use-cost-wbs";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function EditableText({
   onCancel,
   editable,
   autoEdit,
+  truncate,
   placeholder,
   className,
   inputClassName,
@@ -41,12 +43,16 @@ export function EditableText({
   onCancel?: () => void;
   editable: boolean;
   autoEdit?: boolean;
+  /** Satu baris dengan "..."; teks lengkap muncul di tooltip bila terpotong. */
+  truncate?: boolean;
   placeholder?: string;
   className?: string;
   inputClassName?: string;
 }) {
   const [editing, setEditing] = useState(!!autoEdit);
   const [text, setText] = useState(value);
+  const [tip, setTip] = useState(false);
+  const label = useRef<HTMLSpanElement>(null);
   const done = useRef(false);
 
   const start = () => {
@@ -76,16 +82,24 @@ export function EditableText({
   };
 
   if (!editing) {
-    return (
+    const content = (
       <span
+        ref={label}
         role={editable ? "button" : undefined}
         tabIndex={editable ? 0 : undefined}
         onClick={start}
         onKeyDown={(event) => (event.key === "Enter" || event.key === "F2") && start()}
-        className={cn("break-words", editable && CELL, className)}
+        className={cn(truncate ? "block min-w-0 truncate" : "break-words", editable && CELL, className)}
       >
         {value || <span className="text-ink-subtle">{placeholder}</span>}
       </span>
+    );
+    if (!truncate) return content;
+    return (
+      <Tooltip open={tip} onOpenChange={(open) => setTip(open && !!label.current && label.current.scrollWidth > label.current.clientWidth)}>
+        <TooltipTrigger asChild>{content}</TooltipTrigger>
+        <TooltipContent className="break-words">{value}</TooltipContent>
+      </Tooltip>
     );
   }
   return (
@@ -117,10 +131,12 @@ export function VolumeCell({
   row,
   editable,
   onSave,
+  className,
 }: {
   row: CostWbsRow;
   editable: boolean;
   onSave: (input: { volume: number; unit: string | null }) => Promise<unknown>;
+  className?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [volume, setVolume] = useState("");
@@ -152,8 +168,8 @@ export function VolumeCell({
 
   if (!editing) {
     return (
-      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined)}>
-        {formatVolume(row)}
+      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined, className)}>
+        <span className="truncate" title={formatVolume(row)}>{formatVolume(row)}</span>
       </span>
     );
   }
@@ -166,7 +182,8 @@ export function VolumeCell({
   return (
     <div
       ref={box}
-      className="flex w-56 gap-1"
+      // Lebih lebar dari kolomnya: tampil di atas kolom sebelahnya selama diedit.
+      className="relative z-10 flex w-56 gap-1 bg-white"
       // Simpan saat fokus keluar dari input dan dropdown satuan (dropdown dirender di portal).
       onBlur={(event) => {
         const next = event.relatedTarget as HTMLElement | null;
@@ -195,11 +212,13 @@ export function PriceCell({
   categories,
   editable,
   onSave,
+  className,
 }: {
   row: CostWbsRow;
   categories: CostWbsCategory[];
   editable: boolean;
   onSave: (costs: { categoryId: string; unitCost: number }[]) => Promise<unknown>;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -240,8 +259,8 @@ export function PriceCell({
   return (
     <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4")}>
-          {label}
+        <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4", className)}>
+          <span className="truncate" title={row.costs.length ? formatPrice(sum) : undefined}>{label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
