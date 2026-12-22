@@ -71,11 +71,9 @@ function SummaryCard({
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-sm text-ink-secondary" title={label}>{label}</p>
-        <p className={cn("truncate text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")}>
-          {value}
-        </p>
-        <p className={cn("truncate text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")} title={hint}>{hint}</p>
+        <TruncateTip text={label} className="text-sm text-ink-secondary" />
+        <TruncateTip text={value} className={cn("text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")} />
+        <TruncateTip text={hint} className={cn("text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")} />
       </div>
     </div>
   );
@@ -613,15 +611,15 @@ export default function CostWbsPage() {
                         ) : (
                           <div className="overflow-x-auto rounded-xl border border-neutral-border">
                             {/* Lebar kolom tetap; sisa ruang untuk Work Item yang dipotong "..." sehingga tabel tidak perlu digeser */}
-                            <Table className="min-w-[760px] table-fixed text-sm [&_td]:px-2 [&_th]:px-2">
+                            <Table className="min-w-[760px] text-sm [&_td]:px-2 [&_th]:px-2">
                               <TableHeader>
                                 <TableRow className="bg-neutral-surface whitespace-nowrap">
                                   <TableHead className="w-[152px] pl-6!">No.</TableHead>
-                                  <TableHead>Work Item</TableHead>
-                                  <TableHead className="w-[68px]">Bobot</TableHead>
-                                  <TableHead className="w-[100px]">Volume</TableHead>
-                                  <TableHead className="w-[136px]">Harga satuan</TableHead>
-                                  <TableHead className="w-[144px]">Total biaya</TableHead>
+                                  <TableHead className="w-full">Work Item</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Bobot</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Volume</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Harga satuan</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Total biaya</TableHead>
                                   {canManage && <TableHead className="w-12"><span className="sr-only">Aksi</span></TableHead>}
                                 </TableRow>
                               </TableHeader>
@@ -657,16 +655,16 @@ export default function CostWbsPage() {
                                           {row.code}
                                         </div>
                                       </TableCell>
-                                      <TableCell>
+                                      <TableCell className="max-w-0">
                                         <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 8 }}>
                                           <EditableText truncate value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
                                           {addButton(row)}
                                         </div>
                                       </TableCell>
-                                      <TableCell className="tabular-nums">{weight(row)}</TableCell>
-                                      <TableCell className="tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} className="min-w-0" />}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{weight(row)}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} />}</TableCell>
                                       <TableCell className="whitespace-nowrap tabular-nums">
-                                        {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} className="min-w-0" />}
+                                        {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} />}
                                       </TableCell>
                                       <TableCell className="tabular-nums">
                                         <TruncateTip text={formatPrice(Number(row.total))} />

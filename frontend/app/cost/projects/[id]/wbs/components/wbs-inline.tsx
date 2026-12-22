@@ -191,7 +191,10 @@ export function VolumeCell({
         finish(true);
       }}
     >
-      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => setVolume(clampDecimals(event.target.value, 3))} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
+      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => {
+          const next = clampDecimals(event.target.value, 3);
+          if (Number(next) <= MAX_VOLUME) setVolume(next);
+        }} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
       <SearchableSelect
         value={unit || undefined}
         onChange={(next) => setUnit(next ?? "")}
@@ -221,6 +224,10 @@ export function TruncateTip({ text, className }: { text: string; className?: str
     </Tooltip>
   );
 }
+
+/** Batas nilai sesuai validasi backend; ketikan yang melebihinya diabaikan. */
+const MAX_VOLUME = 999_999_999_999;
+const MAX_PRICE = 999_999_999_999_999;
 
 /** Potong angka di belakang koma agar sesuai batas desimal di database. */
 function clampDecimals(text: string, places: number) {
@@ -302,7 +309,7 @@ export function PriceCell({
                 <RupiahInput
                   decimals={2}
                   value={values[category.id] ?? ""}
-                  onValueChange={(digits) => setValues((current) => ({ ...current, [category.id]: digits }))}
+                  onValueChange={(digits) => Number(digits) <= MAX_PRICE && setValues((current) => ({ ...current, [category.id]: digits }))}
                   onKeyDown={(event) => event.key === "Enter" && save()}
                   leading={<span className="text-ink-muted">Rp</span>}
                   className="h-9"
