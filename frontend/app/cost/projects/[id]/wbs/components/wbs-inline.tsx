@@ -154,7 +154,7 @@ export function VolumeCell({
   const finish = async (save: boolean) => {
     if (done.current) return;
     done.current = true;
-    const nextVolume = volume === "" ? 0 : Number(volume);
+    const nextVolume = volume === "" ? 0 : Math.round(Number(volume) * 1000) / 1000;
     const nextUnit = unit.trim() || null;
     if (save && Number.isFinite(nextVolume) && nextVolume >= 0 && (nextVolume !== Number(row.volume) || nextUnit !== (row.unit ?? null))) {
       try {
@@ -169,7 +169,7 @@ export function VolumeCell({
   if (!editing) {
     return (
       <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined, className)}>
-        <span className="truncate" title={formatVolume(row)}>{formatVolume(row)}</span>
+        <TruncateTip text={formatVolume(row)} />
       </span>
     );
   }
@@ -191,7 +191,7 @@ export function VolumeCell({
         finish(true);
       }}
     >
-      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => setVolume(event.target.value)} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
+      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => setVolume(clampDecimals(event.target.value, 3))} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
       <SearchableSelect
         value={unit || undefined}
         onChange={(next) => setUnit(next ?? "")}
@@ -204,6 +204,28 @@ export function VolumeCell({
       />
     </div>
   );
+}
+
+/** Teks satu baris terpotong "..."; tooltip hanya muncul bila teksnya memang terpotong. */
+export function TruncateTip({ text, className }: { text: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && !!ref.current && ref.current.scrollWidth > ref.current.clientWidth)}>
+      <TooltipTrigger asChild>
+        <span ref={ref} className={cn("block min-w-0 truncate", className)}>
+          {text}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="break-words">{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Potong angka di belakang koma agar sesuai batas desimal di database. */
+function clampDecimals(text: string, places: number) {
+  const [int, frac] = text.split(".");
+  return frac === undefined ? text : `${int}.${frac.slice(0, places)}`;
 }
 
 /** Harga satuan = jumlah harga per kategori CBS; diubah lewat popover per kategori. */
@@ -246,7 +268,7 @@ export function PriceCell({
       await onSave(
         Object.entries(values)
           .filter(([, value]) => Number(value) > 0)
-          .map(([categoryId, value]) => ({ categoryId, unitCost: Number(value) })),
+          .map(([categoryId, value]) => ({ categoryId, unitCost: Math.round(Number(value) * 100) / 100 })),
       );
       setOpen(false);
     } catch {
@@ -260,7 +282,7 @@ export function PriceCell({
     <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger asChild>
         <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4", className)}>
-          <span className="truncate" title={row.costs.length ? formatPrice(sum) : undefined}>{label}</span>
+          {row.costs.length ? <TruncateTip text={formatPrice(sum)} /> : label}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">

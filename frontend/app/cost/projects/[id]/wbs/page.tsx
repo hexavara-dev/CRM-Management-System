@@ -48,7 +48,7 @@ import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { EditableText, formatPrice, formatVolume, PriceCell, VolumeCell } from "./components/wbs-inline";
+import { EditableText, formatPrice, formatVolume, PriceCell, TruncateTip, VolumeCell } from "./components/wbs-inline";
 import { DragHandle, dropHintClass, dropModeOf, DropBox, DropTableRow, ROOT_DROP_ID, type DropHint } from "./components/wbs-dnd";
 
 function SummaryCard({
@@ -489,7 +489,7 @@ export default function CostWbsPage() {
                             <Folder className="size-4 shrink-0" />
                             <span className={cn("shrink-0 text-sm tabular-nums", active ? "text-primary" : "text-ink-secondary")}>{row.code}</span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium" title={row.description}>{row.description}</span>
+                              <TruncateTip text={row.description} className="text-sm font-medium" />
                               {row.parentId && <span className="block truncate text-xs text-ink-muted">{byCode.get(row.parentId)?.description}</span>}
                             </span>
                             <ChevronRight className="size-4 shrink-0 text-ink-muted" />
@@ -668,7 +668,9 @@ export default function CostWbsPage() {
                                       <TableCell className="whitespace-nowrap tabular-nums">
                                         {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} className="min-w-0" />}
                                       </TableCell>
-                                      <TableCell className="truncate tabular-nums" title={formatPrice(Number(row.total))}>{formatPrice(Number(row.total))}</TableCell>
+                                      <TableCell className="tabular-nums">
+                                        <TruncateTip text={formatPrice(Number(row.total))} />
+                                      </TableCell>
                                       {canManage && (
                                         <TableCell>
                                           {deleteButton(row)}
