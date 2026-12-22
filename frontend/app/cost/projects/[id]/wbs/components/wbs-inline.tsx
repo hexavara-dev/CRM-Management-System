@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { HighlightText } from "@/components/ui/highlight-text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { COST_CATEGORY_TYPE_LABEL } from "@/hooks/use-cost-master";
 import type { CostWbsCategory, CostWbsRow } from "@/hooks/use-cost-wbs";
@@ -33,6 +34,7 @@ export function EditableText({
   editable,
   autoEdit,
   truncate,
+  highlight,
   placeholder,
   className,
   inputClassName,
@@ -45,6 +47,8 @@ export function EditableText({
   autoEdit?: boolean;
   /** Satu baris dengan "..."; teks lengkap muncul di tooltip bila terpotong. */
   truncate?: boolean;
+  /** Kata pencarian yang ditandai kuning saat tidak diedit. */
+  highlight?: string;
   placeholder?: string;
   className?: string;
   inputClassName?: string;
@@ -91,7 +95,7 @@ export function EditableText({
         onKeyDown={(event) => (event.key === "Enter" || event.key === "F2") && start()}
         className={cn(truncate ? "block min-w-0 truncate" : "break-words", editable && CELL, className)}
       >
-        {value || <span className="text-ink-subtle">{placeholder}</span>}
+        {value ? <HighlightText text={value} query={highlight} /> : <span className="text-ink-subtle">{placeholder}</span>}
       </span>
     );
     if (!truncate) return content;
@@ -210,14 +214,14 @@ export function VolumeCell({
 }
 
 /** Teks satu baris terpotong "..."; tooltip hanya muncul bila teksnya memang terpotong. */
-export function TruncateTip({ text, className }: { text: string; className?: string }) {
+export function TruncateTip({ text, className, highlight }: { text: string; className?: string; highlight?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <Tooltip open={open} onOpenChange={(next) => setOpen(next && !!ref.current && ref.current.scrollWidth > ref.current.clientWidth)}>
       <TooltipTrigger asChild>
         <span ref={ref} className={cn("block min-w-0 truncate", className)}>
-          {text}
+          <HighlightText text={text} query={highlight} />
         </span>
       </TooltipTrigger>
       <TooltipContent className="break-words">{text}</TooltipContent>

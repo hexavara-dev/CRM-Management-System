@@ -3,11 +3,14 @@
 import { ChevronDown, ChevronRight, CircleCheck, FileText, FolderOpen, TriangleAlert } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ExpandCollapseToggle } from "@/components/ui/expand-collapse-toggle";
+import { HighlightText } from "@/components/ui/highlight-text";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CostScheduleItem } from "@/hooks/use-cost-schedule";
 import { cn } from "@/lib/utils";
 import { type Column, EMPTY_PLAN, formatPercent, type Period, type Plan, type Plans, sumPlan, type View } from "./schedule-plan";
 
-const COLUMN_WIDTH: Record<Period, number> = { week: 116, month: 96 };
+const COLUMN_WIDTH: Record<Period, number> = { week: 96, month: 96 };
 const ROW_HEIGHT = 48;
 /** Kolom cadangan di luar layar; jangkauan digeser per kelipatan ini agar tidak merender ulang setiap piksel. */
 const OVERSCAN = 4;
@@ -105,6 +108,8 @@ type RowProps = {
   offset: number;
   /** Petunjuk "klik di sini" pada kolom pertama yang terlihat. */
   hint: boolean;
+  /** Kata pencarian; ditandai kuning pada kode dan nama pekerjaan. */
+  query: string;
   onCollapse: (id: string) => void;
   onToggle: (id: string, weeks: string[]) => void;
   onFill: (id: string, weeks: string[], percent: number) => void;
@@ -122,6 +127,7 @@ const ScheduleRow = memo(function ScheduleRow({
   view,
   offset,
   hint,
+  query,
   onCollapse,
   onToggle,
   onFill,
@@ -149,12 +155,14 @@ const ScheduleRow = memo(function ScheduleRow({
               <FolderOpen className="size-4 text-primary" />
             </button>
           )}
-          <span className="whitespace-nowrap tabular-nums">{item.code}</span>
+          <span className="whitespace-nowrap tabular-nums">
+            <HighlightText text={item.code} query={query} />
+          </span>
         </div>
       </td>
       <td className={cn("sticky z-10 bg-white px-3", border)} style={{ left: layout.code }}>
         <p className={cn("line-clamp-2 leading-tight text-ink", isGroup && "font-semibold")} title={item.description}>
-          {item.description}
+          <HighlightText text={item.description} query={query} />
         </p>
       </td>
       <td
@@ -178,7 +186,7 @@ const ScheduleRow = memo(function ScheduleRow({
                   value={value}
                   max={max}
                   index={offset + index}
-                  label={`Persentase ${item.code} ${item.description}, ${column.label} ${column.year}`}
+                  label={`Persentase ${item.code} ${item.description}, ${column.label} ${column.group}`}
                   onCommit={(percent) => onFill(item.id, column.weeks, percent)}
                 />
               </td>
@@ -202,7 +210,7 @@ const ScheduleRow = memo(function ScheduleRow({
             <button
               type="button"
               aria-pressed={full ? true : planned > 0 ? "mixed" : false}
-              aria-label={`${item.code} ${item.description}, ${column.label} ${column.year}`}
+              aria-label={`${item.code} ${item.description}, ${column.label} ${column.group}`}
               className={cn(
                 "block w-full cursor-pointer px-2 text-left text-[11px] leading-tight text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-pressed",
                 planned ? "hover:bg-white/25" : "hover:bg-primary-surface",
@@ -251,7 +259,9 @@ export function ScheduleTable({
   editing,
   showHint,
   collapsed,
+  query,
   onCollapse,
+  onCollapseAll,
   onToggle,
   onFill,
 }: {
@@ -265,7 +275,10 @@ export function ScheduleTable({
   editing: boolean;
   showHint: boolean;
   collapsed: Set<string>;
+  query: string;
   onCollapse: (id: string) => void;
+  /** true = tutup semua induk, false = buka semua. */
+  onCollapseAll: (all: boolean) => void;
   onToggle: (id: string, weeks: string[]) => void;
   onFill: (id: string, weeks: string[], percent: number) => void;
 }) {
@@ -320,11 +333,11 @@ export function ScheduleTable({
     onScroll();
   }, [ready, period]);
 
-  const years: { year: string; span: number }[] = [];
+  const groups: { group: string; span: number }[] = [];
   for (const column of visible) {
-    const last = years.at(-1);
-    if (last?.year === column.year) last.span++;
-    else years.push({ year: column.year, span: 1 });
+    const last = groups.at(-1);
+    if (last?.group === column.group) last.span++;
+    else groups.push({ group: column.group, span: 1 });
   }
   const firstLeaf = showHint ? items.find((item) => item.isLeaf)?.id : undefined;
   const head = "border-b border-neutral-border bg-neutral-surface font-medium text-ink-secondary";
@@ -351,13 +364,15 @@ export function ScheduleTable({
         </colgroup>
         <thead>
           <tr className="h-10">
-            <th colSpan={layout.pinned ? 3 : 2} aria-hidden="true" className={cn("sticky top-0 left-0 z-30 border-r", head)} />
+            <th colSpan={layout.pinned ? 3 : 2} className={cn("sticky top-0 left-0 z-30 border-r px-2 text-left", head)}>
+              <ExpandCollapseToggle onChange={onCollapseAll} disabled={!!query} />
+            </th>
             {!layout.pinned && <th aria-hidden="true" className={cn("sticky top-0 z-20 border-r", head)} />}
             {start > 0 && <th aria-hidden="true" className={cn("sticky top-0 z-20", head)} />}
-            {years.map(({ year, span }) => (
-              <th key={year} colSpan={span} className={cn("sticky top-0 z-20 border-r text-left", head)}>
+            {groups.map(({ group, span }) => (
+              <th key={group} colSpan={span} className={cn("sticky top-0 z-20 border-r text-left", head)}>
                 <span className="sticky inline-block px-3" style={{ left: stickyWidth }}>
-                  {year}
+                  {group}
                 </span>
               </th>
             ))}
@@ -384,7 +399,12 @@ export function ScheduleTable({
                   aria-current={current ? "date" : undefined}
                   className={cn("sticky top-10 z-20 border-r px-1 text-center text-xs whitespace-nowrap", head, current && "bg-primary-surface font-semibold text-primary")}
                 >
-                  {column.label}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="block cursor-default">{column.label}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>{column.range}</TooltipContent>
+                  </Tooltip>
                 </th>
               );
             })}
@@ -408,6 +428,7 @@ export function ScheduleTable({
                 view={view}
                 offset={start}
                 hint={item.id === firstLeaf}
+                query={query}
                 onCollapse={onCollapse}
                 onToggle={onToggle}
                 onFill={onFill}

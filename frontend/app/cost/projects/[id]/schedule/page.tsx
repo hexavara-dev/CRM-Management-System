@@ -323,7 +323,9 @@ export default function CostSchedulePage() {
                       editing={!!draft}
                       showHint={!!draft && emptySchedule}
                       collapsed={query ? NO_COLLAPSE : collapsed}
+                      query={query}
                       onCollapse={toggleCollapse}
+                      onCollapseAll={(all) => setCollapsed(all ? new Set(items.filter((item) => !item.isLeaf).map((item) => item.id)) : new Set())}
                       onToggle={toggleWeeks}
                       onFill={fillWeeks}
                     />

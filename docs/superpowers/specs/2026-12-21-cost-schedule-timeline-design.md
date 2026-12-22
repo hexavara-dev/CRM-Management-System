@@ -23,9 +23,10 @@ Ditunda (belum ada di mockup):
 
 - **Satu data, empat tampilan.** Yang disimpan hanya persentase per pekerjaan per minggu. Gantt Chart, Presentase, dan
   Bulanan adalah cara lain membaca dan mengisi data yang sama.
-- **Minggu** = Senin–Minggu, dikenali dari tanggal Seninnya. Minggu pertama dan terakhir dipotong mengikuti tanggal
-  proyek. Contoh: proyek mulai Rabu 14 Jan → kolom pertama "14–18 Jan".
-- **Bulan sebuah minggu** = bulan dari hari pertama minggu itu setelah dipotong. Minggu 26 Jan – 1 Feb masuk Januari.
+- **Minggu** = minggu kalender per bulan: Senin–Minggu, dipotong di pergantian bulan, sehingga sebulan berisi 4–6
+  minggu dan tidak ada minggu lintas bulan. Dikenali dari tanggal awalnya (Senin, atau tanggal 1 bila bulan dimulai
+  di tengah minggu). Kolom diberi label Minggu 1, Minggu 2, … per bulan; tanggalnya tampil di tooltip. Minggu pertama dan terakhir
+  juga dipotong tanggal proyek. Contoh Desember 2026: M1 1–6, M2 7–13, M3 14–20, M4 21–27, M5 28–31.
 - **Terjadwal** = pekerjaan punya baris di minggu itu, termasuk yang persentasenya masih 0%.
 - **Planned start/finish** pekerjaan = awal minggu terjadwal pertama dan akhir minggu terjadwal terakhir. Jeda di tengah boleh.
 - **Total** pekerjaan = jumlah persentasenya. Boleh kurang dari 100% (ditandai kuning), tidak boleh lebih.
@@ -35,7 +36,7 @@ Ditunda (belum ada di mockup):
 
 `cost_schedule_weeks`
 - `id`, `wbs_item_id` → `cost_wbs_items` (Cascade)
-- `week_start` (Date, selalu Senin), `percent` Decimal(5,2), 0–100
+- `week_start` (Date, Senin atau tanggal 1 bulan), `percent` Decimal(5,2), 0–100
 - `updated_by_id` → `users` (SetNull), `created_at`, `updated_at`
 - Unik `(wbs_item_id, week_start)`; index `updated_by_id`
 

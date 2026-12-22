@@ -7,8 +7,10 @@ import { hasPermission } from "@/lib/permissions";
 
 /** Jadwal pekerjaan WBS per minggu (/api/cost/projects/:id/schedule). Tanggal berupa YYYY-MM-DD. */
 export interface CostScheduleWeek {
-  /** Senin; kunci penyimpanan. */
+  /** Awal minggu kalender: Senin, atau tanggal 1 bila bulan dimulai di tengah minggu. Kunci penyimpanan. */
   weekStart: string;
+  /** Minggu ke-berapa di bulannya (1 = minggu yang memuat tanggal 1). */
+  index: number;
   /** Awal dan akhir minggu setelah dipotong tanggal proyek. */
   start: string;
   end: string;

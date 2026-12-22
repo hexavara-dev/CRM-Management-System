@@ -1,13 +1,14 @@
 import type { CostScheduleItem, CostScheduleWeek } from "@/hooks/use-cost-schedule";
 
-/** Jadwal satu pekerjaan: Senin → persentase volume. Minggu 0% tetap terhitung terjadwal. */
+/** Jadwal satu pekerjaan: awal minggu → persentase volume. Minggu 0% tetap terhitung terjadwal. */
 export type Plan = Record<string, number>;
 export type Plans = Record<string, Plan>;
 export type Period = "week" | "month";
 export type View = "gantt" | "percent";
 
 /** Satu kolom waktu; kolom bulan memuat beberapa minggu. */
-export type Column = { key: string; label: string; year: string; start: string; end: string; weeks: string[] };
+/** `group` = judul baris atas (bulan pada tampilan mingguan, tahun pada tampilan bulanan); `range` = tanggal untuk tooltip. */
+export type Column = { key: string; label: string; group: string; range: string; start: string; end: string; weeks: string[] };
 
 export const EMPTY_PLAN: Plan = {};
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -21,7 +22,7 @@ export const formatPercent = (value: number | string) => `${Number(value).toLoca
 /** Jumlah persentase pada minggu tertentu (default semua minggu), dibulatkan 2 desimal. */
 export const sumPlan = (plan: Plan, weeks: string[] = Object.keys(plan)) => Math.round(weeks.reduce((sum, week) => sum + (plan[week] ?? 0), 0) * 100) / 100;
 
-function weekLabel({ start, end }: CostScheduleWeek) {
+function rangeLabel(start: string, end: string) {
   if (start === end) return `${dayOf(start)} ${monthOf(start)}`;
   if (start.slice(0, 7) === end.slice(0, 7)) return `${dayOf(start)}–${dayOf(end)} ${monthOf(end)}`;
   return `${dayOf(start)} ${monthOf(start)} – ${dayOf(end)} ${monthOf(end)}`;
@@ -29,7 +30,15 @@ function weekLabel({ start, end }: CostScheduleWeek) {
 
 export function buildColumns(weeks: CostScheduleWeek[], period: Period): Column[] {
   if (period === "week") {
-    return weeks.map((week) => ({ key: week.weekStart, label: weekLabel(week), year: week.start.slice(0, 4), start: week.start, end: week.end, weeks: [week.weekStart] }));
+    return weeks.map((week) => ({
+      key: week.weekStart,
+      label: `Minggu ${week.index}`,
+      group: `${monthOf(week.start)} ${week.start.slice(0, 4)}`,
+      range: rangeLabel(week.start, week.end),
+      start: week.start,
+      end: week.end,
+      weeks: [week.weekStart],
+    }));
   }
   const columns: Column[] = [];
   for (const week of weeks) {
@@ -37,8 +46,9 @@ export function buildColumns(weeks: CostScheduleWeek[], period: Period): Column[
     if (last?.key === week.month) {
       last.weeks.push(week.weekStart);
       last.end = week.end;
+      last.range = rangeLabel(last.start, week.end);
     } else {
-      columns.push({ key: week.month, label: monthOf(week.start), year: week.month.slice(0, 4), start: week.start, end: week.end, weeks: [week.weekStart] });
+      columns.push({ key: week.month, label: monthOf(week.start), group: week.month.slice(0, 4), range: rangeLabel(week.start, week.end), start: week.start, end: week.end, weeks: [week.weekStart] });
     }
   }
   return columns;

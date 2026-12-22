@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { validateCostSchedule } from '../src/presentation/validation/costSchedule.js';
 import { CostScheduleUseCase } from '../src/usecases/cost/CostScheduleUseCase.js';
 import type { CostWbsActor } from '../src/usecases/cost/CostWbsUseCase.js';
-import { mondayOf, plannedPercentAt, projectPlan, scheduleStatus, scheduleWeeks } from '../src/usecases/cost/costSchedule.js';
+import { mondayOf, plannedPercentAt, projectPlan, scheduleStatus, scheduleWeeks, weekStartOf } from '../src/usecases/cost/costSchedule.js';
 
 type Mock = jest.Mock<(...args: any[]) => any>;
 const fn = (value?: unknown): Mock => jest.fn<(...args: any[]) => any>().mockResolvedValue(value);
@@ -40,18 +40,25 @@ function setup(over: { project?: unknown; rows?: unknown[]; found?: unknown[] } 
 }
 
 describe('schedule math', () => {
-  it('builds Monday weeks clipped to the project dates and puts each week in the month it starts', () => {
-    expect(mondayOf('2026-01-12')).toBe('2026-01-12');
+  it('builds calendar weeks split at month boundaries and clipped to the project dates', () => {
     expect(mondayOf('2026-01-18')).toBe('2026-01-12');
+    // Senin 29 Des 2025, tapi minggu dipotong di tanggal 1.
+    expect(weekStartOf('2026-01-03')).toBe('2026-01-01');
+    expect(weekStartOf('2026-01-15')).toBe('2026-01-12');
     expect(scheduleWeeks('2026-01-14', '2026-02-10')).toEqual([
-      { weekStart: '2026-01-12', start: '2026-01-14', end: '2026-01-18', month: '2026-01' },
-      { weekStart: '2026-01-19', start: '2026-01-19', end: '2026-01-25', month: '2026-01' },
-      { weekStart: '2026-01-26', start: '2026-01-26', end: '2026-02-01', month: '2026-01' },
-      { weekStart: '2026-02-02', start: '2026-02-02', end: '2026-02-08', month: '2026-02' },
-      { weekStart: '2026-02-09', start: '2026-02-09', end: '2026-02-10', month: '2026-02' },
+      { weekStart: '2026-01-12', index: 3, start: '2026-01-14', end: '2026-01-18', month: '2026-01' },
+      { weekStart: '2026-01-19', index: 4, start: '2026-01-19', end: '2026-01-25', month: '2026-01' },
+      { weekStart: '2026-01-26', index: 5, start: '2026-01-26', end: '2026-01-31', month: '2026-01' },
+      // 1 Feb 2026 hari Minggu: minggu ke-1 hanya satu hari.
+      { weekStart: '2026-02-01', index: 1, start: '2026-02-01', end: '2026-02-01', month: '2026-02' },
+      { weekStart: '2026-02-02', index: 2, start: '2026-02-02', end: '2026-02-08', month: '2026-02' },
+      { weekStart: '2026-02-09', index: 3, start: '2026-02-09', end: '2026-02-10', month: '2026-02' },
     ]);
-    // Senin 29 Des 2025, tapi proyek baru mulai 1 Jan 2026.
-    expect(scheduleWeeks('2026-01-01', '2026-01-04')).toEqual([{ weekStart: '2025-12-29', start: '2026-01-01', end: '2026-01-04', month: '2026-01' }]);
+    expect(scheduleWeeks('2026-01-01', '2026-01-04')).toEqual([{ weekStart: '2026-01-01', index: 1, start: '2026-01-01', end: '2026-01-04', month: '2026-01' }]);
+    // Desember 2026 punya 5 minggu, minggu ke-5 hanya 28–31 Des.
+    expect(scheduleWeeks('2026-12-01', '2026-12-31').map((week) => [week.index, week.start, week.end])).toEqual([
+      [1, '2026-12-01', '2026-12-06'], [2, '2026-12-07', '2026-12-13'], [3, '2026-12-14', '2026-12-20'], [4, '2026-12-21', '2026-12-27'], [5, '2026-12-28', '2026-12-31'],
+    ]);
   });
 
   it('prorates the running week by its clipped days', () => {
@@ -88,7 +95,7 @@ describe('CostScheduleUseCase', () => {
     const { useCase } = setup({ rows: [row('g', '2026-01-12', '100.00'), row('u', '2026-01-19', '60.00'), row('u', '2026-02-02', '40.00')] });
     const result = await useCase.overview(PM, 'p-1');
     expect(result.project).toEqual({ id: 'p-1', name: 'Gudang', startDate: '2026-01-14', endDate: '2026-02-10' });
-    expect(result.weeks).toHaveLength(5);
+    expect(result.weeks).toHaveLength(6);
     expect(result.items.map((item) => [item.code, item.isLeaf, item.weeks])).toEqual([
       ['1', false, []],
       ['1.1', true, [{ weekStart: '2026-01-12', percent: 100 }]],

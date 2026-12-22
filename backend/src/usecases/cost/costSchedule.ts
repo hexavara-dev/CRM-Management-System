@@ -4,12 +4,14 @@ import { idealPlannedAt, type ProgressLeaf } from './costProgressMath.js';
 /** Perhitungan Schedule Timeline. Semua tanggal berupa YYYY-MM-DD (UTC) agar tidak bergeser zona waktu. */
 
 export type ScheduleWeek = {
-  /** Senin; kunci penyimpanan. */
+  /** Awal minggu kalender: Senin, atau tanggal 1 bila bulan dimulai di tengah minggu. Kunci penyimpanan. */
   weekStart: string;
+  /** Minggu ke-berapa di bulannya (1 = minggu yang memuat tanggal 1). */
+  index: number;
   /** Awal dan akhir minggu setelah dipotong tanggal proyek. */
   start: string;
   end: string;
-  /** Bulan (YYYY-MM) dari hari pertama minggu setelah dipotong. */
+  /** Bulan (YYYY-MM); minggu tidak pernah melewati pergantian bulan. */
   month: string;
 };
 export type SchedulePlan = { weekStart: string; percent: Prisma.Decimal | string | number };
@@ -25,19 +27,41 @@ const toDate = (value: number) => new Date(value).toISOString().slice(0, 10);
 
 export const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
 
+const weekday = (date: string) => (new Date(time(date)).getUTCDay() + 6) % 7;
+const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
+const lastOfMonth = (date: string) => {
+  const value = new Date(time(firstOfMonth(date)));
+  return toDate(Date.UTC(value.getUTCFullYear(), value.getUTCMonth() + 1, 0));
+};
+
 /** Senin dari minggu yang memuat tanggal ini. */
 export function mondayOf(date: string) {
-  const day = (new Date(time(date)).getUTCDay() + 6) % 7;
-  return toDate(time(date) - day * DAY);
+  return toDate(time(date) - weekday(date) * DAY);
 }
 
-/** Minggu Senin–Minggu sepanjang proyek; minggu pertama dan terakhir dipotong tanggal proyek. */
+/** Awal minggu kalender per bulan yang memuat tanggal ini: Senin, tetapi tidak sebelum tanggal 1 bulannya. */
+export function weekStartOf(date: string) {
+  const monday = mondayOf(date);
+  const first = firstOfMonth(date);
+  return monday < first ? first : monday;
+}
+
+/** Minggu ke-berapa di bulannya; minggu ke-1 memuat tanggal 1. */
+const weekIndex = (weekStart: string) => Math.floor((Number(weekStart.slice(8)) - 1 + weekday(firstOfMonth(weekStart))) / 7) + 1;
+
+/**
+ * Minggu kalender sepanjang proyek: Senin–Minggu, dipotong di pergantian bulan sehingga sebulan berisi 4–6 minggu.
+ * Minggu pertama dan terakhir juga dipotong tanggal proyek.
+ */
 export function scheduleWeeks(projectStart: string, projectEnd: string): ScheduleWeek[] {
   const weeks: ScheduleWeek[] = [];
-  for (let monday = time(mondayOf(projectStart)); monday <= time(projectEnd); monday += 7 * DAY) {
-    const start = toDate(Math.max(monday, time(projectStart)));
-    const end = toDate(Math.min(monday + 6 * DAY, time(projectEnd)));
-    weeks.push({ weekStart: toDate(monday), start, end, month: start.slice(0, 7) });
+  for (let weekStart = weekStartOf(projectStart); weekStart <= projectEnd; ) {
+    const sunday = toDate(time(weekStart) + (6 - weekday(weekStart)) * DAY);
+    const weekEnd = [sunday, lastOfMonth(weekStart)].sort()[0]!;
+    const start = weekStart < projectStart ? projectStart : weekStart;
+    const end = weekEnd > projectEnd ? projectEnd : weekEnd;
+    weeks.push({ weekStart, index: weekIndex(weekStart), start, end, month: weekStart.slice(0, 7) });
+    weekStart = toDate(time(weekEnd) + DAY);
   }
   return weeks;
 }

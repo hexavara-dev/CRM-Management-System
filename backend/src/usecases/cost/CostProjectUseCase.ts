@@ -1,7 +1,7 @@
 import type { CostBudgetType, CostProjectStatus, Prisma, PrismaClient } from '@prisma/client';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { COST_ONLY_ROLES } from '../auth/defaultRolePermissions.js';
-import { dateOnly, mondayOf } from './costSchedule.js';
+import { dateOnly, weekStartOf } from './costSchedule.js';
 
 export type CostProjectInput = {
   name?: string;
@@ -215,7 +215,7 @@ export class CostProjectUseCase {
     const outside = await this.prisma.costScheduleWeek.findMany({
       where: {
         wbsItem: { projectId },
-        OR: [{ weekStart: { lt: new Date(`${mondayOf(dateOnly(start))}T00:00:00Z`) } }, { weekStart: { gt: end } }],
+        OR: [{ weekStart: { lt: new Date(`${weekStartOf(dateOnly(start))}T00:00:00Z`) } }, { weekStart: { gt: end } }],
       },
       distinct: ['wbsItemId'],
       select: { wbsItemId: true },

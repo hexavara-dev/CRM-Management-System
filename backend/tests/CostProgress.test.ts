@@ -133,12 +133,12 @@ describe('CostProgressUseCase', () => {
 
   it('plans from the schedule once every item is fully scheduled', async () => {
     const week = (wbsItemId: string, weekStart: string, percent: string) => ({ wbsItemId, weekStart: new Date(`${weekStart}T00:00:00Z`), percent });
-    // Hari ini Kamis 2 Jul: 4 dari 7 hari minggu 29 Jun sudah berjalan.
-    const { prisma, useCase } = setup({ schedule: [week('g', '2026-01-05', '100.00'), week('u', '2026-06-29', '70.00'), week('u', '2026-12-21', '30.00')] });
+    // Hari ini Kamis 2 Jul: 2 dari 5 hari minggu ke-1 Juli (1–5 Jul) sudah berjalan.
+    const { prisma, useCase } = setup({ schedule: [week('g', '2026-01-05', '100.00'), week('u', '2026-07-01', '70.00'), week('u', '2026-12-21', '30.00')] });
     const { summary, curve } = await useCase.overview(PM, 'p-1');
     expect(prisma.costScheduleWeek.findMany.mock.calls[0][0].where).toEqual({ wbsItem: { projectId: 'p-1' } });
-    // 25% (g) + 75% × 70% × 4/7 = 55%.
-    expect(summary).toMatchObject({ plannedToday: '55.00', deviation: '32.50', planSource: 'SCHEDULE', incompleteCount: 0 });
+    // 25% (g) + 75% × 70% × 2/5 = 46%.
+    expect(summary).toMatchObject({ plannedToday: '46.00', deviation: '41.50', planSource: 'SCHEDULE', incompleteCount: 0 });
     expect(curve.find((point) => point.date === '2026-01-01')?.planned).toBe(0);
     expect(curve.find((point) => point.date === '2026-02-05')?.planned).toBe(25);
     expect(curve.at(-1)?.planned).toBe(100);
