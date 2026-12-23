@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RupiahInput } from "@/components/ui/rupiah-input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { HighlightText } from "@/components/ui/highlight-text";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { COST_CATEGORY_TYPE_LABEL } from "@/hooks/use-cost-master";
 import type { CostWbsCategory, CostWbsRow } from "@/hooks/use-cost-wbs";
 import { cn } from "@/lib/utils";
@@ -31,6 +33,8 @@ export function EditableText({
   onCancel,
   editable,
   autoEdit,
+  truncate,
+  highlight,
   placeholder,
   className,
   inputClassName,
@@ -41,12 +45,18 @@ export function EditableText({
   onCancel?: () => void;
   editable: boolean;
   autoEdit?: boolean;
+  /** Satu baris dengan "..."; teks lengkap muncul di tooltip bila terpotong. */
+  truncate?: boolean;
+  /** Kata pencarian yang ditandai kuning saat tidak diedit. */
+  highlight?: string;
   placeholder?: string;
   className?: string;
   inputClassName?: string;
 }) {
   const [editing, setEditing] = useState(!!autoEdit);
   const [text, setText] = useState(value);
+  const [tip, setTip] = useState(false);
+  const label = useRef<HTMLSpanElement>(null);
   const done = useRef(false);
 
   const start = () => {
@@ -76,16 +86,24 @@ export function EditableText({
   };
 
   if (!editing) {
-    return (
+    const content = (
       <span
+        ref={label}
         role={editable ? "button" : undefined}
         tabIndex={editable ? 0 : undefined}
         onClick={start}
         onKeyDown={(event) => (event.key === "Enter" || event.key === "F2") && start()}
-        className={cn("break-words", editable && CELL, className)}
+        className={cn(truncate ? "block min-w-0 truncate" : "break-words", editable && CELL, className)}
       >
-        {value || <span className="text-ink-subtle">{placeholder}</span>}
+        {value ? <HighlightText text={value} query={highlight} /> : <span className="text-ink-subtle">{placeholder}</span>}
       </span>
+    );
+    if (!truncate) return content;
+    return (
+      <Tooltip open={tip} onOpenChange={(open) => setTip(open && !!label.current && label.current.scrollWidth > label.current.clientWidth)}>
+        <TooltipTrigger asChild>{content}</TooltipTrigger>
+        <TooltipContent className="break-words">{value}</TooltipContent>
+      </Tooltip>
     );
   }
   return (
@@ -117,10 +135,12 @@ export function VolumeCell({
   row,
   editable,
   onSave,
+  className,
 }: {
   row: CostWbsRow;
   editable: boolean;
   onSave: (input: { volume: number; unit: string | null }) => Promise<unknown>;
+  className?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [volume, setVolume] = useState("");
@@ -138,7 +158,7 @@ export function VolumeCell({
   const finish = async (save: boolean) => {
     if (done.current) return;
     done.current = true;
-    const nextVolume = volume === "" ? 0 : Number(volume);
+    const nextVolume = volume === "" ? 0 : Math.round(Number(volume) * 1000) / 1000;
     const nextUnit = unit.trim() || null;
     if (save && Number.isFinite(nextVolume) && nextVolume >= 0 && (nextVolume !== Number(row.volume) || nextUnit !== (row.unit ?? null))) {
       try {
@@ -152,8 +172,8 @@ export function VolumeCell({
 
   if (!editing) {
     return (
-      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined)}>
-        {formatVolume(row)}
+      <span role={editable ? "button" : undefined} tabIndex={editable ? 0 : undefined} onClick={start} onKeyDown={(event) => event.key === "Enter" && start()} className={cn("whitespace-nowrap", editable ? cn(FIELD, "cursor-text") : undefined, className)}>
+        <TruncateTip text={formatVolume(row)} />
       </span>
     );
   }
@@ -166,7 +186,8 @@ export function VolumeCell({
   return (
     <div
       ref={box}
-      className="flex w-56 gap-1"
+      // Lebih lebar dari kolomnya: tampil di atas kolom sebelahnya selama diedit.
+      className="relative z-10 flex w-56 gap-1 bg-white"
       // Simpan saat fokus keluar dari input dan dropdown satuan (dropdown dirender di portal).
       onBlur={(event) => {
         const next = event.relatedTarget as HTMLElement | null;
@@ -174,7 +195,10 @@ export function VolumeCell({
         finish(true);
       }}
     >
-      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => setVolume(event.target.value)} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
+      <Input autoFocus type="number" inputMode="decimal" step="0.001" min="0" value={volume} onChange={(event) => {
+          const next = clampDecimals(event.target.value, 3);
+          if (Number(next) <= MAX_VOLUME) setVolume(next);
+        }} onKeyDown={keys} aria-label="Volume" className="h-8 text-right" />
       <SearchableSelect
         value={unit || undefined}
         onChange={(next) => setUnit(next ?? "")}
@@ -189,17 +213,45 @@ export function VolumeCell({
   );
 }
 
+/** Teks satu baris terpotong "..."; tooltip hanya muncul bila teksnya memang terpotong. */
+export function TruncateTip({ text, className, highlight }: { text: string; className?: string; highlight?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && !!ref.current && ref.current.scrollWidth > ref.current.clientWidth)}>
+      <TooltipTrigger asChild>
+        <span ref={ref} className={cn("block min-w-0 truncate", className)}>
+          <HighlightText text={text} query={highlight} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="break-words">{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Batas nilai sesuai validasi backend; ketikan yang melebihinya diabaikan. */
+const MAX_VOLUME = 999_999_999_999;
+const MAX_PRICE = 999_999_999_999_999;
+
+/** Potong angka di belakang koma agar sesuai batas desimal di database. */
+function clampDecimals(text: string, places: number) {
+  const [int, frac] = text.split(".");
+  return frac === undefined ? text : `${int}.${frac.slice(0, places)}`;
+}
+
 /** Harga satuan = jumlah harga per kategori CBS; diubah lewat popover per kategori. */
 export function PriceCell({
   row,
   categories,
   editable,
   onSave,
+  className,
 }: {
   row: CostWbsRow;
   categories: CostWbsCategory[];
   editable: boolean;
   onSave: (costs: { categoryId: string; unitCost: number }[]) => Promise<unknown>;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -227,7 +279,7 @@ export function PriceCell({
       await onSave(
         Object.entries(values)
           .filter(([, value]) => Number(value) > 0)
-          .map(([categoryId, value]) => ({ categoryId, unitCost: Number(value) })),
+          .map(([categoryId, value]) => ({ categoryId, unitCost: Math.round(Number(value) * 100) / 100 })),
       );
       setOpen(false);
     } catch {
@@ -240,8 +292,8 @@ export function PriceCell({
   return (
     <Popover open={open} onOpenChange={(next) => !saving && setOpen(next)}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4")}>
-          {label}
+        <button type="button" className={cn("whitespace-nowrap tabular-nums", FIELD, "cursor-pointer", row.costs.length && "underline underline-offset-4", className)}>
+          {row.costs.length ? <TruncateTip text={formatPrice(sum)} /> : label}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
@@ -261,7 +313,7 @@ export function PriceCell({
                 <RupiahInput
                   decimals={2}
                   value={values[category.id] ?? ""}
-                  onValueChange={(digits) => setValues((current) => ({ ...current, [category.id]: digits }))}
+                  onValueChange={(digits) => Number(digits) <= MAX_PRICE && setValues((current) => ({ ...current, [category.id]: digits }))}
                   onKeyDown={(event) => event.key === "Enter" && save()}
                   leading={<span className="text-ink-muted">Rp</span>}
                   className="h-9"

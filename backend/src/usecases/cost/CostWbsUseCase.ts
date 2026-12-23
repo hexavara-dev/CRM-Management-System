@@ -328,7 +328,7 @@ export class CostWbsUseCase {
     return this.tree(actor, projectId, { stats: true });
   }
 
-  /** Leaf yang mendapat anak menjadi induk: volume dan biayanya tidak berlaku lagi, jadi tidak boleh sudah dipakai. */
+  /** Leaf yang mendapat anak menjadi induk: volume, biaya, dan jadwalnya tidak berlaku lagi, jadi tidak boleh sudah dipakai. */
   private async makeParent(tx: Tx, parent: ItemRow) {
     const allocated = await tx.costTerminAllocation.count({ where: { wbsItemId: parent.id } });
     if (allocated > 0) {
@@ -343,6 +343,8 @@ export class CostWbsUseCase {
       throw new Error(`Conflict: "${parent.description}" sudah memiliki ${reported} laporan progres, tidak bisa diberi sub-pekerjaan`);
     }
     await tx.costWbsCost.deleteMany({ where: { wbsItemId: parent.id } });
+    await tx.costScheduleWeek.deleteMany({ where: { wbsItemId: parent.id } });
+    await tx.costScheduleMonth.deleteMany({ where: { wbsItemId: parent.id } });
     await tx.costWbsItem.update({ where: { id: parent.id }, data: { volume: 0, unit: null } });
   }
 

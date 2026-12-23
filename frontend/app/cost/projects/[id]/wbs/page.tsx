@@ -6,18 +6,17 @@ import {
   ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
   FileText,
   Folder,
   FolderOpen,
   TriangleAlert,
   GripVertical,
   LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   ReceiptText,
   Search,
-  SlidersHorizontal,
   Trash2,
   Wallet,
   type LucideIcon,
@@ -31,16 +30,12 @@ import { AppSidebar } from "@/components/Sidebar";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExpandCollapseToggle } from "@/components/ui/expand-collapse-toggle";
+import { HighlightText } from "@/components/ui/highlight-text";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MAX_WBS_DEPTH, type CostWbsInput, type CostWbsRow, useCostWbs, useCostWbsMutations } from "@/hooks/use-cost-wbs";
@@ -48,7 +43,7 @@ import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { EditableText, formatPrice, formatVolume, PriceCell, VolumeCell } from "./components/wbs-inline";
+import { EditableText, formatPrice, formatVolume, PriceCell, TruncateTip, VolumeCell } from "./components/wbs-inline";
 import { DragHandle, dropHintClass, dropModeOf, DropBox, DropTableRow, ROOT_DROP_ID, type DropHint } from "./components/wbs-dnd";
 
 function SummaryCard({
@@ -71,11 +66,9 @@ function SummaryCard({
         <Icon className="size-5" />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-sm text-ink-secondary" title={label}>{label}</p>
-        <p className={cn("truncate text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")}>
-          {value}
-        </p>
-        <p className={cn("truncate text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")} title={hint}>{hint}</p>
+        <TruncateTip text={label} className="text-sm text-ink-secondary" />
+        <TruncateTip text={value} className={cn("text-sm font-bold tabular-nums 2xl:text-base", tone === "danger" ? "text-danger" : "text-ink")} />
+        <TruncateTip text={hint} className={cn("text-xs", tone === "danger" ? "text-danger" : "text-ink-muted")} />
       </div>
     </div>
   );
@@ -105,6 +98,8 @@ export default function CostWbsPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   /** Level WBS yang ditampilkan di panel kiri. */
   const [navLevel, setNavLevel] = useState(1);
+  /** Panel daftar parent bisa disembunyikan agar rincian memakai lebar penuh. */
+  const [panelOpen, setPanelOpen] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Baris draf untuk pekerjaan baru: induknya (null = parent baru). */
@@ -242,8 +237,8 @@ export default function CostWbsPage() {
   };
   const draftRow = (
     <TableRow key="draft" className="bg-primary-surface/40">
-      <TableCell className="pl-6">
-        <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 16 }}>
+      <TableCell className="pl-6!">
+        <div className="flex items-center gap-1.5 text-ink-muted" style={{ paddingLeft: (draftLevel - (selected?.level ?? 1) - 1) * 10 }}>
           <FileText className="size-4 shrink-0" /> <span className="whitespace-nowrap tabular-nums">{nextCode(draftParent)}</span>
         </div>
       </TableCell>
@@ -404,21 +399,7 @@ export default function CostWbsPage() {
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
                   <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Cari pekerjaan" className="h-10 bg-white pl-9" />
                 </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="outline" size="icon" aria-label="Opsi tampilan" className="size-10 bg-white">
-                      <SlidersHorizontal className="size-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem disabled={!!query} onSelect={() => setCollapsed(new Set())}>
-                      <ChevronsUpDown className="size-4" /> Expand semua
-                    </DropdownMenuItem>
-                    <DropdownMenuItem disabled={!!query} onSelect={() => setCollapsed(new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)))}>
-                      <ChevronsDownUp className="size-4" /> Collapse semua
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ExpandCollapseToggle className="shrink-0" disabled={!!query} onChange={(all) => setCollapsed(all ? new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)) : new Set())} />
               </div>
 
               <DndContext
@@ -432,17 +413,28 @@ export default function CostWbsPage() {
                   setDropHint(null);
                 }}
               >
-              <div className={cn("grid gap-4 rounded-2xl border border-neutral-border bg-neutral-surface p-4 lg:grid-cols-[minmax(0,260px)_1fr]", busy && "opacity-70")}>
+              <div className={cn("grid gap-4 rounded-2xl border border-neutral-border bg-neutral-surface p-4", panelOpen ? "lg:grid-cols-[minmax(0,260px)_1fr]" : "lg:grid-cols-1", busy && "opacity-70")}>
                 {/* Tinggi panel kiri mengikuti panel kanan (desktop); daftar parent di-scroll di dalamnya. */}
+                {panelOpen && (
                 <div className="relative min-h-[420px] lg:min-h-[600px]">
                 <aside className="flex h-full flex-col rounded-xl border border-neutral-border bg-white p-3 lg:absolute lg:inset-0">
                   <div className="flex items-center justify-between gap-2 border-b border-neutral-border pb-3">
                     <h2 className="font-bold text-ink">Parent pekerjaan</h2>
-                    {canManage && (
-                      <Button type="button" variant="outline" size="sm" className="text-primary" disabled={busy || !!draft} onClick={() => openDraft(null)}>
-                        <Plus className="size-4" /> Parent
-                      </Button>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {canManage && (
+                        <Button type="button" variant="outline" size="sm" className="text-primary" disabled={busy || !!draft} onClick={() => openDraft(null)}>
+                          <Plus className="size-4" /> Parent
+                        </Button>
+                      )}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" className="size-8 text-ink-secondary" onClick={() => setPanelOpen(false)} aria-label="Sembunyikan panel parent">
+                            <PanelLeftClose className="size-4" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Sembunyikan panel parent</TooltipContent>
+                      </Tooltip>
+                    </div>
                   </div>
                   {levels.length > 1 && (
                     <Select value={String(level)} onValueChange={(value) => { setNavLevel(Number(value)); select(null); }}>
@@ -487,9 +479,11 @@ export default function CostWbsPage() {
                               <DragHandle id={row.id} label={row.description} disabled={!draggable} />
                             </span>
                             <Folder className="size-4 shrink-0" />
-                            <span className={cn("shrink-0 text-sm tabular-nums", active ? "text-primary" : "text-ink-secondary")}>{row.code}</span>
+                            <span className={cn("shrink-0 text-sm tabular-nums", active ? "text-primary" : "text-ink-secondary")}>
+                              <HighlightText text={row.code} query={query} />
+                            </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium" title={row.description}>{row.description}</span>
+                              <TruncateTip text={row.description} highlight={query} className="text-sm font-medium" />
                               {row.parentId && <span className="block truncate text-xs text-ink-muted">{byCode.get(row.parentId)?.description}</span>}
                             </span>
                             <ChevronRight className="size-4 shrink-0 text-ink-muted" />
@@ -511,13 +505,24 @@ export default function CostWbsPage() {
                   </div>
                 </aside>
                 </div>
+                )}
 
-                <section className="min-w-0 rounded-xl border border-neutral-border bg-white">
+                <section className="relative min-w-0 rounded-xl border border-neutral-border bg-white">
+                  {!panelOpen && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button type="button" variant="outline" size="icon" className="absolute top-5 left-0 z-10 size-7 -translate-x-1/2 rounded-full bg-white text-ink-secondary shadow-sm hover:text-primary" onClick={() => setPanelOpen(true)} aria-label="Tampilkan panel parent">
+                          <PanelLeftOpen className="size-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Tampilkan panel parent</TooltipContent>
+                    </Tooltip>
+                  )}
                   {!selected ? (
                     <div className="flex h-full min-h-[420px] items-center justify-center p-6 text-center text-sm text-ink-muted">Pilih parent pekerjaan untuk melihat rinciannya.</div>
                   ) : (
                     <>
-                      <div className="flex flex-col gap-3 border-b border-neutral-border p-5 sm:flex-row sm:items-start sm:justify-between">
+                      <div className={cn("flex flex-col gap-3 border-b border-neutral-border p-5 sm:flex-row sm:items-start sm:justify-between", !panelOpen && "pl-8")}>
                         <div className="min-w-0">
                           {ancestors.length > 0 ? (
                             <Breadcrumb aria-label="Induk pekerjaan">
@@ -612,16 +617,17 @@ export default function CostWbsPage() {
                           </div>
                         ) : (
                           <div className="overflow-x-auto rounded-xl border border-neutral-border">
-                            <Table className="min-w-[640px] text-sm">
+                            {/* Lebar kolom tetap; sisa ruang untuk Work Item yang dipotong "..." sehingga tabel tidak perlu digeser */}
+                            <Table className="min-w-[760px] text-sm [&_td]:px-2 [&_th]:px-2">
                               <TableHeader>
                                 <TableRow className="bg-neutral-surface whitespace-nowrap">
-                                  <TableHead className="w-24 pl-6">No.</TableHead>
-                                  <TableHead className="min-w-40">Work Item</TableHead>
-                                  <TableHead>Bobot</TableHead>
-                                  <TableHead>Volume</TableHead>
-                                  <TableHead>Harga satuan</TableHead>
-                                  <TableHead>Total biaya</TableHead>
-                                  {canManage && <TableHead className="w-20">Actions</TableHead>}
+                                  <TableHead className="w-[152px] pl-6!">No.</TableHead>
+                                  <TableHead className="w-full">Work Item</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Bobot</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Volume</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Harga satuan</TableHead>
+                                  <TableHead className="w-px whitespace-nowrap">Total biaya</TableHead>
+                                  {canManage && <TableHead className="w-12"><span className="sr-only">Aksi</span></TableHead>}
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -636,11 +642,11 @@ export default function CostWbsPage() {
                                       disabled={!draggable}
                                       className={cn("group", dragId === row.id && "opacity-40", dropHintClass(dropHint, row.id))}
                                     >
-                                      <TableCell className="relative pl-6">
+                                      <TableCell className="relative pl-6!">
                                         <span className="absolute top-1/2 left-0.5 -translate-y-1/2">
                                           <DragHandle id={row.id} label={row.description} disabled={!draggable} />
                                         </span>
-                                        <div className="flex items-center gap-1.5 text-ink-secondary tabular-nums" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 16 }}>
+                                        <div className="flex items-center gap-1.5 text-ink-secondary tabular-nums" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 10 }}>
                                           {row.isLeaf ? null : (
                                             <button
                                               type="button"
@@ -653,21 +659,23 @@ export default function CostWbsPage() {
                                             </button>
                                           )}
                                           {row.isLeaf ? <FileText className="size-4 shrink-0" /> : <FolderIcon className="size-4 shrink-0 text-primary" />}
-                                          {row.code}
+                                          <HighlightText text={row.code} query={query} />
                                         </div>
                                       </TableCell>
-                                      <TableCell>
-                                        <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 12 }}>
-                                          <EditableText value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
+                                      <TableCell className="max-w-0">
+                                        <div className="flex items-center gap-2" style={{ paddingLeft: (row.level - (selected?.level ?? 1) - 1) * 8 }}>
+                                          <EditableText truncate highlight={query} value={row.description} editable={editable} onSave={(description) => update(row, { description })} className={cn("text-ink", !row.isLeaf && "font-semibold")} />
                                           {addButton(row)}
                                         </div>
                                       </TableCell>
-                                      <TableCell className="tabular-nums">{weight(row)}</TableCell>
-                                      <TableCell className="tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} />}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{weight(row)}</TableCell>
+                                      <TableCell className="whitespace-nowrap tabular-nums">{row.isLeaf && <VolumeCell row={row} editable={editable} onSave={(patch) => update(row, patch)} />}</TableCell>
                                       <TableCell className="whitespace-nowrap tabular-nums">
                                         {row.isLeaf && <PriceCell row={row} categories={categories} editable={editable} onSave={(costs) => update(row, { costs })} />}
                                       </TableCell>
-                                      <TableCell className="whitespace-nowrap tabular-nums">{formatPrice(Number(row.total))}</TableCell>
+                                      <TableCell className="tabular-nums">
+                                        <TruncateTip text={formatPrice(Number(row.total))} />
+                                      </TableCell>
                                       {canManage && (
                                         <TableCell>
                                           {deleteButton(row)}
@@ -713,7 +721,7 @@ export default function CostWbsPage() {
             if (parentId) window.setTimeout(() => openDraft(parentId), 250);
           }}
           title="Jadikan Pekerjaan Induk"
-          description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume dan harga yang sudah diisi (${formatRupiah(Number(confirmParent.total))}) akan dihapus saat sub-pekerjaan disimpan.` : ""}
+          description={confirmParent ? `"${confirmParent.description}" akan menjadi pekerjaan induk. Volume, harga (${formatRupiah(Number(confirmParent.total))}), dan jadwalnya akan dihapus saat sub-pekerjaan disimpan.` : ""}
           confirmLabel="Lanjutkan"
         />
         <ConfirmModal
@@ -724,7 +732,7 @@ export default function CostWbsPage() {
             setPendingDrop(null);
           }}
           title="Jadikan Pekerjaan Induk"
-          description={pendingDrop ? `"${pendingDrop.target.description}" akan menjadi induk "${pendingDrop.row.description}". Volume dan harga yang sudah diisi di sana (${formatRupiah(Number(pendingDrop.target.total))}) akan dihapus.` : ""}
+          description={pendingDrop ? `"${pendingDrop.target.description}" akan menjadi induk "${pendingDrop.row.description}". Volume, harga (${formatRupiah(Number(pendingDrop.target.total))}), dan jadwalnya akan dihapus.` : ""}
           confirmLabel="Pindahkan"
         />
         <ConfirmModal
