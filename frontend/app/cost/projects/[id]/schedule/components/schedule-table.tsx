@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, CircleCheck, FileText, FolderOpen, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, Equal, FileText, FolderOpen, TriangleAlert } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ExpandCollapseToggle } from "@/components/ui/expand-collapse-toggle";
@@ -8,7 +8,21 @@ import { HighlightText } from "@/components/ui/highlight-text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CostScheduleItem } from "@/hooks/use-cost-schedule";
 import { cn } from "@/lib/utils";
-import { type Column, EMPTY_PLAN, formatPercent, type Period, type Plan, type Plans, sumPlan, type View } from "./schedule-plan";
+import {
+  type Column,
+  EMPTY_PLAN,
+  formatPercent,
+  itemTotal,
+  monthName,
+  monthValue,
+  type Period,
+  type Plan,
+  type Plans,
+  shortMonths,
+  sumPlan,
+  type Targets,
+  type View,
+} from "./schedule-plan";
 
 const COLUMN_WIDTH: Record<Period, number> = { week: 96, month: 96 };
 const ROW_HEIGHT = 48;
@@ -35,6 +49,9 @@ function parsePercent(text: string) {
 function PercentCell({
   value,
   max,
+  min = 0,
+  maxReason = "Total pekerjaan maksimal 100%",
+  note,
   index,
   label,
   onCommit,
@@ -43,17 +60,23 @@ function PercentCell({
   value: number | null;
   /** Persentase terbesar yang masih boleh diisi di kotak ini. */
   max: number;
+  /** Persentase terkecil selain 0 (target bulan tidak boleh di bawah rincian mingguannya). */
+  min?: number;
+  /** Penjelasan batas `max` untuk pesan error. */
+  maxReason?: string;
+  /** Keterangan kecil di bawah kotak (mis. sisa target bulan), beserta tooltip-nya. */
+  note?: { text: string; title: string };
   index: number;
   label: string;
   onCommit: (value: number) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
-  const locked = max <= 0;
+  const locked = max <= 0 && min <= 0;
   // Terkunci saat sedang fokus (mis. Tab dari kotak yang membuat total 100%): buang isian yang tertinggal.
   if (locked && text !== null) setText(null);
   const raw = value === null ? "" : String(value).replace(".", ",");
   const typed = text === null ? 0 : parsePercent(text);
-  const problem = typed === null ? "Angka 0–100" : typed > max ? `Sisa ${formatPercent(max)}` : null;
+  const problem = typed === null ? "Angka 0–100" : typed > max ? `Sisa ${formatPercent(max)}` : typed > 0 && typed < min && text !== null && text !== raw ? `Min ${formatPercent(min)}` : null;
   return (
     <div className="flex flex-col items-center justify-center px-1.5" style={{ height: ROW_HEIGHT - 1 }}>
       <input
@@ -63,7 +86,7 @@ function PercentCell({
         aria-label={label}
         aria-invalid={!!problem}
         disabled={locked}
-        title={locked ? "Total sudah 100%" : undefined}
+        title={locked ? "Sudah penuh (total 100% atau target bulan sudah terpenuhi)" : undefined}
         placeholder="0%"
         value={text ?? (value === null ? "" : formatPercent(value))}
         className={cn(
@@ -85,11 +108,20 @@ function PercentCell({
           setText(null);
           if (text === null || text === raw) return;
           if (typed === null) toast.error("Persentase tidak disimpan. Isi angka 0–100, maksimal 2 angka di belakang koma.");
-          else if (typed > max) toast.error(`Persentase tidak disimpan. Total pekerjaan maksimal 100%, sisa yang bisa diisi ${formatPercent(max)}.`);
+          else if (typed > max) toast.error(`Persentase tidak disimpan. ${maxReason}, sisa yang bisa diisi ${formatPercent(max)}.`);
+          else if (typed > 0 && typed < min) toast.error(`Target tidak disimpan. Rincian mingguan bulan ini sudah ${formatPercent(min)}, kurangi mingguannya dulu.`);
           else onCommit(typed);
         }}
       />
-      {problem && <span className="text-[10px] leading-3 whitespace-nowrap text-danger">{problem}</span>}
+      {problem ? (
+        <span className="text-[10px] leading-3 whitespace-nowrap text-danger">{problem}</span>
+      ) : (
+        note && (
+          <span className="text-[10px] leading-3 whitespace-nowrap text-ink-muted" title={note.title}>
+            {note.text}
+          </span>
+        )
+      )}
     </div>
   );
 }
@@ -97,6 +129,10 @@ function PercentCell({
 type RowProps = {
   item: CostScheduleItem;
   plan: Plan;
+  /** Pekerjaan paling bawah: target per bulan. Induk: nilai bulanan gabungan sub-pekerjaan. */
+  target: Plan;
+  period: Period;
+  byMonth: Map<string, string[]>;
   columns: Column[];
   before: boolean;
   after: boolean;
@@ -111,13 +147,17 @@ type RowProps = {
   /** Kata pencarian; ditandai kuning pada kode dan nama pekerjaan. */
   query: string;
   onCollapse: (id: string) => void;
-  onToggle: (id: string, weeks: string[]) => void;
-  onFill: (id: string, weeks: string[], percent: number) => void;
+  onToggle: (id: string, column: Column) => void;
+  onFill: (id: string, column: Column, percent: number) => void;
+  onEven: (id: string) => void;
 };
 
 const ScheduleRow = memo(function ScheduleRow({
   item,
   plan,
+  target,
+  period,
+  byMonth,
   columns,
   before,
   after,
@@ -131,12 +171,15 @@ const ScheduleRow = memo(function ScheduleRow({
   onCollapse,
   onToggle,
   onFill,
+  onEven,
 }: RowProps) {
   // Pekerjaan tingkat 1: judul kelompok berlatar abu-abu, dengan ringkasan jadwal sub-pekerjaannya.
   const isGroup = !item.isLeaf && item.level === 1;
   const border = "border-b border-neutral-border";
   const idle = isGroup ? "bg-neutral-surface" : "bg-white";
-  const total = sumPlan(plan);
+  // Induk: jumlah nilai bulanan gabungan; pekerjaan paling bawah: target atau jumlah mingguan per bulan.
+  const total = item.isLeaf ? itemTotal(plan, target, byMonth) : sumPlan(target);
+  const short = item.isLeaf ? shortMonths(plan, target, byMonth) : [];
   return (
     <tr style={{ height: ROW_HEIGHT }}>
       <td className={cn("sticky left-0 z-10 bg-white px-2", border)}>
@@ -174,20 +217,46 @@ const ScheduleRow = memo(function ScheduleRow({
       </td>
       {before && <td className={cn(border, idle)} />}
       {columns.map((column, index) => {
-        const planned = column.weeks.filter((week) => week in plan).length;
+        const isMonth = period === "month";
+        const weekly = sumPlan(plan, column.weeks);
+        const weeksPlanned = column.weeks.filter((week) => week in plan).length;
+        // Bulanan: target atau jumlah mingguan (induk: gabungan). Mingguan: angka minggunya.
+        const value = isMonth
+          ? item.isLeaf
+            ? monthValue(plan, target, column.month, column.weeks)
+            : column.month in target
+              ? target[column.month]
+              : null
+          : weeksPlanned > 0
+            ? weekly
+            : null;
+        const goal = item.isLeaf ? target[column.month] : undefined;
+        const missing = item.isLeaf && goal !== undefined && goal > 0 ? Math.round((goal - sumPlan(plan, byMonth.get(column.month) ?? [])) * 100) / 100 : 0;
         if (view === "percent") {
-          const value = planned > 0 ? sumPlan(plan, column.weeks) : null;
           const base = cn("border-r p-0 text-center text-xs tabular-nums", border);
           if (editing && item.isLeaf) {
-            const max = Math.round((100 - total + (value ?? 0)) * 100) / 100;
+            const max = isMonth
+              ? Math.round((100 - total + (value ?? 0)) * 100) / 100
+              : goal !== undefined && goal > 0
+                ? Math.round((missing + weekly) * 100) / 100
+                : Math.round((100 - total + weekly) * 100) / 100;
             return (
-              <td key={column.key} className={cn(base, idle)}>
+              <td key={column.key} className={cn(base, idle, isMonth && missing > 0 && "bg-warning-bg/40")}>
                 <PercentCell
                   value={value}
                   max={max}
+                  min={isMonth ? sumPlan(plan, column.weeks) : 0}
+                  maxReason={!isMonth && goal !== undefined && goal > 0 ? `Target bulan ini ${formatPercent(goal)}` : undefined}
+                  note={
+                    !isMonth && goal !== undefined && goal > 0
+                      ? { text: `Sisa ${formatPercent(missing)} / ${formatPercent(goal)}`, title: `Target ${monthName(column.month)} ${formatPercent(goal)}, sisa yang belum dirinci ${formatPercent(missing)}` }
+                      : !isMonth && goal === 0
+                        ? { text: "Bulan ditandai", title: `${monthName(column.month)} ditandai di Gantt tanpa target` }
+                        : undefined
+                  }
                   index={offset + index}
                   label={`Persentase ${item.code} ${item.description}, ${column.label} ${column.group}`}
-                  onCommit={(percent) => onFill(item.id, column.weeks, percent)}
+                  onCommit={(percent) => onFill(item.id, column, percent)}
                 />
               </td>
             );
@@ -198,25 +267,33 @@ const ScheduleRow = memo(function ScheduleRow({
               className={cn(base, value === null ? cn(idle, "text-ink-subtle") : item.isLeaf ? "bg-primary-surface font-medium text-primary" : "bg-primary-surface/50 text-ink-secondary", isGroup && "font-semibold")}
             >
               {value === null ? "—" : formatPercent(value)}
+              {isMonth && missing > 0 && (
+                <span className="block text-[10px] leading-3 font-normal text-warning" title={`Rincian mingguan baru ${formatPercent(goal! - missing)} dari target ${formatPercent(goal!)}`}>
+                  Mingguan kurang {formatPercent(missing)}
+                </span>
+              )}
             </td>
           );
         }
-        const full = planned === column.weeks.length;
-        const fill = planned === 0 ? idle : item.isLeaf ? (full ? "bg-primary" : "bg-primary/45") : full ? "bg-primary/30" : "bg-primary/15";
+        // Gantt. Bulanan: penuh bila bulan ditandai/bertarget. Mingguan: minggu ditandai; bulan yang hanya bertarget tampil samar.
+        const marked = isMonth ? value !== null : weeksPlanned > 0;
+        const full = isMonth ? marked : weeksPlanned === column.weeks.length;
+        const pending = !isMonth && !marked && item.isLeaf && goal !== undefined;
+        const fill = pending ? "bg-primary/15" : !marked ? idle : item.isLeaf ? (full ? "bg-primary" : "bg-primary/45") : full ? "bg-primary/30" : "bg-primary/15";
         const cell = cn("border-r p-0", border, fill);
-        if (!editing || !item.isLeaf) return <td key={column.key} className={cell} />;
+        if (!editing || !item.isLeaf) return <td key={column.key} className={cell} title={pending ? "Bulan ini punya target, minggunya belum ditandai" : undefined} />;
         return (
           <td key={column.key} className={cell}>
             <button
               type="button"
-              aria-pressed={full ? true : planned > 0 ? "mixed" : false}
+              aria-pressed={full ? true : marked ? "mixed" : false}
               aria-label={`${item.code} ${item.description}, ${column.label} ${column.group}`}
               className={cn(
                 "block w-full cursor-pointer px-2 text-left text-[11px] leading-tight text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-pressed",
-                planned ? "hover:bg-white/25" : "hover:bg-primary-surface",
+                marked ? "hover:bg-white/25" : "hover:bg-primary-surface",
               )}
               style={{ height: ROW_HEIGHT - 1 }}
-              onClick={() => onToggle(item.id, column.weeks)}
+              onClick={() => onToggle(item.id, column)}
             >
               {hint && index === 0 && !before && "*Klik di sini untuk plot jadwal"}
             </button>
@@ -228,14 +305,30 @@ const ScheduleRow = memo(function ScheduleRow({
         <td className={cn("border-l px-3 tabular-nums", border, idle, layout.pinned && "sticky right-0 z-10")}>
           <span
             className={cn("flex items-center justify-between gap-1", item.isLeaf ? "font-medium text-ink" : "text-ink-secondary", isGroup && "font-semibold")}
-            title={item.isLeaf && total < 100 ? `Belum dijadwalkan ${formatPercent(Math.round((100 - total) * 100) / 100)}` : undefined}
+            title={
+              item.isLeaf && total < 100
+                ? `Belum dijadwalkan ${formatPercent(Math.round((100 - total) * 100) / 100)}`
+                : short.length > 0
+                  ? `Mingguan belum disetting: ${short.map((entry) => `${monthName(entry.month)} kurang ${formatPercent(entry.missing)}`).join(", ")}`
+                  : undefined
+            }
           >
             {formatPercent(total)}
+            {item.isLeaf && editing && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="button" onClick={() => onEven(item.id)} aria-label={`Bagi rata ${item.code}`} className="ml-auto cursor-pointer rounded p-0.5 text-ink-subtle hover:bg-primary-surface hover:text-primary">
+                    <Equal className="size-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{period === "month" ? "Bagi rata 100% ke bulan yang ditandai" : "Bagi rata target bulan ke minggu-minggunya"}</TooltipContent>
+              </Tooltip>
+            )}
             {item.isLeaf &&
-              (total >= 100 ? (
+              (total >= 100 && short.length === 0 ? (
                 <CircleCheck className="size-4 shrink-0 text-success" aria-label="Lengkap" />
               ) : (
-                <TriangleAlert className="size-4 shrink-0 text-warning" aria-label="Belum 100%" />
+                <TriangleAlert className="size-4 shrink-0 text-warning" aria-label={total < 100 ? "Belum 100%" : "Mingguan belum disetting"} />
               ))}
           </span>
         </td>
@@ -252,6 +345,9 @@ export function ScheduleTable({
   items,
   plans,
   parents,
+  targets,
+  monthly,
+  byMonth,
   columns,
   period,
   view,
@@ -264,10 +360,15 @@ export function ScheduleTable({
   onCollapseAll,
   onToggle,
   onFill,
+  onEven,
 }: {
   items: CostScheduleItem[];
   plans: Plans;
   parents: Plans;
+  targets: Targets;
+  /** Nilai bulanan gabungan setiap induk. */
+  monthly: Plans;
+  byMonth: Map<string, string[]>;
   columns: Column[];
   period: Period;
   view: View;
@@ -279,8 +380,9 @@ export function ScheduleTable({
   onCollapse: (id: string) => void;
   /** true = tutup semua induk, false = buka semua. */
   onCollapseAll: (all: boolean) => void;
-  onToggle: (id: string, weeks: string[]) => void;
-  onFill: (id: string, weeks: string[], percent: number) => void;
+  onToggle: (id: string, column: Column) => void;
+  onFill: (id: string, column: Column, percent: number) => void;
+  onEven: (id: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -419,6 +521,9 @@ export function ScheduleTable({
                 key={item.id}
                 item={item}
                 plan={(item.isLeaf ? plans : parents)[item.id] ?? EMPTY_PLAN}
+                target={(item.isLeaf ? targets : monthly)[item.id] ?? EMPTY_PLAN}
+                period={period}
+                byMonth={byMonth}
                 columns={visible}
                 before={start > 0}
                 after={rest > 0}
@@ -429,6 +534,7 @@ export function ScheduleTable({
                 offset={start}
                 hint={item.id === firstLeaf}
                 query={query}
+                onEven={onEven}
                 onCollapse={onCollapse}
                 onToggle={onToggle}
                 onFill={onFill}

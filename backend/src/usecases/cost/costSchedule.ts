@@ -15,6 +15,8 @@ export type ScheduleWeek = {
   month: string;
 };
 export type SchedulePlan = { weekStart: string; percent: Prisma.Decimal | string | number };
+/** Target bulan (YYYY-MM); percent 0 = bulan ditandai tanpa target. */
+export type ScheduleTarget = { month: string; percent: Prisma.Decimal | string | number };
 export type ScheduleStatus = 'ON_TRACK' | 'LATE' | 'FINISHED';
 
 /** Batas tertinggal dari rencana (poin persen) yang masih dianggap On Track. */
@@ -66,8 +68,39 @@ export function scheduleWeeks(projectStart: string, projectEnd: string): Schedul
   return weeks;
 }
 
+/**
+ * Jadwal efektif satu pekerjaan: persentase mingguan, ditambah sisa target bulan yang belum dirinci mingguan.
+ * Sisa itu disebar ke minggu-minggu bulannya sebanding jumlah hari, hanya untuk perhitungan rencana.
+ */
+export function effectivePlan(plan: SchedulePlan[], targets: ScheduleTarget[], weeks: ScheduleWeek[]): SchedulePlan[] {
+  const byWeek = new Map(plan.map((week) => [week.weekStart, D(week.percent)]));
+  for (const target of targets) {
+    const inMonth = weeks.filter((week) => week.month === target.month);
+    const rest = D(target.percent).sub(monthTotal(plan, weeks, target.month));
+    if (rest.lte(0) || inMonth.length === 0) continue;
+    const days = (week: ScheduleWeek) => (time(week.end) - time(week.start)) / DAY + 1;
+    const totalDays = inMonth.reduce((sum, week) => sum + days(week), 0);
+    for (const week of inMonth) byWeek.set(week.weekStart, (byWeek.get(week.weekStart) ?? D(0)).add(rest.mul(days(week)).div(totalDays)));
+  }
+  return [...byWeek].map(([weekStart, percent]) => ({ weekStart, percent }));
+}
+
 /** Jumlah persentase satu pekerjaan. */
 export const planTotal = (plan: SchedulePlan[]) => plan.reduce((sum, week) => sum.add(D(week.percent)), D(0));
+
+/** Jumlah mingguan di satu bulan. */
+export const monthTotal = (plan: SchedulePlan[], weeks: ScheduleWeek[], month: string) => {
+  const inMonth = new Set(weeks.filter((week) => week.month === month).map((week) => week.weekStart));
+  return planTotal(plan.filter((week) => inMonth.has(week.weekStart)));
+};
+
+/** Total tepat satu pekerjaan: bulan bertarget dihitung targetnya, bulan lain jumlah mingguannya. */
+export function scheduleTotal(plan: SchedulePlan[], targets: ScheduleTarget[], weeks: ScheduleWeek[]) {
+  return targets.reduce((sum, target) => {
+    const rest = D(target.percent).sub(monthTotal(plan, weeks, target.month));
+    return rest.gt(0) ? sum.add(rest) : sum;
+  }, planTotal(plan));
+}
 
 /** Persentase pekerjaan yang direncanakan selesai sampai akhir tanggal ini; minggu berjalan sebanding harinya. */
 export function plannedPercentAt(plan: SchedulePlan[], weeks: Map<string, ScheduleWeek>, date: string) {
@@ -100,12 +133,19 @@ function combinePlans(leaves: ProgressLeaf[], plans: Map<string, SchedulePlan[]>
  * Rencana progres proyek. Memakai jadwal hanya bila semua pekerjaan bervolume sudah terjadwal 100%;
  * jadwal yang belum lengkap membuat rencana terlalu rendah, jadi selain itu dipakai kurva ideal.
  */
-export function projectPlan(project: { startDate: Date; endDate: Date }, leaves: ProgressLeaf[], plans: Map<string, SchedulePlan[]>) {
+export function projectPlan(
+  project: { startDate: Date; endDate: Date },
+  leaves: ProgressLeaf[],
+  weekPlans: Map<string, SchedulePlan[]>,
+  targets: Map<string, ScheduleTarget[]> = new Map()
+) {
+  const weekList = scheduleWeeks(dateOnly(project.startDate), dateOnly(project.endDate));
+  const plans = new Map(leaves.map((leaf) => [leaf.id, effectivePlan(weekPlans.get(leaf.id) ?? [], targets.get(leaf.id) ?? [], weekList)]));
   const measurable = leaves.filter((leaf) => D(leaf.volume).gt(0));
-  const incomplete = measurable.filter((leaf) => !planTotal(plans.get(leaf.id) ?? []).eq(100)).length;
+  const incomplete = measurable.filter((leaf) => !scheduleTotal(weekPlans.get(leaf.id) ?? [], targets.get(leaf.id) ?? [], weekList).eq(100)).length;
   const source: 'SCHEDULE' | 'IDEAL' = measurable.length > 0 && incomplete === 0 ? 'SCHEDULE' : 'IDEAL';
   const combined = source === 'SCHEDULE' ? combinePlans(measurable, plans) : [];
-  const weeks = new Map(scheduleWeeks(dateOnly(project.startDate), dateOnly(project.endDate)).map((week) => [week.weekStart, week]));
+  const weeks = new Map(weekList.map((week) => [week.weekStart, week]));
   return {
     source,
     /** Pekerjaan bervolume, dan yang totalnya belum 100%. */

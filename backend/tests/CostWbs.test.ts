@@ -39,6 +39,7 @@ function setup(rows: ReturnType<typeof item>[] = [], over: { project?: unknown; 
     },
     costWbsCost: { deleteMany: fn({}), createMany: fn({}) },
     costScheduleWeek: { deleteMany: fn({}) },
+    costScheduleMonth: { deleteMany: fn({}) },
     costTerminAllocation: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },
     costOut: { count: fn(0), aggregate: fn({ _sum: { totalAmount: '250000.00' } }) },
     costProgressReport: { count: fn(0), aggregate: fn({ _sum: { volume: null } }) },

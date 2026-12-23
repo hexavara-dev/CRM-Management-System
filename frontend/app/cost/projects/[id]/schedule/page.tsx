@@ -21,19 +21,28 @@ import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import {
   buildColumns,
+  type Column,
   EMPTY_PLAN,
+  evenItem,
   fillPlan,
   formatDate,
   formatDuration,
   formatPercent,
+  type ItemPlan,
   type Period,
-  type Plan,
   type Plans,
+  parentMonths,
   parentPlans,
   plansOf,
   samePlan,
+  setTarget,
+  shortMonths,
+  type Targets,
+  targetsOf,
+  toggleMonth,
   togglePlan,
   type View,
+  weeksByMonth,
 } from "./components/schedule-plan";
 import { ScheduleTable } from "./components/schedule-table";
 
@@ -110,8 +119,8 @@ export default function CostSchedulePage() {
   const [view, setView] = useState<View>("gantt");
   const [search, setSearch] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  /** Salinan jadwal saat mode edit; `base` pembanding untuk mengetahui pekerjaan yang berubah. */
-  const [draft, setDraft] = useState<{ base: Plans; plans: Plans } | null>(null);
+  /** Salinan jadwal (mingguan dan target bulan) saat mode edit; `base*` pembanding untuk mengetahui pekerjaan yang berubah. */
+  const [draft, setDraft] = useState<{ base: Plans; plans: Plans; baseTargets: Targets; targets: Targets } | null>(null);
   /** Menunggu konfirmasi buang perubahan: tautan tujuan, atau "" untuk sekadar batal edit. */
   const [leaving, setLeaving] = useState<string | null>(null);
 
@@ -119,12 +128,25 @@ export default function CostSchedulePage() {
   const items = data?.items ?? NO_ITEMS;
   const weeks = data?.weeks ?? NO_WEEKS;
   const saved = useMemo(() => plansOf(items), [items]);
+  const savedTargets = useMemo(() => targetsOf(items), [items]);
   const plans = draft?.plans ?? saved;
+  const targets = draft?.targets ?? savedTargets;
+  const byMonth = useMemo(() => weeksByMonth(weeks), [weeks]);
   const parents = useMemo(() => parentPlans(items, plans), [items, plans]);
+  const monthly = useMemo(() => parentMonths(items, plans, targets, byMonth), [items, plans, targets, byMonth]);
   const columns = useMemo(() => buildColumns(weeks, period), [weeks, period]);
-  const changed = useMemo(
-    () => (draft ? Object.keys(draft.plans).filter((itemId) => !samePlan(draft.plans[itemId], draft.base[itemId] ?? EMPTY_PLAN)) : []),
-    [draft],
+  const changed = useMemo(() => {
+    if (!draft) return [];
+    const ids = new Set([...Object.keys(draft.plans), ...Object.keys(draft.targets)]);
+    return [...ids].filter(
+      (itemId) =>
+        !samePlan(draft.plans[itemId] ?? EMPTY_PLAN, draft.base[itemId] ?? EMPTY_PLAN) || !samePlan(draft.targets[itemId] ?? EMPTY_PLAN, draft.baseTargets[itemId] ?? EMPTY_PLAN),
+    );
+  }, [draft]);
+  /** Pekerjaan yang punya target bulan tetapi rincian mingguannya belum mencapai target. */
+  const shortCount = useMemo(
+    () => items.filter((item) => item.isLeaf && shortMonths(plans[item.id] ?? EMPTY_PLAN, targets[item.id] ?? EMPTY_PLAN, byMonth).length > 0).length,
+    [items, plans, targets, byMonth],
   );
   const dirty = changed.length > 0;
 
@@ -156,18 +178,29 @@ export default function CostSchedulePage() {
     });
   }, []);
   const saving = save.isPending;
-  const changePlan = useCallback(
-    (itemId: string, change: (plan: Plan) => Plan) => {
+  const changeItem = useCallback(
+    (itemId: string, change: (item: ItemPlan) => ItemPlan) => {
       if (saving) return;
-      setDraft((current) => current && { ...current, plans: { ...current.plans, [itemId]: change(current.plans[itemId] ?? EMPTY_PLAN) } });
+      setDraft((current) => {
+        if (!current) return current;
+        const next = change({ plan: current.plans[itemId] ?? EMPTY_PLAN, target: current.targets[itemId] ?? EMPTY_PLAN });
+        return { ...current, plans: { ...current.plans, [itemId]: next.plan }, targets: { ...current.targets, [itemId]: next.target } };
+      });
     },
     [saving],
   );
-  const toggleWeeks = useCallback((itemId: string, columnWeeks: string[]) => changePlan(itemId, (plan) => togglePlan(plan, columnWeeks)), [changePlan]);
-  const fillWeeks = useCallback(
-    (itemId: string, columnWeeks: string[], percent: number) => changePlan(itemId, (plan) => fillPlan(plan, columnWeeks, percent)),
-    [changePlan],
+  // Bulanan: tandai/isi target bulan. Mingguan: tandai/isi minggu.
+  const toggleColumn = useCallback(
+    (itemId: string, column: Column) =>
+      changeItem(itemId, (item) => (period === "month" ? toggleMonth(item, column.month, column.weeks) : { ...item, plan: togglePlan(item.plan, column.weeks) })),
+    [changeItem, period],
   );
+  const fillColumn = useCallback(
+    (itemId: string, column: Column, percent: number) =>
+      changeItem(itemId, (item) => (period === "month" ? setTarget(item, column.month, percent) : { ...item, plan: fillPlan(item.plan, column.weeks, percent) })),
+    [changeItem, period],
+  );
+  const evenRow = useCallback((itemId: string) => changeItem(itemId, (item) => evenItem(item, period, byMonth)), [byMonth, changeItem, period]);
 
   useEffect(() => {
     if (!isLoading && user && !canView) router.replace(`/cost/projects/${id}`);
@@ -194,14 +227,18 @@ export default function CostSchedulePage() {
 
   if (!canView) return null;
   const notFound = isAxiosError(schedule.error) && schedule.error.response?.status === 404;
-  const emptySchedule = Object.values(plans).every((plan) => Object.keys(plan).length === 0);
+  const emptySchedule = [...Object.values(plans), ...Object.values(targets)].every((plan) => Object.keys(plan).length === 0);
 
   const submit = async () => {
     if (!draft) return;
     try {
       if (dirty) {
         await save.mutateAsync(
-          changed.map((wbsItemId) => ({ wbsItemId, weeks: Object.entries(draft.plans[wbsItemId]).map(([weekStart, percent]) => ({ weekStart, percent })) })),
+          changed.map((wbsItemId) => ({
+            wbsItemId,
+            weeks: Object.entries(draft.plans[wbsItemId] ?? EMPTY_PLAN).map(([weekStart, percent]) => ({ weekStart, percent })),
+            months: Object.entries(draft.targets[wbsItemId] ?? EMPTY_PLAN).map(([month, percent]) => ({ month, percent })),
+          })),
         );
       }
       setDraft(null);
@@ -300,7 +337,7 @@ export default function CostSchedulePage() {
                             type="button"
                             className="h-10 bg-primary text-white hover:bg-primary-hover"
                             disabled={schedule.isFetching}
-                            onClick={() => setDraft({ base: saved, plans: saved })}
+                            onClick={() => setDraft({ base: saved, plans: saved, baseTargets: savedTargets, targets: savedTargets })}
                           >
                             <SquarePen className="size-4" /> Edit Schedule
                           </Button>
@@ -316,6 +353,9 @@ export default function CostSchedulePage() {
                       items={visibleItems}
                       plans={plans}
                       parents={parents}
+                      targets={targets}
+                      monthly={monthly}
+                      byMonth={byMonth}
                       columns={columns}
                       period={period}
                       view={view}
@@ -326,8 +366,9 @@ export default function CostSchedulePage() {
                       query={query}
                       onCollapse={toggleCollapse}
                       onCollapseAll={(all) => setCollapsed(all ? new Set(items.filter((item) => !item.isLeaf).map((item) => item.id)) : new Set())}
-                      onToggle={toggleWeeks}
-                      onFill={fillWeeks}
+                      onToggle={toggleColumn}
+                      onFill={fillColumn}
+                      onEven={evenRow}
                     />
                   )}
 
@@ -335,14 +376,17 @@ export default function CostSchedulePage() {
                     {draft && (
                       <p className="text-primary italic">
                         {view === "gantt"
-                          ? "Klik kolom minggu/bulan sesuai rencana pelaksanaan. Klik lagi untuk membatalkan."
-                          : `Alokasikan persentase volume pekerjaan pada setiap ${period === "week" ? "minggu" : "bulan"} sesuai rencana pelaksanaan.`}
+                          ? "Klik kolom untuk menandai kapan pekerjaan dikerjakan, lalu isi persentasenya di tampilan Presentase. Klik lagi untuk membatalkan."
+                          : period === "month"
+                            ? "Isi target persentase setiap bulan. Rinciannya diisi di tampilan Mingguan dan tidak boleh melebihi target bulan."
+                            : "Isi persentase setiap minggu. Di bulan yang punya target, jumlah mingguan maksimal sebesar targetnya."}
                       </p>
                     )}
                     <p className="text-ink-muted">
                       Rencana hari ini {formatPercent(data.summary.plannedToday)}
                       {data.summary.planSource === "IDEAL" && " dari kurva ideal"}
                       {data.summary.incompleteCount > 0 && ` · ${data.summary.incompleteCount} dari ${data.summary.itemCount} pekerjaan belum dijadwalkan penuh`}
+                      {shortCount > 0 && ` · ${shortCount} pekerjaan rincian mingguannya belum sesuai target bulan`}
                     </p>
                   </div>
                 </>

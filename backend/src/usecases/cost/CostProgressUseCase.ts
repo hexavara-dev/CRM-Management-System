@@ -73,7 +73,7 @@ export class CostProgressUseCase {
       };
     });
 
-    const plan = projectPlan(project, leaves, schedule);
+    const plan = projectPlan(project, leaves, schedule.plans, schedule.targets);
     const curve = this.curve(project.startDate, project.endDate, leaves, reports, plan.plannedAt);
     const plannedToday = plan.plannedAt(dateOnly(this.now()));
 

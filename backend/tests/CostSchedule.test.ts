@@ -23,7 +23,7 @@ const wbsItem = (id: string, parentId: string | null, volume: string, unitCost?:
 const ITEMS = [wbsItem('root', null, '0'), wbsItem('g', 'root', '10', '50000'), wbsItem('u', 'root', '2', '750000')];
 const row = (wbsItemId: string, weekStart: string, percent: string) => ({ wbsItemId, weekStart: new Date(`${weekStart}T00:00:00Z`), percent });
 
-function setup(over: { project?: unknown; rows?: unknown[]; found?: unknown[] } = {}) {
+function setup(over: { project?: unknown; rows?: unknown[]; months?: unknown[]; found?: unknown[] } = {}) {
   const prisma: any = {
     costProject: { findFirst: fn('project' in over ? over.project : { id: 'p-1', name: 'Gudang', budget: '0', startDate: START, endDate: END }) },
     costProjectCategory: { findMany: fn([]) },
@@ -33,6 +33,7 @@ function setup(over: { project?: unknown; rows?: unknown[]; found?: unknown[] } 
       ),
     },
     costScheduleWeek: { findMany: fn(over.rows ?? []), deleteMany: fn({}), createMany: fn({}) },
+    costScheduleMonth: { findMany: fn(over.months ?? []), deleteMany: fn({}), createMany: fn({}) },
     costProgressReport: { groupBy: fn([{ wbsItemId: 'g', _sum: { volume: '10' } }]) },
   };
   prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
@@ -81,6 +82,13 @@ describe('schedule math', () => {
     expect(full.plannedAt('2026-01-25').toNumber()).toBe(25);
     expect(full.plannedAt('2026-02-10').toNumber()).toBe(100);
     expect(projectPlan(project, [], new Map()).source).toBe('IDEAL');
+    // u hanya punya target Feb 100%: lengkap, dan disebar per hari di minggu-minggu Februari (1–10 Feb, 10 hari).
+    const target = projectPlan(project, leaves, new Map([['g', g]]), new Map([['u', [{ month: '2026-02', percent: 100 }]]]));
+    expect([target.source, target.incompleteCount]).toEqual(['SCHEDULE', 0]);
+    expect(target.plannedAt('2026-01-31').toNumber()).toBe(25);
+    // 25% + 75% × 100% × 5/10 hari.
+    expect(target.plannedAt('2026-02-05').toNumber()).toBe(62.5);
+    expect(target.plannedAt('2026-02-10').toNumber()).toBe(100);
   });
 
   it('allows a 5 point lag before marking the project late', () => {
@@ -108,8 +116,8 @@ describe('CostScheduleUseCase', () => {
   it('replaces only the submitted items and keeps planned weeks at 0%', async () => {
     const { prisma, useCase } = setup();
     await useCase.save(PM, 'p-1', [
-      { wbsItemId: 'g', weeks: [{ weekStart: '2026-01-12', percent: 100 }, { weekStart: '2026-01-19', percent: 0 }] },
-      { wbsItemId: 'u', weeks: [] },
+      { wbsItemId: 'g', weeks: [{ weekStart: '2026-01-12', percent: 100 }, { weekStart: '2026-01-19', percent: 0 }], months: [] },
+      { wbsItemId: 'u', weeks: [], months: [{ month: '2026-02', percent: 40 }] },
     ]);
     expect(prisma.costScheduleWeek.deleteMany).toHaveBeenCalledWith({ where: { wbsItemId: { in: ['g', 'u'] } } });
     expect(prisma.costScheduleWeek.createMany).toHaveBeenCalledTimes(1);
@@ -117,20 +125,38 @@ describe('CostScheduleUseCase', () => {
       { wbsItemId: 'g', weekStart: new Date('2026-01-12T00:00:00Z'), percent: 100, updatedById: 'u-pm' },
       { wbsItemId: 'g', weekStart: new Date('2026-01-19T00:00:00Z'), percent: 0, updatedById: 'u-pm' },
     ]);
+    expect(prisma.costScheduleMonth.deleteMany).toHaveBeenCalledWith({ where: { wbsItemId: { in: ['g', 'u'] } } });
+    expect(prisma.costScheduleMonth.createMany.mock.calls[0]![0].data).toEqual([
+      { wbsItemId: 'u', month: new Date('2026-02-01T00:00:00Z'), percent: 40, updatedById: 'u-pm' },
+    ]);
+  });
+
+  it('caps the weekly breakdown at the month target and counts targets in the total', async () => {
+    const { prisma, useCase } = setup();
+    // Januari target 30%: mingguan 20% + 15% = 35% ditolak.
+    const over = [{ weekStart: '2026-01-12', percent: 20 }, { weekStart: '2026-01-19', percent: 15 }];
+    await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: over, months: [{ month: '2026-01', percent: 30 }] }])).rejects.toThrow(/melebihi target 30%/);
+    // Target 0 = bulan ditandai tanpa batas.
+    await useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: over, months: [{ month: '2026-01', percent: 0 }] }]);
+    // Target Jan 70% (mingguan baru 20%) + mingguan Feb 40% = 110%.
+    const months = [{ month: '2026-01', percent: 70 }];
+    await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [over[0]!, { weekStart: '2026-02-02', percent: 40 }], months }])).rejects.toThrow(/total .* 110%/);
+    await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [], months: [{ month: '2026-03', percent: 10 }] }])).rejects.toThrow(/bulan 2026-03 di luar/);
+    expect(prisma.costScheduleMonth.createMany).toHaveBeenCalledTimes(1);
   });
 
   it('rejects foreign items, parents, weeks outside the project, and totals above 100%', async () => {
     const week = { weekStart: '2026-01-12', percent: 50 };
     const missing = setup({ found: [] });
-    await expect(missing.useCase.save(PM, 'p-1', [{ wbsItemId: 'x', weeks: [week] }])).rejects.toThrow(/Invalid wbsItemId/);
+    await expect(missing.useCase.save(PM, 'p-1', [{ wbsItemId: 'x', weeks: [week], months: [] }])).rejects.toThrow(/Invalid wbsItemId/);
     const parent = setup({ found: [{ id: 'root', description: 'Struktur', _count: { children: 2 } }] });
-    await expect(parent.useCase.save(PM, 'p-1', [{ wbsItemId: 'root', weeks: [week] }])).rejects.toThrow(/punya sub-pekerjaan/);
+    await expect(parent.useCase.save(PM, 'p-1', [{ wbsItemId: 'root', weeks: [week], months: [] }])).rejects.toThrow(/punya sub-pekerjaan/);
     const { prisma, useCase } = setup();
     // Selasa, dan Senin setelah proyek selesai.
     for (const weekStart of ['2026-01-13', '2026-02-16']) {
-      await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [{ weekStart, percent: 10 }] }])).rejects.toThrow(/di luar tanggal proyek/);
+      await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [{ weekStart, percent: 10 }], months: [] }])).rejects.toThrow(/di luar tanggal proyek/);
     }
-    await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [week, { weekStart: '2026-01-19', percent: 50.01 }] }])).rejects.toThrow(/maksimal 100%/);
+    await expect(useCase.save(PM, 'p-1', [{ wbsItemId: 'g', weeks: [week, { weekStart: '2026-01-19', percent: 50.01 }], months: [] }])).rejects.toThrow(/maksimal 100%/);
     for (const mock of [missing.prisma, parent.prisma, prisma]) expect(mock.costScheduleWeek.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -148,8 +174,10 @@ describe('CostScheduleUseCase', () => {
 describe('validateCostSchedule', () => {
   const body = (weeks: unknown[], extra: unknown[] = []) => ({ items: [{ wbsItemId: 'g', weeks }, ...extra] });
   it('accepts two decimals and empty schedules', () => {
-    expect(validateCostSchedule(body([{ weekStart: '2026-01-12', percent: 33.33 }]))).toEqual([{ wbsItemId: 'g', weeks: [{ weekStart: '2026-01-12', percent: 33.33 }] }]);
-    expect(validateCostSchedule(body([]))).toEqual([{ wbsItemId: 'g', weeks: [] }]);
+    expect(validateCostSchedule(body([{ weekStart: '2026-01-12', percent: 33.33 }]))).toEqual([{ wbsItemId: 'g', weeks: [{ weekStart: '2026-01-12', percent: 33.33 }], months: [] }]);
+    expect(validateCostSchedule(body([]))).toEqual([{ wbsItemId: 'g', weeks: [], months: [] }]);
+    const withMonths = { items: [{ wbsItemId: 'g', weeks: [], months: [{ month: '2026-01', percent: 20.5 }] }] };
+    expect(validateCostSchedule(withMonths)).toEqual([{ wbsItemId: 'g', weeks: [], months: [{ month: '2026-01', percent: 20.5 }] }]);
   });
   it('rejects bad dates, percentages, and duplicates', () => {
     const week = { weekStart: '2026-01-12', percent: 10 };
@@ -159,5 +187,8 @@ describe('validateCostSchedule', () => {
     expect(() => validateCostSchedule(body([{ ...week, percent: 1.234 }]))).toThrow(/2 angka/);
     expect(() => validateCostSchedule(body([week, week]))).toThrow(/minggu tidak boleh ganda/);
     expect(() => validateCostSchedule(body([week], [{ wbsItemId: 'g', weeks: [] }]))).toThrow(/pekerjaan tidak boleh ganda/);
+    const months = (list: unknown[]) => ({ items: [{ wbsItemId: 'g', weeks: [], months: list }] });
+    expect(() => validateCostSchedule(months([{ month: '2026-13', percent: 10 }]))).toThrow(/YYYY-MM/);
+    expect(() => validateCostSchedule(months([{ month: '2026-01', percent: 10 }, { month: '2026-01', percent: 5 }]))).toThrow(/bulan tidak boleh ganda/);
   });
 });

@@ -3,18 +3,22 @@ import type { CostScheduleItem, CostScheduleWeek } from "@/hooks/use-cost-schedu
 /** Jadwal satu pekerjaan: awal minggu → persentase volume. Minggu 0% tetap terhitung terjadwal. */
 export type Plan = Record<string, number>;
 export type Plans = Record<string, Plan>;
+/** Target per bulan (YYYY-MM → persentase) per pekerjaan; 0 = bulan ditandai tanpa target. */
+export type Targets = Record<string, Plan>;
 export type Period = "week" | "month";
 export type View = "gantt" | "percent";
 
 /** Satu kolom waktu; kolom bulan memuat beberapa minggu. */
 /** `group` = judul baris atas (bulan pada tampilan mingguan, tahun pada tampilan bulanan); `range` = tanggal untuk tooltip. */
-export type Column = { key: string; label: string; group: string; range: string; start: string; end: string; weeks: string[] };
+export type Column = { key: string; label: string; group: string; range: string; start: string; end: string; weeks: string[]; month: string };
 
 export const EMPTY_PLAN: Plan = {};
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const monthOf = (date: string) => MONTHS[Number(date.slice(5, 7)) - 1];
 const dayOf = (date: string) => Number(date.slice(8, 10));
 
+/** "2027-01" → "Jan 2027". */
+export const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 export const formatDate = (date: string) => `${dayOf(date)} ${monthOf(date)} ${date.slice(0, 4)}`;
 
 export const formatPercent = (value: number | string) => `${Number(value).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
@@ -38,6 +42,7 @@ export function buildColumns(weeks: CostScheduleWeek[], period: Period): Column[
       start: week.start,
       end: week.end,
       weeks: [week.weekStart],
+      month: week.month,
     }));
   }
   const columns: Column[] = [];
@@ -48,7 +53,7 @@ export function buildColumns(weeks: CostScheduleWeek[], period: Period): Column[
       last.end = week.end;
       last.range = rangeLabel(last.start, week.end);
     } else {
-      columns.push({ key: week.month, label: monthOf(week.start), group: week.month.slice(0, 4), range: rangeLabel(week.start, week.end), start: week.start, end: week.end, weeks: [week.weekStart] });
+      columns.push({ key: week.month, label: monthOf(week.start), group: week.month.slice(0, 4), range: rangeLabel(week.start, week.end), start: week.start, end: week.end, weeks: [week.weekStart], month: week.month });
     }
   }
   return columns;
@@ -67,18 +72,91 @@ export const samePlan = (a: Plan, b: Plan) => {
   return keys.length === Object.keys(b).length && keys.every((week) => a[week] === b[week]);
 };
 
-/**
- * Klik kolom Gantt: menjadwalkan minggu yang belum terisi, atau membatalkan semuanya bila sudah penuh.
- * Pembagian yang masih rata dihitung ulang; persentase yang sudah diubah manual tidak ditimpa.
- */
+/** Klik minggu di Gantt: hanya menandai minggu dikerjakan (0%), atau membatalkan tanda bila semuanya sudah ditandai. */
 export function togglePlan(plan: Plan, weeks: string[]): Plan {
-  const planned = Object.keys(plan);
-  const isEven = planned.length === 0 || samePlan(plan, evenPlan(planned));
   const next = { ...plan };
   if (weeks.every((week) => week in plan)) for (const week of weeks) delete next[week];
   else for (const week of weeks) next[week] ??= 0;
-  const remaining = Object.keys(next);
-  return isEven && remaining.length > 0 ? evenPlan(remaining) : next;
+  return next;
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/** Minggu-minggu setiap bulan (YYYY-MM). */
+export function weeksByMonth(weeks: CostScheduleWeek[]) {
+  const byMonth = new Map<string, string[]>();
+  for (const week of weeks) byMonth.set(week.month, [...(byMonth.get(week.month) ?? []), week.weekStart]);
+  return byMonth;
+}
+
+/** Nilai satu bulan: targetnya bila ada (> 0), selain itu jumlah mingguan; null bila bulan itu tidak dijadwalkan sama sekali. */
+export function monthValue(plan: Plan, target: Plan, month: string, monthWeeks: string[]) {
+  const goal = target[month];
+  if (goal !== undefined && goal > 0) return goal;
+  if (goal === undefined && !monthWeeks.some((week) => week in plan)) return null;
+  return sumPlan(plan, monthWeeks);
+}
+
+/** Total pekerjaan: bulan bertarget dihitung targetnya, bulan lain jumlah mingguannya (sama dengan backend). */
+export function itemTotal(plan: Plan, target: Plan, byMonth: Map<string, string[]>) {
+  let total = sumPlan(plan);
+  for (const [month, goal] of Object.entries(target)) total += Math.max(goal - sumPlan(plan, byMonth.get(month) ?? []), 0);
+  return round(total);
+}
+
+/** Bulan bertarget yang rincian mingguannya belum mencapai target. */
+export function shortMonths(plan: Plan, target: Plan, byMonth: Map<string, string[]>) {
+  return Object.entries(target)
+    .map(([month, goal]) => ({ month, missing: round(goal - sumPlan(plan, byMonth.get(month) ?? [])) }))
+    .filter((entry) => entry.missing > 0)
+    .sort((x, y) => x.month.localeCompare(y.month));
+}
+
+export type ItemPlan = { plan: Plan; target: Plan };
+
+/** Klik bulan di Gantt: menandai bulan dikerjakan (target kosong), atau menghapus target dan minggu-minggunya bila sudah ditandai. */
+export function toggleMonth({ plan, target }: ItemPlan, month: string, monthWeeks: string[]): ItemPlan {
+  if (month in target || monthWeeks.some((week) => week in plan)) {
+    const nextPlan = { ...plan };
+    for (const week of monthWeeks) delete nextPlan[week];
+    const { [month]: _removed, ...nextTarget } = target;
+    return { plan: nextPlan, target: nextTarget };
+  }
+  return { plan, target: { ...target, [month]: 0 } };
+}
+
+/** Isi target bulan; 0 menghapus targetnya (minggu-minggu yang sudah diisi tetap). */
+export function setTarget({ plan, target }: ItemPlan, month: string, percent: number): ItemPlan {
+  if (percent > 0) return { plan, target: { ...target, [month]: percent } };
+  const { [month]: _removed, ...rest } = target;
+  return { plan, target: rest };
+}
+
+/**
+ * Tombol "Bagi rata". Bulanan: 100% dibagi rata ke bulan yang ditandai (atau semua bulan), rincian mingguannya dikosongkan.
+ * Mingguan: target tiap bulan dibagi rata ke minggu bulannya; sisa 100% di luar bulan bertarget dibagi ke minggu yang ditandai.
+ */
+export function evenItem({ plan, target }: ItemPlan, period: Period, byMonth: Map<string, string[]>): ItemPlan {
+  const months = [...byMonth.keys()];
+  if (period === "month") {
+    const marked = months.filter((month) => month in target || (byMonth.get(month) ?? []).some((week) => week in plan));
+    return { plan: {}, target: evenPlan(marked.length > 0 ? marked : months) };
+  }
+  const next: Plan = {};
+  const goals = Object.entries(target).filter(([, goal]) => goal > 0);
+  for (const [month, goal] of goals) {
+    const monthWeeks = byMonth.get(month) ?? [];
+    const marked = monthWeeks.filter((week) => week in plan);
+    Object.assign(next, evenPlan(marked.length > 0 ? marked : monthWeeks, goal));
+  }
+  const targeted = new Set(goals.flatMap(([month]) => byMonth.get(month) ?? []));
+  const rest = round(100 - goals.reduce((sum, [, goal]) => sum + goal, 0));
+  const free = Object.keys(plan).filter((week) => !targeted.has(week));
+  const open = free.length > 0 ? free : goals.length === 0 ? months.flatMap((month) => byMonth.get(month) ?? []) : [];
+  if (rest > 0 && open.length > 0) Object.assign(next, evenPlan(open, rest));
+  // Bulan yang hanya ditandai tetap ditandai.
+  const keep = Object.fromEntries(Object.entries(target).filter(([, goal]) => goal === 0));
+  return { plan: next, target: { ...keep, ...Object.fromEntries(goals) } };
 }
 
 /**
@@ -110,6 +188,24 @@ export function fillPlan(plan: Plan, weeks: string[], percent: number): Plan {
 
 export const plansOf = (items: CostScheduleItem[]): Plans =>
   Object.fromEntries(items.filter((item) => item.isLeaf).map((item) => [item.id, Object.fromEntries(item.weeks.map((week) => [week.weekStart, week.percent]))]));
+
+export const targetsOf = (items: CostScheduleItem[]): Targets =>
+  Object.fromEntries(items.filter((item) => item.isLeaf).map((item) => [item.id, Object.fromEntries((item.months ?? []).map((target) => [target.month, target.percent]))]));
+
+/** Nilai bulanan gabungan sub-pekerjaan setiap induk (target atau jumlah mingguan), dibobot nilai anggaran. */
+export function parentMonths(items: CostScheduleItem[], plans: Plans, targets: Targets, byMonth: Map<string, string[]>): Plans {
+  const monthly: Plans = {};
+  for (const item of items) {
+    if (!item.isLeaf) continue;
+    const values: Plan = {};
+    for (const [month, monthWeeks] of byMonth) {
+      const value = monthValue(plans[item.id] ?? EMPTY_PLAN, targets[item.id] ?? EMPTY_PLAN, month, monthWeeks);
+      if (value !== null) values[month] = value;
+    }
+    monthly[item.id] = values;
+  }
+  return parentPlans(items, monthly);
+}
 
 /** Jadwal gabungan sub-pekerjaan untuk setiap pekerjaan induk, dibobot nilai anggaran (rata bila semuanya masih 0). */
 export function parentPlans(items: CostScheduleItem[], plans: Plans): Plans {

@@ -207,21 +207,32 @@ export class CostProjectUseCase {
     return this.detail(actor, id);
   }
 
-  /** Tanggal proyek tidak boleh dipersempit sampai memotong minggu yang sudah dijadwalkan. */
+  /** Tanggal proyek tidak boleh dipersempit sampai memotong minggu atau bulan yang sudah dijadwalkan. */
   private async assertScheduleInside(projectId: string, existing: { startDate: Date; endDate: Date }, input: CostProjectInput) {
     const start = input.startDate ?? existing.startDate;
     const end = input.endDate ?? existing.endDate;
     if (start <= existing.startDate && end >= existing.endDate) return;
-    const outside = await this.prisma.costScheduleWeek.findMany({
-      where: {
-        wbsItem: { projectId },
-        OR: [{ weekStart: { lt: new Date(`${weekStartOf(dateOnly(start))}T00:00:00Z`) } }, { weekStart: { gt: end } }],
-      },
-      distinct: ['wbsItemId'],
-      select: { wbsItemId: true },
-    });
-    if (outside.length > 0) {
-      throw new Error(`Conflict: ${outside.length} pekerjaan sudah dijadwalkan di luar tanggal baru, sesuaikan Schedule Timeline terlebih dahulu`);
+    const [weeks, months] = await Promise.all([
+      this.prisma.costScheduleWeek.findMany({
+        where: {
+          wbsItem: { projectId },
+          OR: [{ weekStart: { lt: new Date(`${weekStartOf(dateOnly(start))}T00:00:00Z`) } }, { weekStart: { gt: end } }],
+        },
+        distinct: ['wbsItemId'],
+        select: { wbsItemId: true },
+      }),
+      this.prisma.costScheduleMonth.findMany({
+        where: {
+          wbsItem: { projectId },
+          OR: [{ month: { lt: new Date(`${dateOnly(start).slice(0, 7)}-01T00:00:00Z`) } }, { month: { gt: end } }],
+        },
+        distinct: ['wbsItemId'],
+        select: { wbsItemId: true },
+      }),
+    ]);
+    const outside = new Set([...weeks, ...months].map((row) => row.wbsItemId));
+    if (outside.size > 0) {
+      throw new Error(`Conflict: ${outside.size} pekerjaan sudah dijadwalkan di luar tanggal baru, sesuaikan Schedule Timeline terlebih dahulu`);
     }
   }
 

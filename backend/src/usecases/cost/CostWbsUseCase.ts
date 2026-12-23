@@ -344,6 +344,7 @@ export class CostWbsUseCase {
     }
     await tx.costWbsCost.deleteMany({ where: { wbsItemId: parent.id } });
     await tx.costScheduleWeek.deleteMany({ where: { wbsItemId: parent.id } });
+    await tx.costScheduleMonth.deleteMany({ where: { wbsItemId: parent.id } });
     await tx.costWbsItem.update({ where: { id: parent.id }, data: { volume: 0, unit: null } });
   }
 

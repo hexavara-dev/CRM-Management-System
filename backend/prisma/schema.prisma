@@ -142,6 +142,7 @@ model User {
   selectedCostProjectCategories CostProjectCategory[]     @relation("CostProjectCategorySelector")
   createdCostWbsItems           CostWbsItem[]             @relation("CostWbsItemCreator")
   updatedCostScheduleWeeks      CostScheduleWeek[]        @relation("CostScheduleWeekUpdater")
+  updatedCostScheduleMonths     CostScheduleMonth[]       @relation("CostScheduleMonthUpdater")
   createdCostTermins            CostTermin[]              @relation("CostTerminCreator")
   createdCostIns                CostIn[]                  @relation("CostInCreator")
   submittedCostOuts             CostOut[]                 @relation("CostOutSubmitter")
@@ -1692,6 +1693,7 @@ model CostWbsItem {
   costOuts        CostOut[]
   progressReports CostProgressReport[]
   scheduleWeeks   CostScheduleWeek[]
+  scheduleMonths  CostScheduleMonth[]
 
   @@index([projectId, parentId, sortOrder])
   @@index([parentId])
@@ -1714,6 +1716,25 @@ model CostScheduleWeek {
   @@unique([wbsItemId, weekStart])
   @@index([updatedById])
   @@map("cost_schedule_weeks")
+}
+
+/// Target persentase pekerjaan per bulan (Schedule Timeline). Rincian mingguan di bulan itu tidak boleh melebihinya;
+/// percent 0 = bulan ditandai dikerjakan tanpa target.
+model CostScheduleMonth {
+  id          String      @id @default(uuid()) @db.VarChar(36)
+  wbsItemId   String      @map("wbs_item_id") @db.VarChar(36)
+  /// Tanggal 1 bulan tersebut.
+  month       DateTime    @db.Date
+  percent     Decimal     @default(0) @db.Decimal(5, 2)
+  updatedById String?     @map("updated_by_id") @db.VarChar(36)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.DateTime(6)
+  wbsItem     CostWbsItem @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+  updatedBy   User?       @relation("CostScheduleMonthUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([wbsItemId, month])
+  @@index([updatedById])
+  @@map("cost_schedule_months")
 }
 
 /// RAB: harga per kategori CBS pada pekerjaan leaf.

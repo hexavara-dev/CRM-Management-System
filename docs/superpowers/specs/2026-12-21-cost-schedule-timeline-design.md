@@ -29,7 +29,13 @@ Ditunda (belum ada di mockup):
   juga dipotong tanggal proyek. Contoh Desember 2026: M1 1–6, M2 7–13, M3 14–20, M4 21–27, M5 28–31.
 - **Terjadwal** = pekerjaan punya baris di minggu itu, termasuk yang persentasenya masih 0%.
 - **Planned start/finish** pekerjaan = awal minggu terjadwal pertama dan akhir minggu terjadwal terakhir. Jeda di tengah boleh.
-- **Total** pekerjaan = jumlah persentasenya. Boleh kurang dari 100% (ditandai kuning), tidak boleh lebih.
+- **Target bulan** = angka yang diisi di tampilan Bulanan (`cost_schedule_months`); tidak dibagi otomatis ke minggu.
+  Rincian mingguan bulan itu diisi di tampilan Mingguan, jumlahnya tidak boleh melebihi target; selama kurang, muncul
+  "Mingguan kurang x%". Target 0 = bulan ditandai tanpa target. Bulan tanpa target = jumlah mingguannya.
+- **Gantt** hanya menandai kapan dikerjakan (0%), tidak membagi rata; persentase diisi di tampilan Presentase.
+  Tombol "Bagi rata" per baris (mode edit) membagi 100% ke bulan yang ditandai, atau target bulan ke minggu-minggunya.
+- **Total** pekerjaan = bulan bertarget dihitung targetnya, bulan lain jumlah mingguannya. Boleh kurang dari 100%
+  (ditandai kuning), tidak boleh lebih. Untuk kurva rencana, sisa target yang belum dirinci disebar per hari di bulannya.
 - **Jadwal lengkap** = semua pekerjaan paling bawah bervolume > 0 sudah total 100%.
 
 ## Data

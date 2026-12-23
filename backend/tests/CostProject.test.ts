@@ -30,6 +30,7 @@ function setup(over: { owned?: unknown; duplicate?: unknown; detail?: unknown } 
     costCategory: { findMany: fn([]), count: fn(0) },
     costTermin: { createMany: fn({}) },
     costScheduleWeek: { findMany: fn([]) },
+    costScheduleMonth: { findMany: fn([]) },
     costWbsItem: { count: fn(0) },
     costIn: { count: fn(0) },
     costOut: { count: fn(0), groupBy: fn([]) },

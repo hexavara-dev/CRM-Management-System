@@ -48,6 +48,7 @@ function setup(over: { project?: unknown; reports?: unknown[]; termins?: unknown
     },
     costTermin: { findMany: fn(over.termins ?? []) },
     costScheduleWeek: { findMany: fn(over.schedule ?? []) },
+    costScheduleMonth: { findMany: fn([]) },
     costProgressReport: {
       findMany: fn(over.reports ?? REPORTS),
       aggregate: fn({ _sum: { volume: 'reported' in over ? over.reported : '5.000' } }),

@@ -29,6 +29,8 @@ export interface CostScheduleItem {
   unit: string | null;
   total: string;
   weeks: { weekStart: string; percent: number }[];
+  /** Target per bulan (YYYY-MM); 0 = bulan ditandai tanpa target. */
+  months: { month: string; percent: number }[];
 }
 
 export interface CostScheduleOverview {
@@ -47,7 +49,7 @@ export interface CostScheduleOverview {
   };
 }
 
-export type CostScheduleInput = { wbsItemId: string; weeks: { weekStart: string; percent: number }[] }[];
+export type CostScheduleInput = { wbsItemId: string; weeks: { weekStart: string; percent: number }[]; months: { month: string; percent: number }[] }[];
 
 const key = (tenantId: string | undefined, projectId: string | undefined) => ["cost-schedule", tenantId, projectId] as const;
 
