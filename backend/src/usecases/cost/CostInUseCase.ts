@@ -1,4 +1,5 @@
 import { Prisma, type CostTerminCategory, type PrismaClient } from '@prisma/client';
+import { contractValueOf } from './costContract.js';
 import { localStorage } from '../../infrastructure/storage/localStorage.js';
 import { assertActiveAccount, assertNotNegative, nextTransactionNumber, retryOnNumberConflict } from '../finance/financeAutoTransactions.js';
 
@@ -82,7 +83,6 @@ export class CostInUseCase {
     const sumOf = (category: CostTerminCategory, key: 'nominal' | 'received') =>
       terminRows.filter((row) => row.category === category).reduce((total, row) => total.add(D(row[key])), D(0));
     const budget = D(project.budget);
-    const totalAdendum = sumOf('ADENDUM', 'nominal');
     const totalReceived = costIns.reduce((total, costIn) => total.add(D(costIn.amount)), D(0));
     const outstanding = (category: CostTerminCategory) => sumOf(category, 'nominal').sub(sumOf(category, 'received'));
 
@@ -112,7 +112,7 @@ export class CostInUseCase {
         })),
       })),
       summary: {
-        contractValue: money(budget.add(totalAdendum)),
+        contractValue: money(await contractValueOf(this.prisma, projectId, budget)),
         totalReceived: money(totalReceived),
         /** Sisa tagihan per kategori; dipakai dialog catat untuk batas nominal. */
         outstanding: { TERMIN: money(outstanding('TERMIN')), ADENDUM: money(outstanding('ADENDUM')) },

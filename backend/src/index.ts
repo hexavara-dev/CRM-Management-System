@@ -68,7 +68,9 @@ import { CostWbsController } from './presentation/controllers/CostWbsController.
 import { CostScheduleController } from './presentation/controllers/CostScheduleController.js';
 import { CostScheduleUseCase } from './usecases/cost/CostScheduleUseCase.js';
 import { CostWbsUseCase } from './usecases/cost/CostWbsUseCase.js';
+import { CostAddendumController } from './presentation/controllers/CostAddendumController.js';
 import { CostTerminController } from './presentation/controllers/CostTerminController.js';
+import { CostAddendumUseCase } from './usecases/cost/CostAddendumUseCase.js';
 import { CostTerminUseCase } from './usecases/cost/CostTerminUseCase.js';
 import { CostDashboardController } from './presentation/controllers/CostDashboardController.js';
 import { CostDashboardUseCase } from './usecases/cost/CostDashboardUseCase.js';
@@ -636,6 +638,12 @@ app.post('/api/cost/projects/:id/termins', authMiddleware, manageCostPlanning, c
 app.put('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.update);
 app.delete('/api/cost/projects/:id/termins/:terminId', authMiddleware, manageCostPlanning, costTermins.remove);
 app.put('/api/cost/projects/:id/termins/:terminId/allocations', authMiddleware, manageCostPlanning, costTermins.setAllocations);
+
+const costAddendums = new CostAddendumController(new CostAddendumUseCase(prisma));
+app.get('/api/cost/projects/:id/addendums', authMiddleware, viewCostPlanning, costAddendums.list);
+app.post('/api/cost/projects/:id/addendums', authMiddleware, manageCostPlanning, upload.single('document'), costAddendums.create);
+app.put('/api/cost/projects/:id/addendums/:addendumId', authMiddleware, manageCostPlanning, upload.single('document'), costAddendums.update);
+app.delete('/api/cost/projects/:id/addendums/:addendumId', authMiddleware, manageCostPlanning, costAddendums.remove);
 
 const costIns = new CostInController(new CostInUseCase(prisma));
 const createCostIn = requirePermission('cost.in.create');

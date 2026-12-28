@@ -8,7 +8,6 @@ import {
   ChartLine,
   ChartNoAxesCombined,
   CircleDollarSign,
-  ClipboardList,
   FileClock,
   FileText,
   HandCoins,
@@ -42,7 +41,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { title: "Project Overview", path: "", icon: Info, permission: "cost.projects.view" },
       { title: "WBS", path: "/wbs", icon: ChartNoAxesCombined, permission: "cost.planning.view" },
-      { title: "Contract", icon: FileText },
+      { title: "Contract", path: "/contract", icon: FileText, permission: "cost.planning.view" },
       { title: "Schedule Timeline", path: "/schedule", icon: CalendarRange, permission: "cost.planning.view" },
     ],
   },
@@ -57,8 +56,6 @@ const GROUPS: NavGroup[] = [
     label: "Finance",
     items: [
       { title: "Finance", icon: FileClock },
-      // Sementara sampai digantikan Revenue & Claim.
-      { title: "Termin Planning", path: "/termin", icon: ClipboardList, permission: "cost.planning.view" },
       { title: "Revenue & Claim", icon: HandCoins },
     ],
   },

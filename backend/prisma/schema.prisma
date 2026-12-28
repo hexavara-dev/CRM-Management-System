@@ -144,6 +144,7 @@ model User {
   updatedCostScheduleWeeks      CostScheduleWeek[]        @relation("CostScheduleWeekUpdater")
   updatedCostScheduleMonths     CostScheduleMonth[]       @relation("CostScheduleMonthUpdater")
   createdCostTermins            CostTermin[]              @relation("CostTerminCreator")
+  createdCostAddendums          CostAddendum[]            @relation("CostAddendumCreator")
   createdCostIns                CostIn[]                  @relation("CostInCreator")
   submittedCostOuts             CostOut[]                 @relation("CostOutSubmitter")
   reviewedCostOuts              CostOut[]                 @relation("CostOutReviewer")
@@ -1626,6 +1627,7 @@ model CostProject {
   categories          CostProjectCategory[]
   wbsItems            CostWbsItem[]
   termins             CostTermin[]
+  addendums           CostAddendum[]
   costIns             CostIn[]
   costOuts            CostOut[]
   progressReports     CostProgressReport[]
@@ -1777,6 +1779,32 @@ model CostTermin {
   @@index([projectId, category, sequence])
   @@index([createdById])
   @@map("cost_termins")
+}
+
+/// Adendum kontrak: perubahan kontrak beserta nilai kontrak setelah adendum. Nilai kontrak proyek = adendum terbaru.
+model CostAddendum {
+  id               String      @id @default(uuid()) @db.VarChar(36)
+  projectId        String      @map("project_id") @db.VarChar(36)
+  sequence         Int         @default(0)
+  /// Nomor adendum dari user, mis. ADD-001; unik per proyek.
+  number           String      @db.VarChar(50)
+  date             DateTime    @db.Date
+  /// Poin perubahan (array string).
+  changes          Json
+  contractValue    Decimal     @map("contract_value") @db.Decimal(18, 2)
+  documentFileName String?     @map("document_file_name") @db.VarChar(255)
+  documentFileUrl  String?     @map("document_file_url") @db.VarChar(1024)
+  documentFileType String?     @map("document_file_type") @db.VarChar(100)
+  createdById      String?     @map("created_by_id") @db.VarChar(36)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.DateTime(6)
+  project          CostProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy        User?       @relation("CostAddendumCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, number])
+  @@index([projectId, date, sequence])
+  @@index([createdById])
+  @@map("cost_addendums")
 }
 
 /// Rencana volume pekerjaan WBS (leaf) yang dikerjakan pada sebuah termin.
