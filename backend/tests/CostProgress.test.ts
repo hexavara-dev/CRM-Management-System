@@ -30,7 +30,7 @@ const REPORTS = [
   { wbsItemId: 'u', reportDate: new Date('2026-03-01T00:00:00Z'), volume: '2.000' },
 ];
 
-function setup(over: { project?: unknown; reports?: unknown[]; termins?: unknown[]; leaf?: unknown; reported?: string | null; reportRow?: unknown } = {}) {
+function setup(over: { project?: unknown; reports?: unknown[]; termins?: unknown[]; leaf?: unknown; reported?: string | null; reportRow?: unknown; schedule?: unknown[] } = {}) {
   const project =
     'project' in over ? over.project : { id: 'p-1', name: 'Gudang', budget: '2000000.00', startDate: T0, endDate: new Date('2026-12-31T00:00:00Z'), isTerminByProgress: true };
   const storage = {
@@ -47,6 +47,8 @@ function setup(over: { project?: unknown; reports?: unknown[]; termins?: unknown
       findFirst: fn('leaf' in over ? over.leaf : { id: 'g', description: 'Galian', volume: '10.000', _count: { children: 0 } }),
     },
     costTermin: { findMany: fn(over.termins ?? []) },
+    costScheduleWeek: { findMany: fn(over.schedule ?? []) },
+    costScheduleMonth: { findMany: fn([]) },
     costProgressReport: {
       findMany: fn(over.reports ?? REPORTS),
       aggregate: fn({ _sum: { volume: 'reported' in over ? over.reported : '5.000' } }),
@@ -101,6 +103,10 @@ describe('CostProgressUseCase', () => {
       progress: '87.50',
       plannedToday: '50.00',
       deviation: '37.50',
+      status: 'ON_TRACK',
+      planSource: 'IDEAL',
+      plannableCount: 2,
+      incompleteCount: 2,
       lastReportDate: '2026-03-01',
       reportCount: 2,
       itemCount: 2,
@@ -124,6 +130,25 @@ describe('CostProgressUseCase', () => {
     expect(curve.find((point) => point.date === '2026-02-05')?.actual).toBe(12.5);
     expect(curve.find((point) => point.date === '2026-03-05')?.actual).toBe(87.5);
     expect(new Set(curve.slice(0, -1).map((point, index) => (index ? new Date(point.date).getTime() - new Date(curve[index - 1]!.date).getTime() : 0))).size).toBeLessThanOrEqual(2);
+  });
+
+  it('plans from the schedule once every item is fully scheduled', async () => {
+    const week = (wbsItemId: string, weekStart: string, percent: string) => ({ wbsItemId, weekStart: new Date(`${weekStart}T00:00:00Z`), percent });
+    // Hari ini Kamis 2 Jul: 2 dari 5 hari minggu ke-1 Juli (1–5 Jul) sudah berjalan.
+    const { prisma, useCase } = setup({ schedule: [week('g', '2026-01-05', '100.00'), week('u', '2026-07-01', '70.00'), week('u', '2026-12-21', '30.00')] });
+    const { summary, curve } = await useCase.overview(PM, 'p-1');
+    expect(prisma.costScheduleWeek.findMany.mock.calls[0][0].where).toEqual({ wbsItem: { projectId: 'p-1' } });
+    // 25% (g) + 75% × 70% × 2/5 = 46%.
+    expect(summary).toMatchObject({ plannedToday: '46.00', deviation: '41.50', planSource: 'SCHEDULE', incompleteCount: 0 });
+    expect(curve.find((point) => point.date === '2026-01-01')?.planned).toBe(0);
+    expect(curve.find((point) => point.date === '2026-02-05')?.planned).toBe(25);
+    expect(curve.at(-1)?.planned).toBe(100);
+  });
+
+  it('keeps the ideal plan while the schedule is incomplete and flags a late project', async () => {
+    const { useCase } = setup({ reports: [], schedule: [{ wbsItemId: 'g', weekStart: new Date('2026-01-05T00:00:00Z'), percent: '100.00' }] });
+    const { summary } = await useCase.overview(PM, 'p-1');
+    expect(summary).toMatchObject({ plannedToday: '50.00', deviation: '-50.00', status: 'LATE', planSource: 'IDEAL', plannableCount: 2, incompleteCount: 1 });
   });
 
   it('scopes projects to members for users without cost.projects.manage', async () => {

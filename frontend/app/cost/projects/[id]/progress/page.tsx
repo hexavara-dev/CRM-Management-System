@@ -109,6 +109,8 @@ export default function CostProgressPage() {
   const termins = data?.termins ?? [];
   const reports = history.data?.reports ?? [];
   const deviation = Number(data?.summary.deviation ?? 0);
+  const isLate = data?.summary.status === "LATE";
+  const fromSchedule = data?.summary.planSource === "SCHEDULE";
   const canRecord = items.some((item) => Number(item.volume) > 0 && Number(item.remaining) > 0);
 
   return (
@@ -141,13 +143,13 @@ export default function CostProgressPage() {
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <SummaryCard icon={Gauge} label="Progres aktual" value={formatPercent(data.summary.progress)} note={`${data.summary.completedItems} dari ${data.summary.itemCount} pekerjaan selesai`} />
-                <SummaryCard icon={Target} label="Rencana hari ini" value={formatPercent(data.summary.plannedToday)} note={`${formatDate(data.project.startDate)} – ${formatDate(data.project.endDate)}`} tone="gray" />
+                <SummaryCard icon={Target} label="Rencana hari ini" value={formatPercent(data.summary.plannedToday)} note={fromSchedule ? "Dari Schedule Timeline" : "Dari kurva S standar"} tone="gray" />
                 <SummaryCard
                   icon={TrendingUp}
                   label="Selisih"
                   value={`${deviation > 0 ? "+" : ""}${formatPercent(deviation)}`}
-                  note={deviation < 0 ? "Lebih lambat dari rencana" : deviation > 0 ? "Lebih cepat dari rencana" : "Sesuai rencana"}
-                  tone={deviation < 0 ? "red" : "green"}
+                  note={isLate ? "Terlambat dari rencana" : deviation < 0 ? "On Track, sedikit di bawah rencana" : deviation > 0 ? "Lebih cepat dari rencana" : "Sesuai rencana"}
+                  tone={isLate ? "red" : "green"}
                 />
                 <SummaryCard
                   icon={CalendarCheck}
@@ -161,18 +163,25 @@ export default function CostProgressPage() {
               <Section
                 icon={Activity}
                 title="Kurva S"
-                subtitle="Garis biru: progres aktual dari laporan lapangan. Garis putus-putus: rencana kurva S standar dari tanggal mulai sampai selesai proyek."
+                subtitle={`Garis biru: progres aktual dari laporan lapangan. Garis putus-putus: rencana dari ${fromSchedule ? "Schedule Timeline" : "kurva S standar"}, ${formatDate(data.project.startDate)} – ${formatDate(data.project.endDate)}.`}
                 info={
                   <>
                     <p>
                       <b>Aktual</b> = Σ (bobot pekerjaan × progres pekerjaan), dihitung ulang setiap ada laporan progres.
                     </p>
-                    <p>
-                      <b>Rencana</b> adalah kurva S standar (lambat di awal, cepat di tengah, melambat di akhir) yang hanya
-                      dihitung dari tanggal mulai dan selesai proyek, bukan dari jadwal tiap pekerjaan. Di tengah jadwal
-                      nilainya 50%.
-                    </p>
-                    <p>Selisih positif berarti lebih cepat dari rencana, negatif berarti terlambat.</p>
+                    {fromSchedule ? (
+                      <p>
+                        <b>Rencana</b> = Σ (bobot pekerjaan × persentase terjadwal sampai tanggal itu) dari Schedule Timeline.
+                        Minggu yang sedang berjalan dihitung sebanding harinya.
+                      </p>
+                    ) : (
+                      <p>
+                        <b>Rencana</b> memakai kurva S standar (lambat di awal, cepat di tengah, melambat di akhir) dari
+                        tanggal mulai dan selesai proyek. Setelah semua pekerjaan terjadwal 100%, rencana otomatis memakai
+                        Schedule Timeline.
+                      </p>
+                    )}
+                    <p>Selisih positif berarti lebih cepat dari rencana. Tertinggal lebih dari 5% berarti terlambat.</p>
                   </>
                 }
                 action={
@@ -203,7 +212,22 @@ export default function CostProgressPage() {
                     )}
                   </Empty>
                 ) : (
-                  <SCurve curve={data.curve} />
+                  <>
+                    {data.summary.incompleteCount > 0 && (
+                      <p className="rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning">
+                        {data.summary.incompleteCount} dari {data.summary.plannableCount} pekerjaan belum dijadwalkan penuh, jadi rencana masih memakai kurva S standar.
+                        {hasPermission(user, "cost.planning.view") && (
+                          <>
+                            {" "}
+                            <Link href={`/cost/projects/${id}/schedule`} className="font-medium underline">
+                              Buka Schedule Timeline
+                            </Link>
+                          </>
+                        )}
+                      </p>
+                    )}
+                    <SCurve curve={data.curve} planSource={data.summary.planSource} />
+                  </>
                 )}
               </Section>
 

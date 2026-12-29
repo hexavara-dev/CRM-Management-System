@@ -13,6 +13,12 @@ export interface CostProgressOverview {
     progress: string;
     plannedToday: string;
     deviation: string;
+    status: "ON_TRACK" | "LATE" | "FINISHED";
+    /** SCHEDULE = dari Schedule Timeline; IDEAL = kurva ideal karena jadwal belum lengkap. */
+    planSource: "SCHEDULE" | "IDEAL";
+    /** Pekerjaan bervolume, dan yang jadwalnya belum 100%. */
+    plannableCount: number;
+    incompleteCount: number;
     lastReportDate: string | null;
     reportCount: number;
     itemCount: number;

@@ -43,7 +43,7 @@ const GROUPS: NavGroup[] = [
       { title: "Project Overview", path: "", icon: Info, permission: "cost.projects.view" },
       { title: "WBS", path: "/wbs", icon: ChartNoAxesCombined, permission: "cost.planning.view" },
       { title: "Contract", icon: FileText },
-      { title: "Schedule Timeline", icon: CalendarRange },
+      { title: "Schedule Timeline", path: "/schedule", icon: CalendarRange, permission: "cost.planning.view" },
     ],
   },
   {
