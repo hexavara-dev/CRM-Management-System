@@ -53,6 +53,8 @@ function prisma(over: { stage?: unknown; duplicate?: unknown; all?: unknown[]; o
     stageEvidenceRequirement: { createMany: fn({}), deleteMany: fn({}) },
     lead: { findMany: fn([]), update: fn({}) },
     auditLog: { findMany: fn([]) },
+    // Sinkron unit Deal di fase akhir (syncTerminalStageUnits).
+    productUnit: { updateMany: fn({ count: 0 }) },
   };
   const db = {
     tx,
@@ -261,6 +263,20 @@ describe('PipelineStageUseCase', () => {
 });
 
 describe('PipelineStageUseCase for deals', () => {
+  it('sells the unit of a deal already sitting in the stage that just became won', async () => {
+    const db = prisma({ stage: row({ entityType: 'deal' }) });
+    const tx = db.tx as any;
+    // Tanda Won fase sudah terpasang saat Deal dibaca, padahal unitnya masih RESERVED.
+    tx.lead.findMany.mockResolvedValue([
+      { id: 'd-1', stageId: 's-1', statusId: 'open', unitId: 'u-1', unitClaimed: true, amount: 0, preDealState: null, closingDate: null, refCode: 'DEAL-1', customer: null, unit: { code: 'I-02', status: 'RESERVED' }, stage: { isWonStage: true }, status: { isClosingStatus: false, isFailedStatus: false } },
+    ]);
+    tx.lead.update.mockResolvedValue({ id: 'd-1', unitId: 'u-1', unitClaimed: true, stage: { isWonStage: true }, status: { isClosingStatus: true, isFailedStatus: false } });
+    tx.productUnit = { updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 1 }) };
+    tx.reservation = { findFirst: jest.fn<(...args: any[]) => any>().mockResolvedValue({ id: 'r-1' }), update: jest.fn<(...args: any[]) => any>().mockResolvedValue({}) };
+    await new PipelineStageUseCase(db as never).update('s-1', 't-1', { isWonStage: true });
+    expect(tx.productUnit.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'u-1' }), data: { status: 'SOLD' } }));
+  });
+
   it('names the deal whose unit blocks marking the stage as won', async () => {
     const db = prisma({ stage: row({ entityType: 'deal' }) });
     const tx = db.tx as any;
@@ -283,7 +299,8 @@ describe('PipelineStageUseCase for deals', () => {
     ]);
     tx.lead.update.mockResolvedValue({ id: 'd-1', unitId: null, unitClaimed: false, stage: { isWonStage: false }, status: { isClosingStatus: true, isFailedStatus: false } });
     await useCase.update('s-1', 't-1', { isWonStage: true });
-    expect(tx.lead.findMany.mock.calls.at(-1)![0].where).toMatchObject({ tenantId: 't-1', isDeal: true, stage: { entityType: 'deal', position: { gte: 2 } } });
+    const wonQuery = tx.lead.findMany.mock.calls.find(([args]: any) => args.where.stage?.position)!;
+    expect(wonQuery[0].where).toMatchObject({ tenantId: 't-1', isDeal: true, stage: { entityType: 'deal', position: { gte: 2 } } });
     expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'd-1' }, data: expect.objectContaining({ statusId: 'won-status' }) }));
   });
 

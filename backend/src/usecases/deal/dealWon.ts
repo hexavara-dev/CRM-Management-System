@@ -4,16 +4,29 @@ import { dealUnitSelect, syncDealUnit } from './dealUnit.js';
 type Tx = Prisma.TransactionClient;
 
 /**
- * Fase Won dan semua fase sesudahnya berarti Deal sudah Won. Dipanggil setelah konfigurasi pipeline
- * berubah (fase ditandai Won atau urutan berubah): Deal yang sudah berada di fase tersebut tetapi belum
+ * Fase awal Won: fase bertanda Won Deals bila ada, selain itu fase akhir pipeline Deal. Fase ini dan semua fase
+ * sesudahnya berarti Deal sudah Won (unit SOLD, reservasi Selesai).
+ */
+export async function wonStartStage(tx: Tx, tenantId: string) {
+  const won = await tx.stage.findFirst({
+    where: { tenantId, entityType: 'deal', isWonStage: true, isActive: true },
+    select: { position: true },
+  });
+  if (won) return won;
+  return tx.stage.findFirst({
+    where: { tenantId, entityType: 'deal', isTerminalStage: true, isActive: true },
+    select: { position: true },
+  });
+}
+
+/**
+ * Fase awal Won (lihat wonStartStage) dan semua fase sesudahnya berarti Deal sudah Won. Dipanggil setelah konfigurasi pipeline
+ * berubah (fase Won/akhir berubah atau urutan berubah): Deal yang sudah berada di fase tersebut tetapi belum
  * Won ikut ditandai Won, unitnya menjadi SOLD dan reservasinya Selesai. Deal Lost tidak disentuh.
  * Aman dipanggil berulang; mengembalikan jumlah Deal yang diubah.
  */
 export async function markDealsWonFromStage(tx: Tx, tenantId: string, actorId?: string | null) {
-  const wonStage = await tx.stage.findFirst({
-    where: { tenantId, entityType: 'deal', isWonStage: true, isActive: true },
-    select: { position: true },
-  });
+  const wonStage = await wonStartStage(tx, tenantId);
   if (!wonStage) return 0;
   const deals = await tx.lead.findMany({
     where: {
@@ -46,7 +59,9 @@ export async function markDealsWonFromStage(tx: Tx, tenantId: string, actorId?: 
       select: dealUnitSelect,
     });
     try {
-      await syncDealUnit(tx, tenantId, before, after, actorId);
+      // Deal ini belum Won, tetapi tanda Won fase mungkin sudah terpasang lebih dulu (fase baru dijadikan Won).
+      // Keadaan sebelum harus "belum Won" agar unit RESERVED ikut menjadi SOLD, tidak hanya reservasinya.
+      await syncDealUnit(tx, tenantId, { ...before, stage: { isWonStage: false } }, after, actorId);
     } catch (error) {
       // Deal di fase ini atau sesudahnya ikut menjadi Won; sebutkan Deal yang unitnya tidak sinkron.
       const customer = [before.customer?.firstName, before.customer?.lastName].filter(Boolean).join(' ');
@@ -60,3 +75,4 @@ export async function markDealsWonFromStage(tx: Tx, tenantId: string, actorId?: 
   }
   return deals.length;
 }
+

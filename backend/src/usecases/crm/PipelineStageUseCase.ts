@@ -362,7 +362,8 @@ export class PipelineStageUseCase {
       }
       // Tahapan baru masuk sebelum tahapan akhir (atau menjadi pertama/terakhir sesuai tandanya).
       await normalizePositions(tx, tenantId, entity);
-      if (entity === 'deal' && flags.isWonStage) await markDealsWonFromStage(tx, tenantId);
+      // Fase awal Won bisa berubah (fase Won baru, atau fase akhir baru bila tidak ada fase Won).
+      if (entity === 'deal' && (flags.isWonStage || flags.isTerminalStage)) await markDealsWonFromStage(tx, tenantId);
       return stage;
     });
     return this.presentById(created.id, tenantId, entity);
@@ -405,7 +406,9 @@ export class PipelineStageUseCase {
       if (Object.keys(data).length > 0) await tx.stage.update({ where: { id }, data });
       if (flagsChanged) await normalizePositions(tx, tenantId, entity);
       // Deal yang sudah berada di fase Won atau sesudahnya ikut menjadi Won.
-      if (entity === 'deal' && (input.isWonStage === true || flagsChanged)) await markDealsWonFromStage(tx, tenantId);
+      // Fase Won dipasang/dilepas atau fase akhir pindah: fase awal Won bisa berubah.
+      const wonChanged = input.isWonStage !== undefined && input.isWonStage !== stage.isWonStage;
+      if (entity === 'deal' && (input.isWonStage === true || wonChanged || flagsChanged)) await markDealsWonFromStage(tx, tenantId);
       if (input.evidences !== undefined) {
         if (evidenceConfigurationChanged(stage, input.evidences)) {
           if (entity === 'deal') await snapshotDealEvidenceGrandfathering(tx, tenantId);
@@ -479,6 +482,14 @@ export class PipelineStageUseCase {
     });
     if (count > 0) {
       throw new Error(`Tahapan masih berisi ${count} data. Pindahkan data tersebut sebelum menghapus tahapan. (conflict)`);
+    }
+    if (stage.entityType === 'deal' && stage.isWonStage) {
+      // Fase Won Deals dihapus: fase akhir kini menjadi fase awal Won.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.stage.delete({ where: { id } });
+        await markDealsWonFromStage(tx, tenantId);
+      });
+      return;
     }
     await this.prisma.stage.delete({ where: { id } });
   }

@@ -6,6 +6,7 @@ import { isEvidenceGrandfathered } from '../crm/evidenceGrandfathering.js';
 import { checkDealDocuments, type DocumentRequirement } from './dealDocuments.js';
 import { dealUnitSelect, lockDeal, syncDealUnit } from './dealUnit.js';
 import { dealLookup } from './dealLead.js';
+import { wonStartStage } from './dealWon.js';
 
 export type DealStageActor = { tenantId: string; userId: string };
 
@@ -183,13 +184,9 @@ export class DealStageTransitionUseCase {
           );
         }
 
-        // Fase Won dan semua fase sesudahnya berarti Deal sudah Won (mis. Deal dilompatkan melewati fase Won).
-        const wonStage = target.isWonStage
-          ? target
-          : await tx.stage.findFirst({
-              where: { tenantId: actor.tenantId, entityType: 'deal', isWonStage: true, isActive: true },
-              select: { position: true },
-            });
+        // Fase awal Won (fase Won Deals, atau fase akhir bila tidak ada) dan semua fase sesudahnya berarti
+        // Deal sudah Won (mis. Deal dilompatkan melewati fase Won).
+        const wonStage = target.isWonStage ? target : await wonStartStage(tx, actor.tenantId);
         const reachesWon = !!wonStage && target.position >= wonStage.position;
         let wonStatusId: string | undefined;
         if (reachesWon && !current.status?.isClosingStatus) {
