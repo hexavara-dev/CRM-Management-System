@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { conflictUserMessage } from './conflictMessages.js';
 import { safeErrorText, type RequestFailureDetails } from './LogSanitizer.js';
 
 export type MappedHttpError = {
@@ -43,6 +44,8 @@ function uniqueViolationMessage(meta: { modelName?: unknown } | undefined): stri
     case 'ProductCategory':
     case 'Product':
       return 'Kode proyek sudah dipakai (atau kode lokasi cluster/blok yang dibuat dari kode proyek), termasuk oleh proyek yang sudah dihapus. Gunakan kode proyek yang berbeda.';
+    case 'Stage':
+      return 'Tahapan tidak dapat disimpan karena bentrok dengan tahapan lain (nama, default, akhir, atau Won Deals). Muat ulang halaman lalu coba lagi.';
     case 'Attribute':
       return 'Nama spesifikasi sudah digunakan. Gunakan nama yang berbeda.';
     default:
@@ -217,6 +220,7 @@ const USER_MESSAGES = [
   /^Tanggal kedaluwarsa/i,
   /^Fase dan status Lead hanya dapat diubah/i,
   /^Deal yang sudah Won tidak dapat dipindah/i,
+  /^Tahapan /i,
 ];
 
 const LOGIN_FAILED_MESSAGE = 'Email atau kata sandi salah. Silakan coba lagi.';
@@ -257,7 +261,7 @@ function clientMessage(status: MappedHttpError['status'], message: string): stri
     case 404:
       return 'Data yang diminta tidak ditemukan.';
     case 409:
-      return 'Data tidak dapat diproses karena bertentangan dengan data yang sudah ada.';
+      return conflictUserMessage(message) ?? 'Data tidak dapat diproses karena bertentangan dengan data yang sudah ada.';
     case 503:
       return 'Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.';
     default:

@@ -13,6 +13,8 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   const message = firstString(body?.error, body?.message);
 
   if (message && isSafeUserMessage(message)) return message.trim();
+  // Pesan 409 dari backend sudah disusun spesifik untuk pengguna (HttpErrorMapper).
+  if (status === 409 && message) return message.trim();
   if (status === 401) return "Sesi Anda telah berakhir. Silakan masuk kembali.";
   if (status === 403) return "Tindakan ini tidak dapat dilakukan dari formulir ini.";
   if (status === 404) return "Data yang diminta tidak ditemukan.";

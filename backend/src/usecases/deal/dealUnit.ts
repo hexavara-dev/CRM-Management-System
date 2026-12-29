@@ -77,7 +77,17 @@ export async function syncDealUnit(tx: Tx, tenantId: string, before: DealUnitSta
         where: { id: from.unitId, tenantId, status: { in: ['RESERVED', 'SOLD'] } },
         data: { status: 'AVAILABLE' },
       });
-      if (released.count !== 1) throw new Error('Deal unit status conflict');
+      if (released.count !== 1) {
+        // Unit yang sudah AVAILABLE berarti sudah terlepas (mis. data lama); tujuan pelepasan sudah tercapai.
+        const unit = await tx.productUnit.findFirst({ where: { id: from.unitId, tenantId }, select: { code: true, status: true } });
+        if (unit?.status !== 'AVAILABLE') {
+          throw new Error(
+            unit
+              ? `Unit ${unit.code} berstatus ${unit.status} sehingga tidak dapat dilepas dari Deal ini. Periksa status unit di Availability. (conflict)`
+              : 'Deal unit status conflict',
+          );
+        }
+      }
     }
   }
 

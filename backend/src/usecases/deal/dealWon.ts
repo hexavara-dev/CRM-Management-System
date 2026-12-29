@@ -22,14 +22,22 @@ export async function markDealsWonFromStage(tx: Tx, tenantId: string, actorId?: 
       stage: { entityType: 'deal', position: { gte: wonStage.position } },
       OR: [{ statusId: null }, { status: { isClosingStatus: false, isFailedStatus: false } }],
     },
-    select: { ...dealUnitSelect, closingDate: true },
+    select: {
+      ...dealUnitSelect,
+      closingDate: true,
+      refCode: true,
+      customer: { select: { firstName: true, lastName: true } },
+      unit: { select: { code: true, status: true } },
+    },
   });
   if (!deals.length) return 0;
   const wonStatus = await tx.status.findFirst({
     where: { tenantId, type: 'deal', isClosingStatus: true },
     select: { id: true },
   });
-  if (!wonStatus) throw new Error('No Won Deal status configured');
+  if (!wonStatus) {
+    throw new Error('Tahapan tidak dapat dihitung sebagai Won Deals karena status Deal Won belum dikonfigurasi. (conflict)');
+  }
   const closingDate = new Date();
   for (const before of deals) {
     const after = await tx.lead.update({
@@ -37,7 +45,18 @@ export async function markDealsWonFromStage(tx: Tx, tenantId: string, actorId?: 
       data: { statusId: wonStatus.id, closingDate: before.closingDate ?? closingDate },
       select: dealUnitSelect,
     });
-    await syncDealUnit(tx, tenantId, before, after, actorId);
+    try {
+      await syncDealUnit(tx, tenantId, before, after, actorId);
+    } catch (error) {
+      // Deal di fase ini atau sesudahnya ikut menjadi Won; sebutkan Deal yang unitnya tidak sinkron.
+      const customer = [before.customer?.firstName, before.customer?.lastName].filter(Boolean).join(' ');
+      const deal = [customer, before.refCode].filter(Boolean).join(' / ') || 'sebuah Deal';
+      const unit = before.unit ? `unit ${before.unit.code} berstatus ${before.unit.status}` : 'unitnya tidak ditemukan';
+      throw new Error(
+        `Tahapan tidak dapat dihitung sebagai Won Deals: Deal ${deal} di tahapan ini atau sesudahnya akan menjadi Won, tetapi ${unit}. Periksa unit Deal tersebut terlebih dahulu. (conflict)`,
+        { cause: error },
+      );
+    }
   }
   return deals.length;
 }

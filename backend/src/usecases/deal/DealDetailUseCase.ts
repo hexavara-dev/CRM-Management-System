@@ -395,6 +395,84 @@ export class DealDetailUseCase {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
+  /**
+   * Pengajuan Lost lama (sebelum Lost langsung) yang masih PENDING dijadikan Lost seperti Lost langsung:
+   * pengajuan menjadi APPROVED atas nama pengaju, Deal berstatus Lost, unit dilepas, Lead diarsipkan.
+   * Setiap pengajuan diproses dalam transaksi sendiri; yang gagal dilaporkan tanpa menghentikan sisanya.
+   * Tanpa `apply` hanya mengembalikan daftar yang akan diproses.
+   */
+  async finalizeLegacyLostRequests(options: { apply: boolean; tenantId?: string }) {
+    const pending = await this.prisma.dealLostRequest.findMany({
+      where: { status: 'PENDING', ...(options.tenantId ? { tenantId: options.tenantId } : {}) },
+      select: {
+        id: true,
+        tenantId: true,
+        dealId: true,
+        reason: true,
+        chronology: true,
+        requestedById: true,
+        deal: { select: { refCode: true, status: { select: { isFailedStatus: true } } } },
+      },
+      orderBy: { requestedAt: 'asc' },
+    });
+    const results: Array<{ requestId: string; deal: string | null; outcome: 'lost' | 'already-lost' | 'pending' | 'failed'; error?: string }> = [];
+    for (const request of pending) {
+      const deal = request.deal?.refCode ?? null;
+      const alreadyLost = Boolean(request.deal?.status?.isFailedStatus);
+      if (!options.apply) {
+        results.push({ requestId: request.id, deal, outcome: 'pending' });
+        continue;
+      }
+      const actor: DealActor = { tenantId: request.tenantId, userId: request.requestedById };
+      try {
+        const lostStatus = alreadyLost
+          ? null
+          : await this.prisma.status.findFirst({
+              where: { tenantId: request.tenantId, type: 'deal', isFailedStatus: true },
+              select: { id: true },
+            });
+        if (!alreadyLost && !lostStatus) throw new Error('Belum ada status Deal Lost.');
+        await this.prisma.$transaction(async (tx) => {
+          const claimed = await tx.dealLostRequest.updateMany({
+            where: { id: request.id, tenantId: request.tenantId, status: 'PENDING' },
+            data: {
+              status: 'APPROVED',
+              activeGuard: null,
+              reviewedById: request.requestedById,
+              reviewedAt: new Date(),
+              reviewNotes: 'Disetujui otomatis: Lost Deal kini dicatat langsung tanpa verifikasi.',
+            },
+          });
+          if (claimed.count !== 1) throw new Error('Pengajuan sudah diproses.');
+          if (lostStatus) await this.applyLost(tx, request.dealId, actor, lostStatus.id, request.reason, request.chronology);
+          await tx.dealActivity.create({
+            data: {
+              tenantId: request.tenantId,
+              dealId: request.dealId,
+              actorId: request.requestedById,
+              activityType: 'lost_approved',
+              notes: { create: { tenantId: request.tenantId, content: `Deal ditandai Lost: ${request.reason}` } },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              tenantId: request.tenantId,
+              entityId: request.dealId,
+              entityType: 'deal',
+              actorId: request.requestedById,
+              action: 'lost_approved',
+              changes: { requestId: request.id, reason: request.reason, status: 'APPROVED', legacyFinalized: true },
+            },
+          });
+        }, { isolationLevel: 'ReadCommitted' });
+        results.push({ requestId: request.id, deal, outcome: alreadyLost ? 'already-lost' : 'lost' });
+      } catch (error) {
+        results.push({ requestId: request.id, deal, outcome: 'failed', error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return results;
+  }
+
   /** Status Lost, lepas unit, dan arsipkan Lead ke kategori sistem Deal Lost. */
   private async applyLost(tx: Prisma.TransactionClient, dealId: string, actor: DealActor, lostStatusId: string, reason: string, chronology: string) {
     // Deal Lost tidak lagi memegang unit.

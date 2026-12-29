@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Eye, MoreVertical, ShieldCheck } from "lucide-react";
+import { Eye, MoreVertical } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -30,20 +30,17 @@ const personName = (user?: { name?: string | null; email: string } | null) => us
 export const customerName = (row: LostDealRow) =>
   [row.deal?.customer?.firstName, row.deal?.customer?.lastName].filter(Boolean).join(" ") || "-";
 
-/** Riwayat Deal Lost dengan pagination server; aksi Verifikasi hanya untuk pengajuan lama yang masih menunggu. */
+/** Riwayat Deal Lost dengan pagination server. */
 export function LostTable({
-  rows, total, page, limit, isLoading, canReview, currentUserId, onPageChange, onLimitChange, onReview,
+  rows, total, page, limit, isLoading, onPageChange, onLimitChange,
 }: {
   rows: LostDealRow[];
   total: number;
   page: number;
   limit: number;
   isLoading: boolean;
-  canReview: boolean;
-  currentUserId?: string;
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
-  onReview: (row: LostDealRow) => void;
 }) {
   const columns = useMemo<ColumnDef<LostDealRow>[]>(() => [
     {
@@ -109,7 +106,6 @@ export function LostTable({
       header: () => <span className="sr-only">Aksi</span>,
       cell: ({ row }) => {
         const item = row.original;
-        const ownRequest = item.requestedBy.id === currentUserId;
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -123,21 +119,12 @@ export function LostTable({
                   <Link href={`/deals/${item.deal.id}`}><Eye /> Lihat Detail Deal</Link>
                 </DropdownMenuItem>
               )}
-              {item.status === "PENDING" && (
-                <DropdownMenuItem
-                  disabled={!canReview || ownRequest}
-                  title={!canReview ? "Anda tidak memiliki akses verifikasi" : ownRequest ? "Pengaju tidak dapat memverifikasi pengajuannya sendiri" : undefined}
-                  onSelect={() => onReview(item)}
-                >
-                  <ShieldCheck /> {item.status === "PENDING" && (!canReview || ownRequest) ? "Verifikasi (tidak tersedia)" : "Verifikasi"}
-                </DropdownMenuItem>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
         );
       },
     },
-  ], [canReview, currentUserId, onReview]);
+  ], []);
 
   return (
     <DataTable
