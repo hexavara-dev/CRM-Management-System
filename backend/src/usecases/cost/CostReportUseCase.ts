@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { contractValueOf } from './costContract.js';
 import { costLimitOf, CostWbsUseCase } from './CostWbsUseCase.js';
 
 /** seeAll = cost.projects.manage (semua proyek company); selain itu hanya proyek tempat user menjadi anggota. */
@@ -49,13 +50,13 @@ export class CostReportUseCase {
 
   async overview(actor: CostReportActor, projectId: string) {
     const project = await this.findProject(this.prisma, actor, projectId);
-    const [tree, outItems, adendum, costIn] = await Promise.all([
+    const [tree, outItems, contractValue, costIn] = await Promise.all([
       this.wbs.tree(this.wbsActor(actor), projectId),
       this.prisma.costOutItem.findMany({
         where: { costOut: { projectId, status: { in: ['APPROVED', ...PENDING] } } },
         select: { categoryId: true, total: true, category: { select: { id: true, name: true, costType: true } }, costOut: { select: { wbsItemId: true, status: true } } },
       }),
-      this.prisma.costTermin.aggregate({ where: { projectId, category: 'ADENDUM' }, _sum: { nominal: true } }),
+      contractValueOf(this.prisma, projectId, project.budget),
       this.prisma.costIn.aggregate({ where: { projectId }, _sum: { amount: true } }),
     ]);
 
@@ -90,14 +91,15 @@ export class CostReportUseCase {
     const actual = categories.reduce((sum, row) => sum.add(byCategory.get(row.id)?.actual ?? D(0)), D(0));
     const pending = categories.reduce((sum, row) => sum.add(byCategory.get(row.id)?.pending ?? D(0)), D(0));
     const budget = D(project.budget);
-    const adendumTotal = D(adendum._sum.nominal ?? 0);
+    // Perubahan nilai kontrak dari adendum terhadap anggaran.
+    const adendumTotal = contractValue.sub(budget);
 
     return {
       project: { id: project.id, name: project.name, budgetType: tree.project.budgetType, marginPercent: tree.project.marginPercent },
       summary: {
         budget: money(budget),
         adendum: money(adendumTotal),
-        contractValue: money(budget.add(adendumTotal)),
+        contractValue: money(contractValue),
         costIn: money(D(costIn._sum.amount ?? 0)),
         progress: money(D(project.progress)),
         ...compare(totalRab, actual, pending, margin),

@@ -196,7 +196,7 @@ export default function CostInPage() {
                   <p className="rounded-lg border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning">
                     Proyek ini terikat termin, tetapi belum ada termin.{" "}
                     {hasPermission(user, "cost.planning.view") ? (
-                      <Link href={`/cost/projects/${id}/termin`} className="font-medium underline">
+                      <Link href={`/cost/projects/${id}/contract?tab=termin`} className="font-medium underline">
                         Susun termin
                       </Link>
                     ) : (

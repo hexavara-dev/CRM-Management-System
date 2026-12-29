@@ -21,6 +21,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { useAuth } from "@/components/auth/auth-provider";
+import { SectionCard } from "@/components/SectionCard";
 import { PageHeader } from "@/components/PageHeader";
 import { getBreadcrumbTrail } from "@/components/PageHeading";
 import { AppSidebar } from "@/components/Sidebar";
@@ -31,6 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { COST_CATEGORY_TYPE_LABEL, useCostMasterList } from "@/hooks/use-cost-master";
 import { COST_PROJECT_STATUS_LABEL, useCostProject, useCostProjectMutations } from "@/hooks/use-cost-projects";
 import { useCostReport } from "@/hooks/use-cost-report";
+import { useCostAddendums } from "@/hooks/use-cost-addendums";
 import { type CostTerminRow, useCostTermins } from "@/hooks/use-cost-termins";
 import { errorMessage } from "@/hooks/use-projects";
 import { formatRupiah } from "@/lib/helper";
@@ -42,38 +44,6 @@ import { formatProjectDate } from "../components/project-status";
 import { SelectionDialog } from "../components/selection-dialog";
 
 /** Gambar header default bila user belum mengunggah foto project. */
-
-function Section({
-  icon: Icon,
-  title,
-  subtitle,
-  action,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  subtitle: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-4 rounded-xl border border-neutral-border bg-white p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary-surface text-primary">
-            <Icon className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-primary-pressed">{title}</h2>
-            <p className="text-sm text-primary">{subtitle}</p>
-          </div>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function StatCard({ icon: Icon, label, value, loading }: { icon: LucideIcon; label: string; value: string; loading?: boolean }) {
   return (
@@ -126,6 +96,7 @@ export default function CostProjectDetailPage() {
   const canReport = hasPermission(user, "cost.report.view");
   const project = useCostProject(id);
   const termins = useCostTermins(id);
+  const addendums = useCostAddendums(id);
   const report = useCostReport(id);
   const { remove, setCategories } = useCostProjectMutations();
   const [editing, setEditing] = useState(false);
@@ -144,7 +115,7 @@ export default function CostProjectDetailPage() {
   // Angka dari Cost Report hanya untuk user yang boleh melihat laporan.
   const money = (value: string | undefined) => (canReport && value !== undefined ? formatRupiah(Number(value)) : "-");
   const terminRows = (termins.data?.termins ?? []).filter((row) => row.category === "TERMIN");
-  const adendumRows = (termins.data?.termins ?? []).filter((row) => row.category === "ADENDUM");
+  const adendumRows = addendums.data?.addendums ?? [];
   const contractValue = Number(termins.data?.summary.contractValue ?? 0);
   const terminPercent = (termin: CostTerminRow) => {
     const percent =
@@ -251,7 +222,7 @@ export default function CostProjectDetailPage() {
                 </div>
               </div>
 
-              <Section icon={CalendarDays} title="Termin Information" subtitle="Project Milestone Schedule Information">
+              <SectionCard icon={CalendarDays} title="Termin Information" subtitle="Project Milestone Schedule Information">
                 {!canPlan ? (
                   <Empty>Anda tidak memiliki akses melihat termin.</Empty>
                 ) : termins.isLoading ? (
@@ -270,9 +241,9 @@ export default function CostProjectDetailPage() {
                     ))}
                   </div>
                 )}
-              </Section>
+              </SectionCard>
 
-              <Section
+              <SectionCard
                 icon={LayoutGrid}
                 title="Cost Breakdown Structure (CBS)"
                 subtitle="The CBS category used for this project's WBS"
@@ -297,16 +268,16 @@ export default function CostProjectDetailPage() {
                     ))}
                   </div>
                 )}
-              </Section>
+              </SectionCard>
 
-              <Section icon={Files} title="Adendum Information" subtitle="Information Regarding Project Addendum Schedule">
+              <SectionCard icon={Files} title="Adendum Information" subtitle="Information Regarding Project Addendum Schedule">
                 {!canPlan ? (
                   <Empty>Anda tidak memiliki akses melihat adendum.</Empty>
-                ) : termins.isLoading ? (
+                ) : addendums.isLoading ? (
                   <Skeleton className="h-24 rounded-xl" />
                 ) : adendumRows.length === 0 ? (
                   <Link
-                    href={`/cost/projects/${data.id}/termin`}
+                    href={`/cost/projects/${data.id}/contract?tab=adendum`}
                     className="flex flex-col items-center rounded-lg border border-dashed border-neutral-border py-10 text-center transition-colors hover:bg-neutral-surface"
                   >
                     <FilePlus2 className="size-12 text-ink-subtle" strokeWidth={1.25} />
@@ -318,14 +289,14 @@ export default function CostProjectDetailPage() {
                     {adendumRows.map((adendum) => (
                       <InfoTile
                         key={adendum.id}
-                        title={adendum.label}
-                        description={adendum.description || "-"}
-                        value={formatRupiah(Number(adendum.nominal))}
+                        title={adendum.number}
+                        description={adendum.changes.join(" · ")}
+                        value={formatRupiah(Number(adendum.contractValue))}
                       />
                     ))}
                   </div>
                 )}
-              </Section>
+              </SectionCard>
             </>
           )}
         </div>

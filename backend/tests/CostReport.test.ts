@@ -70,6 +70,7 @@ function setup(over: { project?: unknown } = {}) {
       ]),
     },
     costTermin: { aggregate: fn({ _sum: { nominal: '150000.00' } }) },
+    costAddendum: { findFirst: fn(null) },
     costIn: { aggregate: fn({ _sum: { amount: '300000.00' } }) },
     costProgressReport: { groupBy: fn([{ wbsItemId: 'g', _sum: { volume: '4.000' } }]) },
   };

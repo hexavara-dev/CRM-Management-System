@@ -31,7 +31,8 @@ function setup(
   };
   const prisma: any = {
     costProject: { findFirst: fn(project) },
-    costTermin: { findMany: fn(over.termins ?? []), findFirst: fn('target' in over ? over.target : null) },
+    costTermin: { findMany: fn(over.termins ?? []), findFirst: fn('target' in over ? over.target : null), aggregate: jest.fn(async () => ({ _sum: { nominal: (over.termins ?? []).filter((row: any) => row.category === 'ADENDUM').reduce((sum: number, row: any) => sum + Number(row.nominal), 0) } })), },
+    costAddendum: { findFirst: fn(null) },
     costInAllocation: { deleteMany: fn({}) },
     costIn: {
       findMany: fn(over.costIns ?? []),

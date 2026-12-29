@@ -4,10 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormInput } from "@/components/ui/form-input";
-import FormSelect from "@/components/ui/form-select";
-import { COST_TERMIN_CATEGORY_LABEL, type CostTerminCategory, type CostTerminRow, useCostTerminMutations } from "@/hooks/use-cost-termins";
+import { type CostTerminCategory, type CostTerminRow, useCostTerminMutations } from "@/hooks/use-cost-termins";
 import { formatRupiah } from "@/lib/helper";
 
 // Sama dengan validasi backend (presentation/validation/costTermin.ts). Urutan persentase diperiksa backend.
@@ -35,8 +34,6 @@ const withPercentRule = (byProgress: boolean, received: number) =>
       ctx.addIssue({ code: "custom", path: ["progressPercent"], message: "Wajib diisi untuk proyek berbasis progress." });
     }
   });
-
-const CATEGORY_OPTIONS = Object.entries(COST_TERMIN_CATEGORY_LABEL).map(([value, label]) => ({ value, label }));
 
 /** Tambah atau ubah termin/adendum. Persentase progress hanya untuk termin di proyek berbasis progress. */
 export function TerminDialog({
@@ -87,19 +84,18 @@ export function TerminDialog({
     }
   });
 
-  const label = COST_TERMIN_CATEGORY_LABEL[category];
   return (
     <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{termin ? `Ubah ${termin.label}` : `Tambah ${label}`}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <div className="border-b border-neutral-border px-6 py-5">
+          <DialogTitle className="text-xl font-semibold text-ink">{termin ? `Edit ${termin.label}` : "Add Termin"}</DialogTitle>
+          <DialogDescription className="text-sm text-ink-muted">
             {category === "ADENDUM" ? "Adendum menambah nilai kontrak proyek." : "Termin adalah jadwal penagihan ke pemberi kerja."}
           </DialogDescription>
-        </DialogHeader>
+        </div>
         <FormProvider {...form}>
-          <form onSubmit={submit} className="grid gap-4">
-            {!termin && <FormSelect name="category" label="Kategori" options={CATEGORY_OPTIONS} placeholder="Pilih kategori" />}
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
             <FormInput name="description" label="Keterangan" placeholder={category === "ADENDUM" ? "Tambahan pekerjaan pagar" : "Uang muka"} />
             <FormInput
               name="nominal"
@@ -122,19 +118,20 @@ export function TerminDialog({
                 required
                 helperText={
                   full
-                    ? "Termin terakhir sudah 100%. Tagihan tambahan dicatat sebagai Adendum."
+                    ? "Termin terakhir sudah 100%. Perubahan nilai kontrak dicatat di tab Adendum."
                     : `Termin boleh ditagih saat progress mencapai persentase ini${hint ? ` (${hint})` : ""}.`
                 }
               />
             )}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
-                Batal
+            </div>
+            <div className="mx-6 grid grid-cols-2 gap-4 border-t border-neutral-border py-5">
+              <Button type="button" variant="outline" className="h-11 border-primary text-primary hover:bg-primary-surface hover:text-primary" onClick={onClose} disabled={save.isPending}>
+                Cancel
               </Button>
-              <Button type="submit" disabled={save.isPending} className="bg-primary text-white hover:bg-primary-hover">
-                {save.isPending ? "Menyimpan..." : "Simpan"}
+              <Button type="submit" className="h-11" disabled={save.isPending}>
+                {save.isPending ? "Menyimpan..." : termin ? "Save Change" : "Save"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </FormProvider>
       </DialogContent>

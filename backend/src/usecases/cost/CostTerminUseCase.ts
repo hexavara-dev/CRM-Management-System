@@ -1,4 +1,5 @@
 import { Prisma, type CostTerminCategory, type PrismaClient } from '@prisma/client';
+import { contractValueOf } from './costContract.js';
 import { paymentStatus } from './CostInUseCase.js';
 import { CostWbsUseCase, type CostWbsActor } from './CostWbsUseCase.js';
 
@@ -99,7 +100,9 @@ export class CostTerminUseCase {
       termins.filter((termin) => termin.category === category).reduce((total, termin) => total.add(D(termin.nominal)), D(0));
     const budget = D(project.budget);
     const totalTermin = sum('TERMIN');
-    const totalAdendum = sum('ADENDUM');
+    const contractValue = await contractValueOf(this.prisma, projectId, budget);
+    // Perubahan nilai kontrak dari adendum terhadap anggaran.
+    const totalAdendum = contractValue.sub(budget);
 
     return {
       project: { id: project.id, name: project.name, budget: money(budget), isTerminByProgress: project.isTerminByProgress },
@@ -109,9 +112,10 @@ export class CostTerminUseCase {
         budget: money(budget),
         totalTermin: money(totalTermin),
         totalAdendum: money(totalAdendum),
-        contractValue: money(budget.add(totalAdendum)),
-        /** Anggaran dikurangi total termin; bukan nol berarti pembagian termin belum sama dengan anggaran. */
-        terminDifference: money(budget.sub(totalTermin)),
+        contractValue: money(contractValue),
+        /** Nilai kontrak dikurangi total termin; bukan nol berarti pembagian termin belum sama dengan nilai kontrak. */
+        // Adendum lama yang masih berupa termin ditagih sendiri, jadi ikut mengurangi selisih.
+        terminDifference: money(contractValue.sub(totalTermin).sub(sum('ADENDUM'))),
         unallocatedItems: leafRows.filter((leaf) => D(leaf.remaining).gt(0)).length,
       },
     };

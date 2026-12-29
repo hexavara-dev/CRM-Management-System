@@ -42,7 +42,10 @@ function setup(over: { byProgress?: boolean; project?: unknown; termins?: unknow
       create: fn({}),
       update: fn({}),
       delete: fn({}),
+      // Adendum lama yang masih tersimpan sebagai termin ikut menambah nilai kontrak.
+      aggregate: jest.fn(async () => ({ _sum: { nominal: (over.termins ?? []).filter((row: any) => row.category === 'ADENDUM').reduce((sum: number, row: any) => sum + Number(row.nominal), 0) } })),
     },
+    costAddendum: { findFirst: fn(null) },
     costTerminAllocation: { deleteMany: fn({}), createMany: fn({}) },
     costInAllocation: { count: fn(0), aggregate: fn({ _sum: { amount: null } }) },
     costWbsItem: { findMany: jest.fn(async (args: any) => (args.select?._count ? (over.wbsRows ?? []) : [])) },

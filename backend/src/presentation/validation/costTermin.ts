@@ -30,9 +30,11 @@ function readTerminBody(input: unknown, partial: boolean) {
   return body;
 }
 
-/** Body tambah termin atau adendum. */
+/** Body tambah termin. Adendum baru dicatat di modul Adendum, bukan sebagai termin. */
 export function validateCostTerminInput(input: unknown): CostTerminCreateInput {
-  return readTerminBody(input, false) as CostTerminCreateInput;
+  const body = readTerminBody(input, false) as CostTerminCreateInput;
+  if (body.category === 'ADENDUM') throw new Error('Invalid category: catat adendum di tab Adendum');
+  return body;
 }
 
 /** Body ubah termin; kategori tidak bisa diubah. */
