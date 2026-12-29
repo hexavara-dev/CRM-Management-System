@@ -156,7 +156,7 @@ describe('PipelineStageUseCase', () => {
     const db = prisma({ duplicate: { id: 's-2' } });
     await expect(
       new PipelineStageUseCase(db as never).create('t-1', 'lead', { name: 'follow up', probability: 0, color: '#000000' })
-    ).rejects.toThrow(/already exists/);
+    ).rejects.toThrow(/sudah ada/);
   });
 
   it('replaces evidences on update', async () => {
@@ -187,9 +187,9 @@ describe('PipelineStageUseCase', () => {
   it('protects default and final stages', async () => {
     const db = prisma({ stage: row({ isDefaultStage: true }) });
     await expect(new PipelineStageUseCase(db as never).update('s-1', 't-1', { isActive: false })).rejects.toThrow(
-      /cannot be deactivated/
+      /tidak dapat dinonaktifkan/
     );
-    await expect(new PipelineStageUseCase(db as never).remove('s-1', 't-1')).rejects.toThrow(/cannot be deleted/);
+    await expect(new PipelineStageUseCase(db as never).remove('s-1', 't-1')).rejects.toThrow(/tidak dapat dihapus/);
     expect(db.stage.delete).not.toHaveBeenCalled();
   });
 
@@ -226,10 +226,10 @@ describe('PipelineStageUseCase', () => {
   it('rejects unsetting a flag directly and combining both flags', async () => {
     const db = prisma({ stage: row({ isTerminalStage: true }) });
     await expect(new PipelineStageUseCase(db as never).update('s-1', 't-1', { isTerminalStage: false })).rejects.toThrow(
-      /Choose another final stage/
+      /Tahapan akhir tidak dapat dimatikan/
     );
     await expect(new PipelineStageUseCase(db as never).update('s-1', 't-1', { isDefaultStage: true })).rejects.toThrow(
-      /both the default and the final/
+      /default sekaligus tahapan akhir/
     );
     expect(db.tx.stage.update).not.toHaveBeenCalled();
   });
@@ -237,7 +237,7 @@ describe('PipelineStageUseCase', () => {
   it('rejects deleting a stage that still has leads, and scopes to the tenant', async () => {
     await expect(
       new PipelineStageUseCase(prisma({ stage: row({ _count: { leads: 2, deals: 0 } }) }) as never).remove('s-1', 't-1')
-    ).rejects.toThrow(/still has 2 items/);
+    ).rejects.toThrow(/masih berisi 2 data/);
 
     const db = prisma({ stage: null });
     await expect(new PipelineStageUseCase(db as never).remove('s-x', 't-1')).rejects.toThrow('Pipeline stage not found');
@@ -261,6 +261,19 @@ describe('PipelineStageUseCase', () => {
 });
 
 describe('PipelineStageUseCase for deals', () => {
+  it('names the deal whose unit blocks marking the stage as won', async () => {
+    const db = prisma({ stage: row({ entityType: 'deal' }) });
+    const tx = db.tx as any;
+    tx.lead.findMany.mockResolvedValue([
+      { id: 'd-1', stageId: 's-3', statusId: 'open', unitId: 'u-1', unitClaimed: true, amount: 0, preDealState: null, closingDate: null, refCode: 'DEAL-1', customer: { firstName: 'Rahma', lastName: null }, unit: { code: 'A-06', status: 'AVAILABLE' }, stage: { isWonStage: false }, status: { isClosingStatus: false, isFailedStatus: false } },
+    ]);
+    tx.lead.update.mockResolvedValue({ id: 'd-1', unitId: 'u-1', unitClaimed: true, stage: { isWonStage: false }, status: { isClosingStatus: true, isFailedStatus: false } });
+    tx.productUnit = { updateMany: jest.fn<(...args: any[]) => any>().mockResolvedValue({ count: 0 }) };
+    await expect(new PipelineStageUseCase(db as never).update('s-1', 't-1', { isWonStage: true })).rejects.toThrow(
+      /Deal Rahma \/ DEAL-1 .*unit A-06 berstatus AVAILABLE/
+    );
+  });
+
   it('marks existing deals at or after the won stage as won', async () => {
     const db = prisma({ stage: row({ entityType: 'deal' }) });
     const useCase = new PipelineStageUseCase(db as never);
@@ -315,7 +328,7 @@ describe('PipelineStageUseCase for deals', () => {
 
   it('rejects deleting a deal stage that still has deals, regardless of leads', async () => {
     const db = prisma({ stage: deal({ _count: { leads: 0, deals: 3 } }) });
-    await expect(new PipelineStageUseCase(db as never).remove('s-1', 't-1')).rejects.toThrow(/still has 3 items/);
+    await expect(new PipelineStageUseCase(db as never).remove('s-1', 't-1')).rejects.toThrow(/masih berisi 3 data/);
     expect(db.stage.delete).not.toHaveBeenCalled();
   });
 
@@ -365,17 +378,17 @@ describe('PipelineStageUseCase for deals', () => {
   it('rejects won on lead stages, on the default stage, and deactivating the won stage', async () => {
     await expect(
       new PipelineStageUseCase(prisma() as never).update('s-1', 't-1', { isWonStage: true })
-    ).rejects.toThrow(/only deal stages/);
+    ).rejects.toThrow(/hanya tahapan Deal/);
     await expect(
       new PipelineStageUseCase(prisma({ stage: deal({ isDefaultStage: true }) }) as never).update('s-1', 't-1', {
         isWonStage: true,
       })
-    ).rejects.toThrow(/default stage cannot be counted/);
+    ).rejects.toThrow(/Tahapan default tidak dapat dihitung/);
     await expect(
       new PipelineStageUseCase(prisma({ stage: deal({ isWonStage: true }) }) as never).update('s-1', 't-1', {
         isActive: false,
       })
-    ).rejects.toThrow(/cannot be deactivated/);
+    ).rejects.toThrow(/tidak dapat dinonaktifkan/);
   });
 
   it('creates a deal stage marked as won', async () => {
@@ -433,7 +446,7 @@ describe('default and final stages stay pinned', () => {
     const db = prisma({ all: [...stages(), row({ id: 'w', isWonStage: true })] });
     await expect(
       new PipelineStageUseCase(db as never).reorder('t-1', 'lead', ['w', 'new', 'fu', 'won', 'nego'])
-    ).rejects.toThrow(/won stage cannot be the first/);
+    ).rejects.toThrow(/Won Deals tidak dapat berada di urutan pertama/);
     expect(db.tx.stage.updateMany).not.toHaveBeenCalled();
   });
 

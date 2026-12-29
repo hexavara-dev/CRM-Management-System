@@ -1,8 +1,6 @@
 "use client";
 
 import { AppSidebar } from "@/components/Sidebar";
-import { useAuth } from "@/components/auth/auth-provider";
-import { hasPermission } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +22,7 @@ import type {
   DealActivity,
 } from "@/types/activity";
 import type { DealPaymentStatus, DealPaymentType } from "@/types/deal";
-import { Check, Flag, Info, Loader2, ShieldCheck, Tag, TriangleAlert, X } from "lucide-react";
+import { Flag, Info, Loader2, Tag, TriangleAlert } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useDealTemplateOf } from "@/hooks/use-deal-form";
@@ -50,8 +48,6 @@ export default function DealDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useAuth();
-  const canApproveLost = hasPermission(user, "deals.approve");
   const { data: deal, isLoading, isError } = useDealDetail(params.id);
   const { transitionDealStage, isTransitioning } = useDeals({}, false);
   const stagesQuery = usePipelineStages("deal");
@@ -61,7 +57,6 @@ export default function DealDetailPage() {
 
   const [lostOpen, setLostOpen] = useState(false);
   const [chronology, setChronology] = useState("");
-  const [reviewNotes, setReviewNotes] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState(false);
   const [selectedStageId, setSelectedStageId] = useState("");
@@ -167,9 +162,6 @@ export default function DealDetailPage() {
     );
   }
 
-  const pendingLost = workflow.lostRequests.find(
-    (request) => request.status === "PENDING",
-  );
   const openEdit = () => {
     setEditOpen(true);
   };
@@ -261,17 +253,6 @@ export default function DealDetailPage() {
     setLostOpen(false);
   };
 
-  const reviewLost = async (decision: "approve" | "reject") => {
-    if (!pendingLost) return;
-    await workflow.reviewLost({
-      requestId: pendingLost.id,
-      decision,
-      reviewNotes,
-    });
-    setReviewNotes("");
-    setLostOpen(false);
-  };
-
   const createPayment = async (
     data: { type: DealPaymentType; stageName: string; amount: number; status: DealPaymentStatus; dueDate: string; paidAt: string; notes: string },
     evidence: File | null,
@@ -302,7 +283,6 @@ export default function DealDetailPage() {
       <div className="flex h-full min-h-0 flex-col">
         <DealHeader
           deal={deal}
-          hasPendingLost={!!pendingLost}
           onLost={() => {
             if (!deal.status?.isFailedStatus) setLostOpen(true);
           }}
@@ -370,68 +350,13 @@ export default function DealDetailPage() {
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
           <DialogHeader className="shrink-0 border-b px-6 py-3">
             <DialogTitle className="flex items-center gap-2.5 text-base text-ink">
-              {pendingLost ? <ShieldCheck className="size-5 text-primary" /> : <TriangleAlert className="size-5 text-danger" />}
-              {pendingLost ? "Verifikasi Lost Deal" : "Tandai Lost Deal"}
+              <TriangleAlert className="size-5 text-danger" />
+              Tandai Lost Deal
             </DialogTitle>
             <DialogDescription>
-              {pendingLost
-                ? "Tinjau alasan dan kronologi sebelum memberi keputusan."
-                : "Deal langsung menjadi Lost setelah catatan disimpan."}
+              Deal langsung menjadi Lost setelah catatan disimpan.
             </DialogDescription>
           </DialogHeader>
-          {pendingLost ? (
-            <>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-                <div className="rounded-lg border border-[#FEDF89] bg-warning-bg px-4 py-3">
-                  <p className="text-xs text-warning">Alasan Lost</p>
-                  <p className="text-sm font-semibold text-warning">{pendingLost.reason}</p>
-                  <p className="mt-2 text-xs text-ink-tertiary">Kronologi</p>
-                  <p className="whitespace-pre-wrap text-sm text-ink-secondary">{pendingLost.chronology}</p>
-                  <p className="mt-3 border-t border-[#FEDF89] pt-2 text-xs text-ink-tertiary">
-                    Diajukan oleh <span className="font-medium text-ink-secondary">{pendingLost.requestedBy.name || pendingLost.requestedBy.email}</span>
-                  </p>
-                </div>
-                <section>
-                  <label htmlFor="reviewNotes" className="mb-2 block text-xs font-semibold text-ink">
-                    Catatan Verifikasi <span className="font-normal text-ink-tertiary">(Opsional)</span>
-                  </label>
-                  <Textarea
-                    id="reviewNotes"
-                    rows={3}
-                    maxLength={500}
-                    value={reviewNotes}
-                    onChange={(event) => setReviewNotes(event.target.value)}
-                    placeholder="Catatan persetujuan atau penolakan..."
-                  />
-                  <p className="mt-1 text-right text-xs text-ink-tertiary">{reviewNotes.length} / 500</p>
-                </section>
-                {!canApproveLost ? (
-                  <p className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-xs text-danger-pressed">
-                    <Info className="size-4 shrink-0" /> Anda tidak memiliki akses untuk memverifikasi Lost Deal.
-                  </p>
-                ) : pendingLost.requestedBy.id === user?.id ? (
-                  <p className="flex items-center gap-2 rounded-lg bg-danger-bg px-3 py-2 text-xs text-danger-pressed">
-                    <Info className="size-4 shrink-0" /> Pengaju tidak dapat memverifikasi pengajuannya sendiri.
-                  </p>
-                ) : null}
-              </div>
-              <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-between sm:px-6">
-                <Button variant="outline" onClick={() => setLostOpen(false)} disabled={workflow.isReviewingLost}>
-                  Tutup
-                </Button>
-                <div className="flex gap-2">
-                  <Button variant="outline" className="text-danger-pressed hover:text-danger-pressed" onClick={() => reviewLost("reject")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
-                    <X className="size-4" /> Tolak
-                  </Button>
-                  <Button variant="destructive" onClick={() => reviewLost("approve")} disabled={!canApproveLost || workflow.isReviewingLost || pendingLost.requestedBy.id === user?.id}>
-                    {workflow.isReviewingLost ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-                    Setujui Lost
-                  </Button>
-                </div>
-              </DialogFooter>
-            </>
-          ) : (
-            <>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
                 <section>
                   <label htmlFor="chronology" className="mb-2 block text-xs font-semibold text-ink">
@@ -461,8 +386,6 @@ export default function DealDetailPage() {
                   Tandai Lost
                 </Button>
               </DialogFooter>
-            </>
-          )}
         </DialogContent>
       </Dialog>
 

@@ -591,7 +591,7 @@ export function StageDialog({
               </div>
             </div>
 
-            <div className="flex flex-col-reverse gap-2 border-t border-[#EDEDED] p-4 sm:flex-row sm:justify-end sm:p-6">
+            <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-[#EDEDED] bg-white p-4 sm:flex-row sm:justify-end sm:p-6">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={save.isPending}>
                 Batal
               </Button>

@@ -10,9 +10,10 @@ const closed = { ...open, status: { isFailedStatus: false, isClosingStatus: true
 const lost = { ...open, status: { isFailedStatus: true, isClosingStatus: false } };
 const legacy = { ...open, unitClaimed: false };
 
-async function moves(before: any, after: any, count = 1) {
+async function moves(before: any, after: any, count = 1, unitStatus = 'SOLD') {
   const updateMany = fn({ count });
-  await syncDealUnit({ productUnit: { updateMany } } as never, 't-1', before, after);
+  const findFirst = fn({ code: 'A-01', status: unitStatus });
+  await syncDealUnit({ productUnit: { updateMany, findFirst } } as never, 't-1', before, after);
   return updateMany.mock.calls.map(([{ where, data }]: any) => {
     expect(where.tenantId).toBe('t-1');
     return `${where.id}:${typeof where.status === 'string' ? where.status : 'HELD'}>${data.status}`;
@@ -39,7 +40,11 @@ describe('syncDealUnit', () => {
   it('fails when someone else took the unit', async () => {
     await expect(moves(lost, open, 0)).rejects.toThrow('Unit is not available');
     await expect(moves(open, won, 0)).rejects.toThrow(/conflict/);
-    await expect(moves(open, null, 0)).rejects.toThrow(/conflict/);
+    await expect(moves(open, null, 0)).rejects.toThrow(/Unit A-01 berstatus SOLD/);
+  });
+
+  it('treats an already available unit as released when the deal is lost', async () => {
+    await expect(moves(open, lost, 0, 'AVAILABLE')).resolves.toEqual(['u-1:HELD>AVAILABLE']);
   });
 });
 

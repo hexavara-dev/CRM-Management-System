@@ -33,14 +33,12 @@ const date = (value: string) =>
 
 export function DealHeader({
   deal,
-  hasPendingLost,
   onLost,
   onEdit,
   onAddActivity,
   onChangeStage,
 }: {
   deal: Deal;
-  hasPendingLost: boolean;
   onLost: () => void;
   onEdit: () => void;
   onAddActivity: () => void;
@@ -118,17 +116,13 @@ export function DealHeader({
             className={
               isLost
                 ? "bg-ink-subtle text-white opacity-100 hover:bg-ink-subtle"
-                : hasPendingLost
-                  ? "bg-[#F79009] hover:bg-warning"
-                  : "bg-danger hover:bg-danger-pressed"
+                : "bg-danger hover:bg-danger-pressed"
             }
           >
             <LockKeyhole className="mr-1.5 size-4" />
             {isLost
               ? "Deal sudah Lost"
-              : hasPendingLost
-                ? "Lost Pending"
-                : "Tandai Lost"}
+              : "Tandai Lost"}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

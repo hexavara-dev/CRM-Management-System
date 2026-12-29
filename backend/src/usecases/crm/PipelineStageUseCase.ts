@@ -224,19 +224,19 @@ async function applyFlags(
   const willBeTerminal = input.isTerminalStage ?? current.isTerminalStage;
   const willBeWon = input.isWonStage ?? current.isWonStage;
   if (willBeWon && entity !== 'deal') {
-    throw new Error('Invalid stage flags: only deal stages can be counted as won deals');
+    throw new Error('Tahapan Lead tidak dapat dihitung sebagai Won Deals; hanya tahapan Deal (invalid)');
   }
   if (willBeWon && willBeDefault) {
-    throw new Error('Invalid stage flags: the default stage cannot be counted as won deals');
+    throw new Error('Tahapan default tidak dapat dihitung sebagai Won Deals. Matikan "Jadikan tahapan default" atau pilih tahapan lain (invalid)');
   }
   if (willBeDefault && willBeTerminal) {
-    throw new Error('Invalid stage flags: a stage cannot be both the default and the final stage');
+    throw new Error('Tahapan tidak dapat menjadi tahapan default sekaligus tahapan akhir (invalid)');
   }
   if (input.isDefaultStage === false && current.isDefaultStage) {
-    throw new Error('Choose another default stage instead of unsetting it (conflict)');
+    throw new Error('Tahapan default tidak dapat dimatikan langsung. Jadikan tahapan lain sebagai default. (conflict)');
   }
   if (input.isTerminalStage === false && current.isTerminalStage) {
-    throw new Error('Choose another final stage instead of unsetting it (conflict)');
+    throw new Error('Tahapan akhir tidak dapat dimatikan langsung. Jadikan tahapan lain sebagai tahapan akhir. (conflict)');
   }
   const others = { tenantId, entityType: entity, ...(stageId ? { id: { not: stageId } } : {}) };
   if (input.isDefaultStage && !current.isDefaultStage) {
@@ -323,7 +323,7 @@ export class PipelineStageUseCase {
       where: { tenantId, entityType: entity, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
       select: { id: true },
     });
-    if (existing) throw new Error(`Pipeline stage "${name}" already exists`);
+    if (existing) throw new Error(`Tahapan "${name}" sudah ada. Gunakan nama lain. (conflict)`);
   }
 
   async create(tenantId: string, entity: PipelineEntity, input: PipelineStageInput) {
@@ -379,7 +379,7 @@ export class PipelineStageUseCase {
       (input.isTerminalStage ?? stage.isTerminalStage) ||
       (input.isWonStage ?? stage.isWonStage);
     if (input.isActive === false && staysFlagged) {
-      throw new Error('Default, final, and won stages cannot be deactivated (conflict)');
+      throw new Error('Tahapan default, akhir, dan Won Deals tidak dapat dinonaktifkan. (conflict)');
     }
     if (input.name !== undefined) await this.assertUniqueName(tenantId, entity, input.name, id);
 
@@ -434,7 +434,7 @@ export class PipelineStageUseCase {
     const first = ids[0] as string;
     const last = ids[ids.length - 1] as string;
     if (ids.length > 1 && stages.some((s) => s.id === first && s.isWonStage)) {
-      throw new Error('Invalid stage order: the won stage cannot be the first (default) stage');
+      throw new Error('Tahapan Won Deals tidak dapat berada di urutan pertama karena urutan pertama menjadi tahapan default (invalid)');
     }
     await this.prisma.$transaction(async (tx) => {
       // Lepas dulu semua tanda agar guard unik tidak bentrok saat tanda dipindah.
@@ -467,7 +467,7 @@ export class PipelineStageUseCase {
   async remove(id: string, tenantId: string) {
     const stage = await this.find(id, tenantId);
     if (stage.isDefaultStage || stage.isTerminalStage) {
-      throw new Error('Default and final stages cannot be deleted (conflict)');
+      throw new Error('Tahapan default dan tahapan akhir tidak dapat dihapus. (conflict)');
     }
     const count = await this.prisma.lead.count({
       where: {
@@ -478,7 +478,7 @@ export class PipelineStageUseCase {
       },
     });
     if (count > 0) {
-      throw new Error(`Pipeline stage still has ${count} items; move them before deleting (conflict)`);
+      throw new Error(`Tahapan masih berisi ${count} data. Pindahkan data tersebut sebelum menghapus tahapan. (conflict)`);
     }
     await this.prisma.stage.delete({ where: { id } });
   }

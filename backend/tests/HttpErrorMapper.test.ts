@@ -139,6 +139,12 @@ describe('mapHttpError', () => {
     ['Reservasi tidak ditemukan (not found).', 404, 'Reservasi tidak ditemukan.'],
     ['Tanggal kedaluwarsa harus di masa depan (invalid).', 400, 'Tanggal kedaluwarsa harus di masa depan.'],
     ['Harga dasar tidak boleh lebih rendah dari harga dasar resmi (A-01): minimal Rp 1.', 400, 'Harga dasar tidak boleh lebih rendah dari harga dasar resmi (A-01): minimal Rp 1.'],
+    ['Deal unit status conflict', 409, 'Status unit Deal tidak sesuai dengan data unit. Muat ulang halaman, lalu periksa status unit di Availability.'],
+    ['Lead label is used by 3 leads and cannot be deleted; deactivate it instead (conflict)', 409, 'Label masih dipakai 3 Lead sehingga tidak dapat dihapus. Nonaktifkan saja.'],
+    ['Lead source "Instagram" already exists', 409, 'Source "Instagram" sudah ada. Gunakan nama lain.'],
+    ['Units already have a pending adjustment (conflict): A-01, A-02', 409, 'Unit masih punya pengajuan perubahan harga yang menunggu persetujuan: A-01, A-02.'],
+    ['Conflict: proyek sudah memiliki 2 pemasukan, hapus pemasukan terlebih dahulu', 409, 'Proyek sudah memiliki 2 pemasukan, hapus pemasukan terlebih dahulu.'],
+    ['Tahapan masih berisi 4 data. Pindahkan data tersebut sebelum menghapus tahapan. (conflict)', 409, 'Tahapan masih berisi 4 data. Pindahkan data tersebut sebelum menghapus tahapan.'],
   ])('passes the user message through: %s', (message, status, error) => {
     const response = { locals: {}, status: jest.fn(), json: jest.fn() };
     response.status.mockReturnValue(response);
