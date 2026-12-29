@@ -9,7 +9,7 @@ const pdf = {
 } as Express.Multer.File;
 const requirement = { name: 'Bukti Bayar', fileTypes: ['PDF'], isRequired: true, paymentMethods: null };
 
-function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[], won = false, wonPosition = null as number | null } = {}) {
+function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, existing = [] as string[], grandfathered = [] as string[], won = false, wonPosition = null as number | null, terminalPosition = 9 } = {}) {
   const source = { id: 'stage-1', name: 'Awal', position: sourcePosition };
   const target = { id: 'stage-2', name: 'Lanjutan', position: targetPosition, isWonStage: targetWon, evidences: [requirement] };
   const before = {
@@ -47,8 +47,13 @@ function setup({ sourcePosition = 0, targetPosition = 1, targetWon = true, exist
         status: data.statusId ? { isClosingStatus: true, isFailedStatus: false } : before.status,
       })),
     },
-    // Pencarian fase Won tenant (isWonStage) mengembalikan fase Won lain bila diatur; selain itu fase tujuan.
-    stage: { findFirst: jest.fn().mockImplementation(async ({ where }: any) => (where?.isWonStage ? (wonPosition === null ? null : { position: wonPosition }) : target)) },
+    // Pencarian fase Won tenant (isWonStage) mengembalikan fase Won lain bila diatur; fase akhir (isTerminalStage)
+    // dipakai bila tidak ada fase Won; selain itu fase tujuan.
+    stage: {
+      findFirst: jest.fn().mockImplementation(async ({ where }: any) =>
+        where?.isWonStage ? (wonPosition === null ? null : { position: wonPosition }) : where?.isTerminalStage ? { position: terminalPosition } : target,
+      ),
+    },
     status: { findFirst: jest.fn().mockResolvedValue({ id: 'won-status' }) },
     attachment: {
       findMany: jest.fn().mockResolvedValue(existing.map((documentName) => ({ documentName }))),
@@ -147,6 +152,19 @@ describe('DealStageTransitionUseCase', () => {
     );
     expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ statusId: 'won-status' }) }));
     expect(tx.productUnit.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'SOLD' } }));
+  });
+
+  it('marks a Deal Won at the final stage when the pipeline has no Won stage', async () => {
+    const { useCase, tx } = setup({ targetPosition: 4, targetWon: false, wonPosition: null, terminalPosition: 4, existing: ['Bukti Bayar'] });
+    await expect(useCase.transition('deal-1', { tenantId: 'tenant-1', userId: 'user-1' }, { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] }, [])).resolves.toMatchObject({ stageId: 'stage-2' });
+    expect(tx.lead.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ statusId: 'won-status' }) }));
+    expect(tx.productUnit.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'SOLD' } }));
+  });
+
+  it('keeps a Deal open before the final stage when the pipeline has no Won stage', async () => {
+    const { useCase, tx } = setup({ targetPosition: 3, targetWon: false, wonPosition: null, terminalPosition: 4, existing: ['Bukti Bayar'] });
+    await useCase.transition('deal-1', { tenantId: 'tenant-1', userId: 'user-1' }, { targetStageId: 'stage-2', expectedSourceStageId: 'stage-1', documents: [] }, []);
+    expect(tx.status.findFirst).not.toHaveBeenCalled();
   });
 
   it('reuses evidence already completed for the destination stage', async () => {
