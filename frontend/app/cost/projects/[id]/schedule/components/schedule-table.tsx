@@ -21,6 +21,7 @@ import {
   shortMonths,
   sumPlan,
   type Targets,
+  type Unit,
   type View,
 } from "./schedule-plan";
 
@@ -38,6 +39,17 @@ const WIDE: Layout = { code: 136, name: 260, volume: 120, total: 112, pinned: tr
 /** Layar HP: Volume dan Total ikut bergeser agar kolom waktu masih terlihat. */
 const NARROW: Layout = { code: 92, name: 140, volume: 96, total: 104, pinned: false };
 
+const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 3 });
+/** Persen → volume pekerjaan (maks. 3 desimal). */
+const toVolume = (percent: number, volume: number) => Math.round(((percent * volume) / 100) * 1000) / 1000;
+
+/** "1,5" → 1.5 (volume, maks. 3 desimal); kosong → 0; null bila bukan angka 0 ke atas. */
+function parseVolume(text: string) {
+  const value = text.trim();
+  if (!value) return 0;
+  return /^d+([.,]d{1,3})?$/.test(value) ? Number(value.replace(",", ".")) : null;
+}
+
 /** "12,5" → 12.5; kosong → 0; null bila bukan angka 0 ke atas dengan maksimal 2 desimal. */
 function parsePercent(text: string) {
   const value = text.replace("%", "").trim();
@@ -54,6 +66,7 @@ function PercentCell({
   note,
   index,
   label,
+  volume,
   onCommit,
 }: {
   /** null = tidak terjadwal. */
@@ -68,15 +81,22 @@ function PercentCell({
   note?: { text: string; title: string };
   index: number;
   label: string;
+  /** Diisi = kotak memakai satuan volume (volume penuh pekerjaan); nilai tetap disimpan sebagai persen. */
+  volume?: number;
   onCommit: (value: number) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const locked = max <= 0 && min <= 0;
   // Terkunci saat sedang fokus (mis. Tab dari kotak yang membuat total 100%): buang isian yang tertinggal.
   if (locked && text !== null) setText(null);
-  const raw = value === null ? "" : String(value).replace(".", ",");
-  const typed = text === null ? 0 : parsePercent(text);
-  const problem = typed === null ? "Angka 0–100" : typed > max ? `Sisa ${formatPercent(max)}` : typed > 0 && typed < min && text !== null && text !== raw ? `Min ${formatPercent(min)}` : null;
+  const show = (percent: number) => (volume ? formatQty(toVolume(percent, volume)) : formatPercent(percent));
+  const raw = value === null ? "" : volume ? String(toVolume(value, volume)).replace(".", ",") : String(value).replace(".", ",");
+  const parsed = text === null ? 0 : volume ? parseVolume(text) : parsePercent(text);
+  // Volume diubah ke persen (2 desimal); selisih pembulatan ke batas atas dianggap tepat di batas.
+  const converted = parsed === null || !volume ? parsed : Math.round((parsed / volume) * 10000) / 100;
+  const typed = converted !== null && converted > max && converted - max <= 0.01 ? max : converted;
+  const problem =
+    typed === null ? (volume ? "Angka ≥ 0" : "Angka 0–100") : typed > max ? `Sisa ${show(max)}` : typed > 0 && typed < min && text !== null && text !== raw ? `Min ${show(min)}` : null;
   return (
     <div className="flex flex-col items-center justify-center px-1.5" style={{ height: ROW_HEIGHT - 1 }}>
       <input
@@ -87,8 +107,8 @@ function PercentCell({
         aria-invalid={!!problem}
         disabled={locked}
         title={locked ? "Sudah penuh (total 100% atau target bulan sudah terpenuhi)" : undefined}
-        placeholder="0%"
-        value={text ?? (value === null ? "" : formatPercent(value))}
+        placeholder={volume ? "0" : "0%"}
+        value={text ?? (value === null ? "" : show(value))}
         className={cn(
           "h-7 w-full rounded-md border border-neutral-border bg-white px-1 text-center text-xs text-ink tabular-nums outline-none placeholder:text-ink-subtle focus:border-primary focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-neutral-surface",
           value !== null && "border-primary/40 bg-primary-surface font-medium text-primary focus:bg-white",
@@ -107,9 +127,9 @@ function PercentCell({
         onBlur={() => {
           setText(null);
           if (text === null || text === raw) return;
-          if (typed === null) toast.error("Persentase tidak disimpan. Isi angka 0–100, maksimal 2 angka di belakang koma.");
-          else if (typed > max) toast.error(`Persentase tidak disimpan. ${maxReason}, sisa yang bisa diisi ${formatPercent(max)}.`);
-          else if (typed > 0 && typed < min) toast.error(`Target tidak disimpan. Rincian mingguan bulan ini sudah ${formatPercent(min)}, kurangi mingguannya dulu.`);
+          if (typed === null) toast.error(volume ? "Volume tidak disimpan. Isi angka 0 ke atas, maksimal 3 angka di belakang koma." : "Persentase tidak disimpan. Isi angka 0–100, maksimal 2 angka di belakang koma.");
+          else if (typed > max) toast.error(`${volume ? "Volume" : "Persentase"} tidak disimpan. ${maxReason}, sisa yang bisa diisi ${show(max)}.`);
+          else if (typed > 0 && typed < min) toast.error(`Target tidak disimpan. Rincian mingguan bulan ini sudah ${show(min)}, kurangi mingguannya dulu.`);
           else onCommit(typed);
         }}
       />
@@ -140,6 +160,7 @@ type RowProps = {
   collapsed: boolean;
   editing: boolean;
   view: View;
+  unit: Unit;
   /** Posisi kolom pertama di `columns` terhadap seluruh kolom. */
   offset: number;
   /** Petunjuk "klik di sini" pada kolom pertama yang terlihat. */
@@ -165,6 +186,7 @@ const ScheduleRow = memo(function ScheduleRow({
   collapsed,
   editing,
   view,
+  unit,
   offset,
   hint,
   query,
@@ -180,6 +202,9 @@ const ScheduleRow = memo(function ScheduleRow({
   // Induk: jumlah nilai bulanan gabungan; pekerjaan paling bawah: target atau jumlah mingguan per bulan.
   const total = item.isLeaf ? itemTotal(plan, target, byMonth) : sumPlan(target);
   const short = item.isLeaf ? shortMonths(plan, target, byMonth) : [];
+  // Satuan volume hanya untuk pekerjaan paling bawah yang punya volume; selain itu tetap persen.
+  const volume = unit === "volume" && item.isLeaf && Number(item.volume) > 0 ? Number(item.volume) : undefined;
+  const show = (percent: number) => (volume ? formatQty(toVolume(percent, volume)) : formatPercent(percent));
   return (
     <tr style={{ height: ROW_HEIGHT }}>
       <td className={cn("sticky left-0 z-10 bg-white px-2", border)}>
@@ -255,7 +280,8 @@ const ScheduleRow = memo(function ScheduleRow({
                         : undefined
                   }
                   index={offset + index}
-                  label={`Persentase ${item.code} ${item.description}, ${column.label} ${column.group}`}
+                  volume={volume}
+                  label={`${volume ? "Volume" : "Persentase"} ${item.code} ${item.description}, ${column.label} ${column.group}`}
                   onCommit={(percent) => onFill(item.id, column, percent)}
                 />
               </td>
@@ -266,7 +292,7 @@ const ScheduleRow = memo(function ScheduleRow({
               key={column.key}
               className={cn(base, value === null ? cn(idle, "text-ink-subtle") : item.isLeaf ? "bg-primary-surface font-medium text-primary" : "bg-primary-surface/50 text-ink-secondary", isGroup && "font-semibold")}
             >
-              {value === null ? "—" : formatPercent(value)}
+              {value === null ? "—" : show(value)}
               {isMonth && missing > 0 && (
                 <span className="block text-[10px] leading-3 font-normal text-warning" title={`Rincian mingguan baru ${formatPercent(goal! - missing)} dari target ${formatPercent(goal!)}`}>
                   Mingguan kurang {formatPercent(missing)}
@@ -351,6 +377,7 @@ export function ScheduleTable({
   columns,
   period,
   view,
+  unit,
   today,
   editing,
   showHint,
@@ -372,6 +399,7 @@ export function ScheduleTable({
   columns: Column[];
   period: Period;
   view: View;
+  unit: Unit;
   today: string;
   editing: boolean;
   showHint: boolean;
@@ -531,6 +559,7 @@ export function ScheduleTable({
                 collapsed={collapsed.has(item.id)}
                 editing={editing}
                 view={view}
+                unit={unit}
                 offset={start}
                 hint={item.id === firstLeaf}
                 query={query}
