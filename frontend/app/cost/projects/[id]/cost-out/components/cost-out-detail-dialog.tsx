@@ -97,7 +97,7 @@ export function CostOutDetailDialog({
                     <div className="px-5 py-4">
                       <h3 className="text-lg font-semibold text-ink">Cost Information</h3>
                       <p className="text-sm text-ink-muted">
-                        {data.activityName} · {data.vendor.name}
+                        {data.activityName}{data.vendor && ` · ${data.vendor.name}`}
                       </p>
                     </div>
                     <div className="overflow-x-auto">
@@ -166,7 +166,7 @@ export function CostOutDetailDialog({
                     {formatDate(data.transactionDate)}
                   </InfoRow>
                   <InfoRow icon={Layers} label="WBS Item">
-                    {[data.wbsItem.code, data.wbsItem.description].filter(Boolean).join(" - ")}
+                    {data.wbsItem ? [data.wbsItem.code, data.wbsItem.description].filter(Boolean).join(" - ") : "-"}
                   </InfoRow>
                   <InfoRow icon={UserRound} label="Submitted By">
                     {data.submittedBy?.name ?? "-"}

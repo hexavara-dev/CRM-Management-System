@@ -50,6 +50,18 @@ export class CostOutController {
     res.status(201).json(await this.costOuts.create(actor, projectOf(req), input, nota));
   });
 
+  /** Catat tanpa pengajuan: field ajukan + accountId/categoryId, file nota dan paymentProof. */
+  record = handle(async (req, res, actor) => {
+    // Validasi pengajuan dan pembayaran masing-masing menolak field asing, jadi body dipisah dulu.
+    const { accountId, categoryId, paymentDate, ...fields } = (req.body ?? {}) as Record<string, unknown>;
+    const input = validateCostOutInput(fields);
+    const payment = validateCostOutPayment({ accountId, categoryId, paymentDate });
+    const files = (req.files ?? {}) as Record<string, Express.Multer.File[] | undefined>;
+    const nota = validateCostOutFile(files.nota?.[0], 'nota');
+    const proof = validateCostOutFile(files.paymentProof?.[0], 'paymentProof');
+    res.status(201).json(await this.costOuts.record(actor, projectOf(req), input, nota, proof, payment));
+  });
+
   detail = handle(async (req, res, actor) => {
     res.json(await this.costOuts.detail(actor, projectOf(req), costOutOf(req)));
   });

@@ -1865,12 +1865,12 @@ enum CostOutStatus {
   REJECTED
 }
 
-/// Pengeluaran proyek untuk satu pekerjaan WBS; dihitung sebagai biaya aktual setelah disetujui.
+/// Pengeluaran proyek, opsional untuk satu pekerjaan WBS dan vendor; dihitung sebagai biaya aktual setelah disetujui.
 model CostOut {
   id                   String        @id @default(uuid()) @db.VarChar(36)
   projectId            String        @map("project_id") @db.VarChar(36)
-  wbsItemId            String        @map("wbs_item_id") @db.VarChar(36)
-  vendorId             String        @map("vendor_id") @db.VarChar(36)
+  wbsItemId            String?       @map("wbs_item_id") @db.VarChar(36)
+  vendorId             String?       @map("vendor_id") @db.VarChar(36)
   activityName         String        @map("activity_name") @db.VarChar(150)
   transactionDate      DateTime      @map("transaction_date") @db.Date
   totalAmount          Decimal       @map("total_amount") @db.Decimal(18, 2)
@@ -1888,8 +1888,8 @@ model CostOut {
   createdAt            DateTime      @default(now()) @map("created_at") @db.DateTime(6)
   updatedAt            DateTime      @updatedAt @map("updated_at") @db.DateTime(6)
   project              CostProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  wbsItem              CostWbsItem   @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
-  vendor               CostVendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  wbsItem              CostWbsItem?  @relation(fields: [wbsItemId], references: [id], onDelete: Cascade)
+  vendor               CostVendor?   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   submittedBy          User?         @relation("CostOutSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
   reviewedBy           User?         @relation("CostOutReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   items                CostOutItem[]

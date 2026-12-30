@@ -25,8 +25,10 @@ export interface CostOutRow {
   totalAmount: string;
   status: CostOutStatus;
   createdAt: string;
-  wbsItem: { id: string; code: string | null; description: string };
-  vendor: { id: string; name: string };
+  /** null = pengeluaran umum proyek tanpa pekerjaan WBS. */
+  wbsItem: { id: string; code: string | null; description: string } | null;
+  /** null = tanpa vendor/supplier. */
+  vendor: { id: string; name: string } | null;
   submittedBy: UserRef;
   itemCount: number;
   /** Item pertama untuk ringkasan kartu pengajuan. */
@@ -175,6 +177,23 @@ export function useCostOutMutations(projectId: string) {
     onError: failed("Gagal mengajukan pengeluaran."),
   });
 
+  /** Catat tanpa pengajuan: langsung Disetujui dan tercatat sebagai pengeluaran Finance. */
+  const record = useMutation({
+    mutationFn: async ({ proof, accountId, categoryId, paymentDate, ...input }: CostOutInput & { proof: File; accountId: string; categoryId: string; paymentDate: string }) => {
+      const form = costOutForm(input);
+      form.append("accountId", accountId);
+      form.append("categoryId", categoryId);
+      form.append("paymentDate", paymentDate);
+      form.append("paymentProof", proof);
+      return (await api.post<CostOutDetail>(`${base}/record`, form)).data;
+    },
+    onSuccess: (detail) => {
+      refresh(detail);
+      toast.success("Pengeluaran berhasil dicatat");
+    },
+    onError: failed("Gagal mencatat pengeluaran."),
+  });
+
   const update = useMutation({
     mutationFn: async ({ id, ...input }: CostOutInput & { id: string }) => (await api.put<CostOutDetail>(`${base}/${id}`, costOutForm(input))).data,
     onSuccess: (detail) => {
@@ -194,10 +213,11 @@ export function useCostOutMutations(projectId: string) {
   });
 
   const approve = useMutation({
-    mutationFn: async ({ id, proof, accountId, categoryId }: { id: string; proof: File; accountId: string; categoryId: string }) => {
+    mutationFn: async ({ id, proof, accountId, categoryId, paymentDate }: { id: string; proof: File; accountId: string; categoryId: string; paymentDate: string }) => {
       const form = new FormData();
       form.append("accountId", accountId);
       form.append("categoryId", categoryId);
+      form.append("paymentDate", paymentDate);
       form.append("paymentProof", proof);
       return (await api.post<CostOutDetail>(`${base}/${id}/approve`, form)).data;
     },
@@ -226,5 +246,5 @@ export function useCostOutMutations(projectId: string) {
     onError: failed("Gagal menghapus pengajuan."),
   });
 
-  return { create, update, process, approve, reject, remove };
+  return { create, record, update, process, approve, reject, remove };
 }

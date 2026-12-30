@@ -46,13 +46,19 @@ function readItems(raw: string): CostOutItemInput[] {
  * `[{ categoryId, description, unitCost, quantity }]`. Tanggal YYYY-MM-DD dan tidak di masa depan.
  */
 export function validateCostOutInput(input: unknown, now = new Date()): CostOutCreateInput {
-  const body = validateBody(input, {
-    wbsItemId: { type: 'string', min: 1, max: 36, required: true },
-    vendorId: { type: 'string', min: 1, max: 36, required: true },
+  // WBS dan vendor opsional: form mengirim string kosong bila tidak dipilih.
+  const raw = input && typeof input === 'object' ? { ...(input as Record<string, unknown>) } : input;
+  if (raw && typeof raw === 'object') {
+    const fields = raw as Record<string, unknown>;
+    for (const key of ['wbsItemId', 'vendorId']) if (typeof fields[key] === 'string' && !(fields[key] as string).trim()) delete fields[key];
+  }
+  const body = validateBody(raw, {
+    wbsItemId: { type: 'string', max: 36 },
+    vendorId: { type: 'string', max: 36 },
     activityName: { type: 'string', max: 150, required: true },
     transactionDate: { type: 'string', required: true },
     items: { type: 'string', max: 200_000, required: true },
-  }) as { wbsItemId: string; vendorId: string; activityName: string; transactionDate: string; items: string };
+  }) as { wbsItemId?: string; vendorId?: string; activityName: string; transactionDate: string; items: string };
 
   const date = body.transactionDate.trim();
   const parsed = new Date(`${date}T00:00:00Z`);
@@ -64,7 +70,7 @@ export function validateCostOutInput(input: unknown, now = new Date()): CostOutC
   const activityName = body.activityName.trim();
   if (!activityName) throw new Error('activityName is required');
 
-  return { wbsItemId: body.wbsItemId, vendorId: body.vendorId, activityName, transactionDate: parsed, items: readItems(body.items) };
+  return { wbsItemId: body.wbsItemId?.trim() || null, vendorId: body.vendorId?.trim() || null, activityName, transactionDate: parsed, items: readItems(body.items) };
 }
 
 /** Nota atau bukti pembayaran wajib: PDF, JPG, PNG, atau WEBP (batas 10 MB dijaga multer). */
@@ -75,17 +81,25 @@ export function validateCostOutFile(file: Express.Multer.File | undefined, field
 }
 
 /** Body `{ reason }` tolak pengeluaran. */
-/** Rekening pembayar dan kategori pengeluaran Finance saat menyetujui; tanggal bayar = hari ini (WIB). */
+/** Rekening pembayar, kategori pengeluaran Finance, dan tanggal bayar opsional (default hari ini WIB, boleh mundur, tidak boleh masa depan). */
 export function validateCostOutPayment(input: unknown, now = new Date()): CostOutPaymentInput {
   const body = validateBody(input, {
     accountId: { type: 'string', max: 36, required: true },
     categoryId: { type: 'string', max: 36, required: true },
-  }) as { accountId: string; categoryId: string };
+    paymentDate: { type: 'string', max: 10 },
+  }) as { accountId: string; categoryId: string; paymentDate?: string };
   const accountId = body.accountId.trim();
   const categoryId = body.categoryId.trim();
   if (!accountId) throw new Error('accountId is required');
   if (!categoryId) throw new Error('categoryId is required');
-  return { accountId, categoryId, paymentDate: new Date(`${todayInJakarta(now)}T00:00:00Z`) };
+  const today = todayInJakarta(now);
+  const date = body.paymentDate?.trim() || today;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (!DATE_PATTERN.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new Error('Invalid paymentDate: gunakan format YYYY-MM-DD');
+  }
+  if (date > today) throw new Error('Invalid paymentDate: tanggal bayar tidak boleh di masa depan');
+  return { accountId, categoryId, paymentDate: parsed };
 }
 
 export function validateCostOutReject(input: unknown): string {

@@ -16,8 +16,10 @@ import { CostWbsUseCase } from './CostWbsUseCase.js';
 export type CostOutActor = { tenantId: string; userId: string; seeAll: boolean; canCreate: boolean; canApprove: boolean };
 export type CostOutItemInput = { categoryId: string; description: string; unitCost: number; quantity: number };
 export type CostOutCreateInput = {
-  wbsItemId: string;
-  vendorId: string;
+  /** Opsional: null = pengeluaran umum proyek tanpa pekerjaan WBS. */
+  wbsItemId: string | null;
+  /** Opsional: null = tanpa vendor/supplier. */
+  vendorId: string | null;
   activityName: string;
   transactionDate: Date;
   items: CostOutItemInput[];
@@ -174,41 +176,40 @@ export class CostOutUseCase {
 
     let id: string;
     try {
-      id = await this.prisma.$transaction(async (tx) => {
-        await this.findProject(tx, actor, projectId);
-        await this.assertRelations(tx, actor.tenantId, projectId, input);
-        const items = input.items.map((item) => ({ ...item, total: itemTotal(item) }));
-        const totalAmount = items.reduce((sum, item) => sum.add(item.total), D(0));
-        if (totalAmount.lte(0)) throw new Error('Invalid items: total pengeluaran harus lebih dari 0');
-        const created = await tx.costOut.create({
-          data: {
-            projectId,
-            wbsItemId: input.wbsItemId,
-            vendorId: input.vendorId,
-            activityName: input.activityName,
-            transactionDate: input.transactionDate,
-            totalAmount,
-            notaFileName: nota.originalname,
-            notaFileUrl: publicUrl,
-            notaFileType: nota.mimetype,
-            submittedById: actor.userId,
-            items: {
-              create: items.map((item, index) => ({
-                sortOrder: index,
-                categoryId: item.categoryId,
-                description: item.description,
-                unitCost: item.unitCost,
-                quantity: item.quantity,
-                total: item.total,
-              })),
-            },
-          },
-          select: { id: true },
-        });
-        return created.id;
-      });
+      id = await this.prisma.$transaction(async (tx) => (await this.insert(tx, actor, projectId, input, nota, publicUrl)).id);
     } catch (error) {
       await this.removeFiles([publicUrl]);
+      throw error;
+    }
+    return this.detail(actor, projectId, id);
+  }
+
+  /**
+   * Catat pengeluaran tanpa pengajuan: dibuat langsung Disetujui beserta bukti pembayaran dan pengeluaran Finance,
+   * semuanya dalam satu transaksi (gagal satu, batal semua).
+   */
+  async record(actor: CostOutActor, projectId: string, input: CostOutCreateInput, nota: CostOutFile, proof: CostOutFile, payment: CostOutPaymentInput) {
+    this.assertCreator(actor);
+    await this.findProject(this.prisma, actor, projectId);
+    const notaPath = this.filePath(actor.tenantId, projectId, 'nota', nota.originalname);
+    await this.storage.upload(notaPath, nota.buffer);
+    const notaUrl = this.storage.getPublicUrl(notaPath).publicUrl;
+    let proofUrl: string | null = null;
+    let id: string;
+    try {
+      const proofPath = this.filePath(actor.tenantId, projectId, 'bukti', proof.originalname);
+      await this.storage.upload(proofPath, proof.buffer);
+      const uploadedProof = this.storage.getPublicUrl(proofPath).publicUrl;
+      proofUrl = uploadedProof;
+      id = await retryOnNumberConflict(() =>
+        this.prisma.$transaction(async (tx) => {
+          const created = await this.insert(tx, actor, projectId, input, nota, notaUrl);
+          await this.settle(tx, actor, projectId, created, ['PENDING'], proof, uploadedProof, payment);
+          return created.id;
+        }),
+      );
+    } catch (error) {
+      await this.removeFiles([notaUrl, proofUrl]);
       throw error;
     }
     return this.detail(actor, projectId, id);
@@ -309,42 +310,7 @@ export class CostOutUseCase {
     try {
       await retryOnNumberConflict(() =>
         this.prisma.$transaction(async (tx) => {
-          const updated = await tx.costOut.updateMany({
-            where: { id: costOutId, status: { in: OPEN } },
-            data: {
-              status: 'APPROVED',
-              reviewedById: actor.userId,
-              reviewedAt: new Date(),
-              rejectionReason: null,
-              paymentProofFileName: proof.originalname,
-              paymentProofFileUrl: publicUrl,
-              paymentProofFileType: proof.mimetype,
-            },
-          });
-          if (updated.count === 0) throw new Error('Conflict: status pengajuan sudah berubah, muat ulang halaman');
-          await this.assertPayment(tx, actor.tenantId, payment, D(row.totalAmount));
-          await tx.financeTransaction.create({
-            data: {
-              tenantId: actor.tenantId,
-              number: await nextTransactionNumber(tx, actor.tenantId, payment.paymentDate),
-              type: 'EXPENSE',
-              status: 'CONFIRMED',
-              source: 'COST_OUT',
-              sourceId: costOutId,
-              transactionDate: payment.paymentDate,
-              amount: D(row.totalAmount),
-              description: row.activityName.slice(0, 255),
-              accountId: payment.accountId,
-              categoryId: payment.categoryId,
-              projectId,
-              createdById: actor.userId,
-              confirmedById: actor.userId,
-              confirmedAt: new Date(),
-              attachments: {
-                create: [{ fileName: proof.originalname.slice(0, 255), fileUrl: publicUrl, fileType: proof.mimetype, fileSize: proof.buffer.length }],
-              },
-            },
-          });
+          await this.settle(tx, actor, projectId, row, OPEN, proof, publicUrl, payment);
         }),
       );
     } catch (error) {
@@ -391,7 +357,7 @@ export class CostOutUseCase {
       totalAmount: money(D(row.totalAmount)),
       status: row.status,
       createdAt: row.createdAt,
-      wbsItem: { id: row.wbsItemId, code: codes.get(row.wbsItemId) ?? null, description: row.wbsItem.description },
+      wbsItem: row.wbsItemId && row.wbsItem ? { id: row.wbsItemId, code: codes.get(row.wbsItemId) ?? null, description: row.wbsItem.description } : null,
       vendor: row.vendor,
       submittedBy: row.submittedBy,
       itemCount: row._count.items,
@@ -447,15 +413,98 @@ export class CostOutUseCase {
 
   private async assertRelations(tx: Tx, tenantId: string, projectId: string, input: CostOutCreateInput) {
     const [wbsItem, vendor, selections] = await Promise.all([
-      tx.costWbsItem.findFirst({ where: { id: input.wbsItemId, projectId }, select: { id: true, _count: { select: { children: true } } } }),
-      tx.costVendor.findFirst({ where: { id: input.vendorId, tenantId, isActive: true }, select: { id: true } }),
+      input.wbsItemId ? tx.costWbsItem.findFirst({ where: { id: input.wbsItemId, projectId }, select: { id: true, _count: { select: { children: true } } } }) : null,
+      input.vendorId ? tx.costVendor.findFirst({ where: { id: input.vendorId, tenantId, isActive: true }, select: { id: true } }) : null,
       tx.costProjectCategory.findMany({ where: { projectId, category: { isActive: true } }, select: { categoryId: true } }),
     ]);
-    if (!wbsItem) throw new Error('Invalid wbsItemId: pilih pekerjaan WBS proyek ini');
-    if (wbsItem._count.children > 0) throw new Error('Invalid wbsItemId: pilih pekerjaan paling bawah');
-    if (!vendor) throw new Error('Invalid vendorId: pilih vendor aktif company ini');
+    if (input.wbsItemId && !wbsItem) throw new Error('Invalid wbsItemId: pilih pekerjaan WBS proyek ini');
+    if (wbsItem && wbsItem._count.children > 0) throw new Error('Invalid wbsItemId: pilih pekerjaan paling bawah');
+    if (input.vendorId && !vendor) throw new Error('Invalid vendorId: pilih vendor aktif company ini');
     const allowed = new Set(selections.map((row) => row.categoryId));
     if (input.items.some((item) => !allowed.has(item.categoryId))) throw new Error('Invalid items: kategori CBS harus kategori aktif yang dipilih di proyek');
+  }
+
+  /** Buat baris pengeluaran (status awal Menunggu) beserta itemnya; relasi diperiksa milik proyek/company. */
+  private async insert(tx: Tx, actor: CostOutActor, projectId: string, input: CostOutCreateInput, nota: CostOutFile, notaUrl: string) {
+    await this.findProject(tx, actor, projectId);
+    await this.assertRelations(tx, actor.tenantId, projectId, input);
+    const items = input.items.map((item) => ({ ...item, total: itemTotal(item) }));
+    const totalAmount = items.reduce((sum, item) => sum.add(item.total), D(0));
+    if (totalAmount.lte(0)) throw new Error('Invalid items: total pengeluaran harus lebih dari 0');
+    return tx.costOut.create({
+      data: {
+        projectId,
+        wbsItemId: input.wbsItemId,
+        vendorId: input.vendorId,
+        activityName: input.activityName,
+        transactionDate: input.transactionDate,
+        totalAmount,
+        notaFileName: nota.originalname,
+        notaFileUrl: notaUrl,
+        notaFileType: nota.mimetype,
+        submittedById: actor.userId,
+        items: {
+          create: items.map((item, index) => ({
+            sortOrder: index,
+            categoryId: item.categoryId,
+            description: item.description,
+            unitCost: item.unitCost,
+            quantity: item.quantity,
+            total: item.total,
+          })),
+        },
+      },
+      select: { id: true, totalAmount: true, activityName: true },
+    });
+  }
+
+  /** Setujui (hanya bila status masih salah satu dari daftar from) lalu catat pengeluaran Finance terkonfirmasi. */
+  private async settle(
+    tx: Tx,
+    actor: CostOutActor,
+    projectId: string,
+    row: { id: string; totalAmount: Prisma.Decimal; activityName: string },
+    from: CostOutStatus[],
+    proof: CostOutFile,
+    proofUrl: string,
+    payment: CostOutPaymentInput
+  ) {
+    const updated = await tx.costOut.updateMany({
+      where: { id: row.id, status: { in: from } },
+      data: {
+        status: 'APPROVED',
+        reviewedById: actor.userId,
+        reviewedAt: new Date(),
+        rejectionReason: null,
+        paymentProofFileName: proof.originalname,
+        paymentProofFileUrl: proofUrl,
+        paymentProofFileType: proof.mimetype,
+      },
+    });
+    if (updated.count === 0) throw new Error('Conflict: status pengajuan sudah berubah, muat ulang halaman');
+    await this.assertPayment(tx, actor.tenantId, payment, D(row.totalAmount));
+    await tx.financeTransaction.create({
+      data: {
+        tenantId: actor.tenantId,
+        number: await nextTransactionNumber(tx, actor.tenantId, payment.paymentDate),
+        type: 'EXPENSE',
+        status: 'CONFIRMED',
+        source: 'COST_OUT',
+        sourceId: row.id,
+        transactionDate: payment.paymentDate,
+        amount: D(row.totalAmount),
+        description: row.activityName.slice(0, 255),
+        accountId: payment.accountId,
+        categoryId: payment.categoryId,
+        projectId,
+        createdById: actor.userId,
+        confirmedById: actor.userId,
+        confirmedAt: new Date(),
+        attachments: {
+          create: [{ fileName: proof.originalname.slice(0, 255), fileUrl: proofUrl, fileType: proof.mimetype, fileSize: proof.buffer.length }],
+        },
+      },
+    });
   }
 
   /** Rekening dan kategori Finance aktif milik company, dan saldo rekening cukup untuk total pengajuan. */

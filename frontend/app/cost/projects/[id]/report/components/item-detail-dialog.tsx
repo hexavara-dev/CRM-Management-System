@@ -107,7 +107,7 @@ export function ItemDetailDialog({ projectId, wbsItemId, onClose }: { projectId:
                         <TableRow key={out.id}>
                           <TableCell className="whitespace-nowrap">{formatDate(out.transactionDate)}</TableCell>
                           <TableCell className="break-words">{out.activityName}</TableCell>
-                          <TableCell>{out.vendorName}</TableCell>
+                          <TableCell>{out.vendorName ?? "-"}</TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">{rupiah(out.totalAmount)}</TableCell>
                           <TableCell>
                             <a href={out.notaFileUrl} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline">
