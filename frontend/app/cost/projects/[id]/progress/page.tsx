@@ -23,6 +23,7 @@ import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { ProgressBar } from "../../components/project-status";
 import { ProgressDialog } from "./components/progress-dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SCurve } from "./components/s-curve";
 
 function SummaryCard({ icon: Icon, label, value, note, tone = "blue" }: { icon: LucideIcon; label: string; value: string; note?: string; tone?: "blue" | "green" | "red" | "gray" }) {
@@ -91,6 +92,8 @@ export default function CostProgressPage() {
   const history = useCostProgressReports(id);
   const { remove } = useCostProgressMutations(id);
   const [recording, setRecording] = useState(false);
+  /** Titik kurva S: per minggu atau di akhir setiap bulan. */
+  const [curvePeriod, setCurvePeriod] = useState<"week" | "month">("week");
   const [deleting, setDeleting] = useState<CostProgressReport | null>(null);
 
   useEffect(() => {
@@ -185,18 +188,26 @@ export default function CostProgressPage() {
                   </>
                 }
                 action={
-                  canCreate && (
-                    <Button
-                      type="button"
-                      onClick={() => setRecording(true)}
-                      disabled={!canRecord}
-                      title={!canRecord ? "Tidak ada pekerjaan yang bisa dilaporkan" : undefined}
-                      className="shrink-0 bg-primary text-white hover:bg-primary-hover"
-                    >
-                      <Plus className="size-4" />
-                      Catat Progress
-                    </Button>
-                  )
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Tabs value={curvePeriod} onValueChange={(value) => setCurvePeriod(value as "week" | "month")}>
+                      <TabsList aria-label="Periode kurva S" className="h-10">
+                        <TabsTrigger value="week">Mingguan</TabsTrigger>
+                        <TabsTrigger value="month">Bulanan</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                    {canCreate && (
+                      <Button
+                        type="button"
+                        onClick={() => setRecording(true)}
+                        disabled={!canRecord}
+                        title={!canRecord ? "Tidak ada pekerjaan yang bisa dilaporkan" : undefined}
+                        className="shrink-0 bg-primary text-white hover:bg-primary-hover"
+                      >
+                        <Plus className="size-4" />
+                        Catat Progress
+                      </Button>
+                    )}
+                  </div>
                 }
               >
                 {items.length === 0 ? (
@@ -226,7 +237,7 @@ export default function CostProgressPage() {
                         )}
                       </p>
                     )}
-                    <SCurve curve={data.curve} planSource={data.summary.planSource} />
+                    <SCurve curve={curvePeriod === "month" ? (data.curveMonthly ?? data.curve) : data.curve} planSource={data.summary.planSource} period={curvePeriod} />
                   </>
                 )}
               </Section>
