@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { type CostOutSummary, useCostOutMutations } from "@/hooks/use-cost-out";
 import { accountOptions, useFinanceOptions } from "@/hooks/use-finance-options";
 import { formatRupiah } from "@/lib/helper";
+import { FormInput } from "@/components/ui/form-input";
+import { todayInJakarta } from "../../cost-in/components/cost-in-dialog";
 import { checkCostFile } from "./cost-out-dialog";
 
 type Target = { id: string; activityName: string; totalAmount: string };
@@ -52,7 +54,7 @@ export function ApproveCostOutDialog({
 }) {
   const { approve } = useCostOutMutations(projectId);
   const finance = useFinanceOptions(true);
-  const form = useForm<{ accountId: string; categoryId: string }>({ defaultValues: { accountId: "", categoryId: "" } });
+  const form = useForm<{ accountId: string; categoryId: string; paymentDate: string }>({ defaultValues: { accountId: "", categoryId: "", paymentDate: todayInJakarta() } });
   const [proof, setProof] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const costLimit = Number(summary?.costLimit ?? 0);
@@ -63,9 +65,9 @@ export function ApproveCostOutDialog({
     setError(problem);
     const valid = await form.trigger();
     if (problem || !proof || !valid) return;
-    const { accountId, categoryId } = form.getValues();
+    const { accountId, categoryId, paymentDate } = form.getValues();
     try {
-      await approve.mutateAsync({ id: target.id, proof, accountId, categoryId });
+      await approve.mutateAsync({ id: target.id, proof, accountId, categoryId, paymentDate });
       onClose();
       onDone?.();
     } catch {
@@ -123,6 +125,14 @@ export function ApproveCostOutDialog({
             validation={{ required: "Pilih kategori pengeluaran." }}
             isLoading={finance.isLoading}
             options={(finance.data?.expenseCategories ?? []).map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))}
+          />
+          <FormInput
+            name="paymentDate"
+            label="Tanggal Bayar"
+            type="date"
+            max={todayInJakarta()}
+            required
+            validation={{ required: "Pilih tanggal bayar.", validate: (value: string) => value <= todayInJakarta() || "Tanggal bayar tidak boleh di masa depan." }}
           />
           {finance.isError && <ErrorText>Gagal memuat rekening dan kategori.</ErrorText>}
           {finance.data && (!finance.data.accounts.length || !finance.data.expenseCategories.length) && (

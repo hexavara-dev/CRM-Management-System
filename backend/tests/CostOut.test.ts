@@ -156,6 +156,31 @@ describe('CostOutUseCase', () => {
     expect(storage.remove).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts an expense without a WBS item or vendor', async () => {
+    const { prisma, useCase } = setup();
+    await useCase.create(PM, 'p-1', { ...INPUT, wbsItemId: null, vendorId: null }, NOTA);
+    expect(prisma.costWbsItem.findFirst).not.toHaveBeenCalled();
+    expect(prisma.costVendor.findFirst).not.toHaveBeenCalled();
+    expect(prisma.costOut.create.mock.calls[0][0].data).toMatchObject({ wbsItemId: null, vendorId: null });
+  });
+
+  it('records a cost out without submission: approved with a Finance expense in one transaction', async () => {
+    const { prisma, storage, useCase } = setup();
+    prisma.costOut.create = fn({ id: 'co-1', totalAmount: new Prisma.Decimal('652560.00'), activityName: 'Beli material' });
+    await useCase.record(PM, 'p-1', INPUT, NOTA, { ...NOTA, originalname: 'transfer.png', mimetype: 'image/png' }, PAY);
+    expect(storage.upload).toHaveBeenCalledTimes(2);
+    expect(prisma.costOut.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'co-1', status: { in: ['PENDING'] } }, data: { status: 'APPROVED', reviewedById: PM.userId } });
+    expect(prisma.financeTransaction.create.mock.calls[0][0].data).toMatchObject({ source: 'COST_OUT', sourceId: 'co-1', accountId: 'acc-1', categoryId: 'fc-1' });
+  });
+
+  it('removes both uploaded files when recording fails on a short balance', async () => {
+    const { prisma, storage, useCase } = setup({ balance: 10 });
+    prisma.costOut.create = fn({ id: 'co-1', totalAmount: new Prisma.Decimal('652560.00'), activityName: 'Beli material' });
+    await expect(useCase.record(PM, 'p-1', INPUT, NOTA, NOTA, PAY)).rejects.toThrow('saldo rekening tidak cukup');
+    expect(storage.remove).toHaveBeenCalledTimes(2);
+    expect(prisma.financeTransaction.create).not.toHaveBeenCalled();
+  });
+
   it('rejects categories outside the project and a zero total', async () => {
     const { useCase } = setup();
     await expect(useCase.create(PM, 'p-1', { ...INPUT, items: [{ ...INPUT.items[0], categoryId: 'c-x' }] }, NOTA)).rejects.toThrow('kategori CBS');
@@ -348,6 +373,8 @@ describe('cost out validation', () => {
       paymentDate: new Date('2026-12-11T00:00:00Z'),
     });
     expect(() => validateCostOutPayment({ accountId: 'acc-1' }, NOW)).toThrow('categoryId');
+    expect(validateCostOutPayment({ accountId: 'acc-1', categoryId: 'fc-1', paymentDate: '2026-12-01' }, NOW).paymentDate.toISOString().slice(0, 10)).toBe('2026-12-01');
+    expect(() => validateCostOutPayment({ accountId: 'acc-1', categoryId: 'fc-1', paymentDate: '2099-01-01' }, NOW)).toThrow('masa depan');
     expect(() => validateCostOutPayment({ accountId: 'acc-1', categoryId: 'fc-1', tenantId: 'x' }, NOW)).toThrow('Unsupported field');
   });
 

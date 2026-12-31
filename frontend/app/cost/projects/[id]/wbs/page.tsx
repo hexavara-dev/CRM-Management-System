@@ -32,7 +32,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Input } from "@/components/ui/input";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExpandCollapseToggle } from "@/components/ui/expand-collapse-toggle";
 import { HighlightText } from "@/components/ui/highlight-text";
@@ -96,8 +95,8 @@ export default function CostWbsPage() {
   const wbs = useCostWbs(id);
   const { save, remove, place } = useCostWbsMutations(id);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  /** Level WBS yang ditampilkan di panel kiri. */
-  const [navLevel, setNavLevel] = useState(1);
+  /** Parent di panel kiri yang sub-parent-nya disembunyikan. */
+  const [navCollapsed, setNavCollapsed] = useState<Set<string>>(new Set());
   /** Panel daftar parent bisa disembunyikan agar rincian memakai lebar penuh. */
   const [panelOpen, setPanelOpen] = useState(true);
   const [search, setSearch] = useState("");
@@ -150,13 +149,25 @@ export default function CostWbsPage() {
     return keep;
   }, [query, rows]);
 
-  // Panel kiri: semua pekerjaan pada level terpilih, termasuk item terdalam (leaf) yang volume & harganya diisi langsung.
-  const maxLevel = rows.reduce((max, row) => Math.max(max, row.level), 1);
-  const levels = Array.from({ length: maxLevel }, (_, index) => index + 1);
-  const level = Math.min(navLevel, levels.length);
+  // Panel kiri: pohon semua parent & sub-parent (plus pekerjaan level 1 meski belum punya sub).
   const byCode = new Map(rows.map((row) => [row.id, row]));
-  const parents = rows.filter((row) => row.level === level && (!matches || matches.has(row.id)));
-  const selected = parents.find((row) => row.id === selectedId) ?? parents[0];
+  const navRows = rows.filter((row) => (row.level === 1 || !row.isLeaf) && (!matches || matches.has(row.id)));
+  const navBranch = new Set(navRows.filter((row) => row.parentId).map((row) => row.parentId as string));
+  const navHidden: number[] = [];
+  const parents = navRows.filter((row) => {
+    if (matches) return true;
+    while (navHidden.length && navHidden.at(-1)! >= row.level) navHidden.pop();
+    if (navHidden.length) return false;
+    if (navCollapsed.has(row.id)) navHidden.push(row.level);
+    return true;
+  });
+  const selected = navRows.find((row) => row.id === selectedId) ?? parents[0];
+  const toggleNav = (rowId: string) =>
+    setNavCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(rowId)) next.add(rowId);
+      return next;
+    });
   // Induk pekerjaan terpilih, dari level 1 sampai induk langsungnya (untuk breadcrumb di judul).
   const ancestors: CostWbsRow[] = [];
   for (let parent = byCode.get(selected?.parentId ?? ""); parent; parent = byCode.get(parent.parentId ?? "")) ancestors.unshift(parent);
@@ -202,6 +213,11 @@ export default function CostWbsPage() {
   /** Pindah pekerjaan terpilih; draf sub yang belum disimpan di pekerjaan lama ikut ditutup. */
   const select = (rowId: string | null) => {
     setSelectedId(rowId);
+    // Pastikan induknya terbentang agar pekerjaan terpilih terlihat di panel kiri.
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const opened: string[] = [];
+    for (let parent = byId.get(byId.get(rowId ?? "")?.parentId ?? ""); parent; parent = byId.get(parent.parentId ?? "")) opened.push(parent.id);
+    if (opened.length) setNavCollapsed((current) => new Set([...current].filter((id) => !opened.includes(id))));
     setDraft((current) => (current?.parentId ? null : current));
   };
   const createDraft = async (target: typeof draft, description: string) => {
@@ -212,7 +228,6 @@ export default function CostWbsPage() {
     if (target) setDraft(null);
     else setQuickFor(parentId);
     // Parent baru langsung dipilih agar child-nya bisa segera ditambahkan.
-    if (!parentId) setNavLevel(1);
     if (!parentId) setSelectedId(tree.items.find((row) => row.level === 1 && !before.has(row.id))?.id ?? null);
   };
   const draftInput = (target: typeof draft, className?: string) => (
@@ -399,7 +414,10 @@ export default function CostWbsPage() {
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
                   <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" aria-label="Cari pekerjaan" className="h-10 bg-white pl-9" />
                 </div>
-                <ExpandCollapseToggle className="shrink-0" disabled={!!query} onChange={(all) => setCollapsed(all ? new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)) : new Set())} />
+                <ExpandCollapseToggle className="shrink-0" disabled={!!query} onChange={(all) => {
+                    setCollapsed(all ? new Set(rows.filter((row) => !row.isLeaf).map((row) => row.id)) : new Set());
+                    setNavCollapsed(all ? new Set(navBranch) : new Set());
+                  }} />
               </div>
 
               <DndContext
@@ -436,20 +454,6 @@ export default function CostWbsPage() {
                       </Tooltip>
                     </div>
                   </div>
-                  {levels.length > 1 && (
-                    <Select value={String(level)} onValueChange={(value) => { setNavLevel(Number(value)); select(null); }}>
-                      <SelectTrigger aria-label="Level parent" className="mt-3 w-full bg-white">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {levels.map((value) => (
-                          <SelectItem key={value} value={String(value)}>
-                            Level {value}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
                   <div className="scrollbar-styled -mr-2 mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2">
                     {parents.length === 0 && draft?.parentId !== null ? (
                       <p className="py-10 text-center text-sm text-ink-muted">
@@ -458,6 +462,8 @@ export default function CostWbsPage() {
                     ) : (
                       parents.map((row) => {
                         const active = row.id === selected?.id;
+                        const hasSub = navBranch.has(row.id);
+                        const isOpen = !!query || !navCollapsed.has(row.id);
                         return (
                           <DropBox
                             key={row.id}
@@ -469,11 +475,12 @@ export default function CostWbsPage() {
                             onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && select(row.id)}
                             aria-current={active ? "true" : undefined}
                             className={cn(
-                              "group relative flex w-full cursor-pointer items-center gap-2 rounded-lg border py-2.5 pr-2 pl-5 text-left transition-colors",
+                              "group relative flex cursor-pointer items-center gap-2 rounded-lg border py-2.5 pr-2 pl-5 text-left transition-colors",
                               active ? "border-primary/40 bg-primary-surface text-primary" : "border-neutral-border text-ink hover:bg-neutral-surface",
                               dragId === row.id && "opacity-40",
                               dropHintClass(dropHint, row.id),
                             )}
+                            style={{ marginLeft: (row.level - 1) * 16 }}
                           >
                             <span className="absolute top-1/2 left-0 -translate-y-1/2">
                               <DragHandle id={row.id} label={row.description} disabled={!draggable} />
@@ -484,9 +491,23 @@ export default function CostWbsPage() {
                             </span>
                             <span className="min-w-0 flex-1">
                               <TruncateTip text={row.description} highlight={query} className="text-sm font-medium" />
-                              {row.parentId && <span className="block truncate text-xs text-ink-muted">{byCode.get(row.parentId)?.description}</span>}
                             </span>
-                            <ChevronRight className="size-4 shrink-0 text-ink-muted" />
+                            {hasSub && (
+                              <button
+                                type="button"
+                                className="shrink-0 cursor-pointer rounded p-0.5 text-ink-muted hover:bg-neutral-surface hover:text-ink disabled:cursor-default"
+                                disabled={!!query}
+                                aria-label={isOpen ? "Ciutkan sub-parent" : "Bentangkan sub-parent"}
+                                aria-expanded={isOpen}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleNav(row.id);
+                                }}
+                                onKeyDown={(event) => event.stopPropagation()}
+                              >
+                                {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                              </button>
+                            )}
                           </DropBox>
                         );
                       })
@@ -531,7 +552,7 @@ export default function CostWbsPage() {
                                   <Fragment key={row.id}>
                                     <BreadcrumbItem className="min-w-0">
                                       <BreadcrumbLink asChild>
-                                        <button type="button" title={row.description} className="max-w-64 cursor-pointer truncate text-ink-secondary hover:text-primary" onClick={() => { setNavLevel(row.level); select(row.id); }}>
+                                        <button type="button" title={row.description} className="max-w-64 cursor-pointer truncate text-ink-secondary hover:text-primary" onClick={() => select(row.id)}>
                                           <span className="tabular-nums">{row.code}</span> {row.description}
                                         </button>
                                       </BreadcrumbLink>

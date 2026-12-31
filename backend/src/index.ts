@@ -661,6 +661,7 @@ app.get('/api/cost/approvals', authMiddleware, approveCostOut, costOuts.approval
 app.get(COST_OUT, authMiddleware, viewCostOut, costOuts.list);
 app.get(`${COST_OUT}/options`, authMiddleware, createCostOut, costOuts.options);
 app.post(COST_OUT, authMiddleware, createCostOut, upload.single('nota'), costOuts.create);
+app.post(`${COST_OUT}/record`, authMiddleware, createCostOut, upload.fields([{ name: 'nota', maxCount: 1 }, { name: 'paymentProof', maxCount: 1 }]), costOuts.record);
 app.get(`${COST_OUT}/:costOutId`, authMiddleware, viewCostOut, costOuts.detail);
 app.put(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, upload.single('nota'), costOuts.update);
 app.delete(`${COST_OUT}/:costOutId`, authMiddleware, createCostOut, costOuts.remove);

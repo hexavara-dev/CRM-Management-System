@@ -35,7 +35,7 @@ export interface CostReportOverview {
 export interface CostReportItemDetail {
   item: CostComparison & { id: string; code: string; description: string; volume: string; unit: string | null };
   categories: (CostComparison & { id: string; name: string })[];
-  costOuts: { id: string; activityName: string; transactionDate: string; vendorName: string; totalAmount: string; notaFileUrl: string }[];
+  costOuts: { id: string; activityName: string; transactionDate: string; vendorName: string | null; totalAmount: string; notaFileUrl: string }[];
 }
 
 

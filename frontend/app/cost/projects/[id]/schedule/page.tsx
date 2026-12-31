@@ -39,8 +39,9 @@ import {
   shortMonths,
   type Targets,
   targetsOf,
-  toggleMonth,
-  togglePlan,
+  markMonth,
+  markWeeks,
+  type Unit,
   type View,
   weeksByMonth,
 } from "./components/schedule-plan";
@@ -117,6 +118,7 @@ export default function CostSchedulePage() {
   const save = useSaveCostSchedule(id);
   const [period, setPeriod] = useState<Period>("month");
   const [view, setView] = useState<View>("gantt");
+  const [unit, setUnit] = useState<Unit>("percent");
   const [search, setSearch] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   /** Salinan jadwal (mingguan dan target bulan) saat mode edit; `base*` pembanding untuk mengetahui pekerjaan yang berubah. */
@@ -192,12 +194,12 @@ export default function CostSchedulePage() {
   // Bulanan: tandai/isi target bulan. Mingguan: tandai/isi minggu.
   const toggleColumn = useCallback(
     (itemId: string, column: Column) =>
-      changeItem(itemId, (item) => (period === "month" ? toggleMonth(item, column.month, column.weeks) : { ...item, plan: togglePlan(item.plan, column.weeks) })),
-    [changeItem, period],
+      changeItem(itemId, (item) => (period === "month" ? markMonth(item, column.month, column.weeks, byMonth) : markWeeks(item, column.weeks))),
+    [byMonth, changeItem, period],
   );
   const fillColumn = useCallback(
     (itemId: string, column: Column, percent: number) =>
-      changeItem(itemId, (item) => (period === "month" ? setTarget(item, column.month, percent) : { ...item, plan: fillPlan(item.plan, column.weeks, percent) })),
+      changeItem(itemId, (item) => (period === "month" ? setTarget(item, column.month, percent, column.weeks) : { ...item, plan: fillPlan(item.plan, column.weeks, percent) })),
     [changeItem, period],
   );
   const evenRow = useCallback((itemId: string) => changeItem(itemId, (item) => evenItem(item, period, byMonth)), [byMonth, changeItem, period]);
@@ -312,6 +314,17 @@ export default function CostSchedulePage() {
                       ].map((option) => (draft && option.value !== view ? { ...option, disabled: true, title: "Simpan atau batalkan perubahan dulu" } : option))}
                       onChange={setView}
                     />
+                    {view === "percent" && (
+                      <Segmented
+                        label="Satuan isian"
+                        value={unit}
+                        options={[
+                          { value: "percent" as Unit, label: "%" },
+                          { value: "volume" as Unit, label: "Volume" },
+                        ]}
+                        onChange={setUnit}
+                      />
+                    )}
                     <Segmented
                       label="Periode"
                       value={period}
@@ -359,6 +372,7 @@ export default function CostSchedulePage() {
                       columns={columns}
                       period={period}
                       view={view}
+                      unit={unit}
                       today={todayOf()}
                       editing={!!draft}
                       showHint={!!draft && emptySchedule}
@@ -376,10 +390,10 @@ export default function CostSchedulePage() {
                     {draft && (
                       <p className="text-primary italic">
                         {view === "gantt"
-                          ? "Klik kolom untuk menandai kapan pekerjaan dikerjakan, lalu isi persentasenya di tampilan Presentase. Klik lagi untuk membatalkan."
+                          ? "Klik kolom untuk menandai kapan pekerjaan dikerjakan; 100% otomatis dibagi rata ke kolom yang ditandai dan bisa diubah di tampilan Presentase. Klik lagi untuk membatalkan."
                           : period === "month"
-                            ? "Isi target persentase setiap bulan. Rinciannya diisi di tampilan Mingguan dan tidak boleh melebihi target bulan."
-                            : "Isi persentase setiap minggu. Di bulan yang punya target, jumlah mingguan maksimal sebesar targetnya."}
+                            ? "Isi target setiap bulan (persen atau volume). Minggu-minggunya otomatis dibagi rata dan bisa diubah di tampilan Mingguan, tidak boleh melebihi target bulan."
+                            : "Isi persentase atau volume setiap minggu. Di bulan yang punya target, jumlah mingguan maksimal sebesar targetnya."}
                       </p>
                     )}
                     <p className="text-ink-muted">

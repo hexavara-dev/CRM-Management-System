@@ -61,7 +61,7 @@ const projectSchema = z
     if (value.budgetType !== "RAB") return;
     const margin = Number(value.marginPercent.replace(",", "."));
     if (value.marginPercent === "") ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Wajib diisi untuk RAB." });
-    else if (!Number.isFinite(margin) || margin < 0 || margin >= 100) ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Margin harus 0 sampai 99,99%." });
+    else if (!Number.isFinite(margin) || margin < 0 || margin >= 100) ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Target margin harus 0 sampai 99,99%." });
     else if (Math.round(margin * 100) !== margin * 100) ctx.addIssue({ code: "custom", path: ["marginPercent"], message: "Maksimal 2 angka desimal." });
   })
   .refine((value) => !value.startDate || !value.endDate || value.endDate >= value.startDate, {
@@ -167,6 +167,11 @@ export function ProjectWizard({
   const budgetTypeLocked = Boolean(wbs.data?.items.some((row) => row.costs.length > 0));
   const isRab = values.budgetType === "RAB";
   const margin = Number(String(values.marginPercent ?? "").replace(",", ".")) || 0;
+  // Dasar pratinjau: total RAB dari WBS bila sudah ada harga, selain itu Budget yang sedang diisi.
+  const totalRab = Number(wbs.data?.summary.totalRab ?? 0);
+  const marginBase = totalRab > 0 ? totalRab : Number(values.budget) || 0;
+  const marginBaseLabel = totalRab > 0 ? "total RAB" : "budget";
+  const costLimit = Math.round((marginBase * (100 - margin)) / 100);
   const budget = typeof values.budget === "number" ? values.budget : 0;
   const byProgress = Boolean(values.isTerminByProgress);
   const totalTermin = termins.reduce((sum, termin) => sum + termin.nominal, 0);
@@ -285,14 +290,15 @@ export function ProjectWizard({
                       {budgetTypeLocked
                         ? "Tidak bisa diubah karena WBS sudah memiliki harga."
                         : isRab
-                          ? "Total WBS = nilai jual; batas biaya aktual dipotong margin."
+                          ? "Total WBS = nilai jual; batas biaya aktual dipotong target margin."
                           : "Total WBS = anggaran biaya pelaksanaan (batas biaya aktual)."}
                     </HelperText>
+                    {isRab && totalRab > 0 && <HelperText className="mt-0.5 font-medium text-ink">Total RAB saat ini: {formatRupiah(totalRab)}</HelperText>}
                   </div>
                   {isRab ? (
                     <FormInput
                       name="marginPercent"
-                      label="Margin (%)"
+                      label="Target Margin (%)"
                       type="number"
                       inputMode="decimal"
                       min={0}
@@ -300,7 +306,11 @@ export function ProjectWizard({
                       step="0.01"
                       placeholder="Contoh: 30"
                       required
-                      helperText={`Batas biaya aktual = ${(100 - margin).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari total RAB.`}
+                      helperText={
+                        marginBase > 0
+                          ? `Target margin ${formatRupiah(marginBase - costLimit)} · batas biaya aktual ${formatRupiah(costLimit)} (${(100 - margin).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari ${marginBaseLabel} ${formatRupiah(marginBase)}).`
+                          : `Batas biaya aktual = ${(100 - margin).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari total RAB.`
+                      }
                     />
                   ) : (
                     <div className="hidden md:block" />
@@ -521,7 +531,7 @@ export function ProjectWizard({
                   </div>
                   <div className="rounded-lg border border-neutral-border bg-neutral-surface px-4 py-3">
                     <p className="text-sm text-ink-muted">Jenis Anggaran</p>
-                    <p className="font-semibold text-ink">{isRab ? `RAB · Margin ${margin.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%` : "RAP"}</p>
+                    <p className="font-semibold text-ink">{isRab ? `RAB · Target Margin ${margin.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%` : "RAP"}</p>
                   </div>
                   <div className="rounded-lg border border-neutral-border bg-neutral-surface px-4 py-3">
                     <p className="text-sm text-ink-muted">Date</p>

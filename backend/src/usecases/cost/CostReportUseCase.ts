@@ -66,7 +66,7 @@ export class CostReportUseCase {
     for (const row of outItems) {
       const approved = row.costOut.status === 'APPROVED';
       add(byCategory, row.categoryId, approved, D(row.total));
-      add(byItem, row.costOut.wbsItemId, approved, D(row.total));
+      if (row.costOut.wbsItemId) add(byItem, row.costOut.wbsItemId, approved, D(row.total));
       extraCategories.set(row.categoryId, row.category);
     }
 
@@ -176,7 +176,7 @@ export class CostReportUseCase {
           id: out.id,
           activityName: out.activityName,
           transactionDate: out.transactionDate.toISOString().slice(0, 10),
-          vendorName: out.vendor.name,
+          vendorName: out.vendor?.name ?? null,
           totalAmount: money(D(out.totalAmount)),
           notaFileUrl: out.notaFileUrl,
         })),

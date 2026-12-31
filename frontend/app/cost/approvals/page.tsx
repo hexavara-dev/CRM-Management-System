@@ -105,9 +105,9 @@ export default function CostApprovalsPage() {
                             <TableCell className="whitespace-nowrap">{formatDate(row.transactionDate)}</TableCell>
                             <TableCell className="break-words">
                               {row.activityName}
-                              <p className="text-xs text-ink-subtle">{row.wbsItem.description}</p>
+                              {row.wbsItem && <p className="text-xs text-ink-subtle">{row.wbsItem.description}</p>}
                             </TableCell>
-                            <TableCell className="break-words">{row.vendor.name}</TableCell>
+                            <TableCell className="break-words">{row.vendor?.name ?? "-"}</TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">{formatRupiah(Number(row.totalAmount))}</TableCell>
                             <TableCell>
                               <CostOutStatusBadge status={row.status} />

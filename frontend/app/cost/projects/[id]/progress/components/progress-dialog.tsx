@@ -12,6 +12,7 @@ import { FormInput } from "@/components/ui/form-input";
 import FormSelect from "@/components/ui/form-select";
 import { FormTextarea } from "@/components/ui/form-textarea";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type CostProgressOverview, useCostProgressMutations } from "@/hooks/use-cost-progress";
 import { todayInJakarta } from "../../cost-in/components/cost-in-dialog";
 
@@ -21,9 +22,16 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const formatVolume = (value: string | number) => Number(value).toLocaleString("id-ID", { maximumFractionDigits: 3 });
 
 type Item = CostProgressOverview["items"][number];
+/** Cara mengisi progres; yang disimpan tetap volume. */
+type Mode = "volume" | "percent";
+
+/** Persen dari volume pekerjaan → volume (maks. 3 desimal). */
+const percentToVolume = (percent: number, item: Item) => Math.round(((percent * Number(item.volume)) / 100) * 1000) / 1000;
+/** Sisa pekerjaan dalam persen (2 desimal, dibulatkan ke bawah agar tidak melebihi sisa volume). */
+const remainingPercent = (item: Item) => (Number(item.volume) > 0 ? Math.floor((Number(item.remaining) / Number(item.volume)) * 10000) / 100 : 0);
 
 // Sama dengan validasi backend (presentation/validation/costProgress.ts); sisa volume diperiksa per pekerjaan.
-const schemaFor = (items: Item[], startDate: string) =>
+const schemaFor = (items: Item[], startDate: string, mode: Mode) =>
   z
     .object({
       wbsItemId: z.string().min(1, "Pilih pekerjaan."),
@@ -35,12 +43,19 @@ const schemaFor = (items: Item[], startDate: string) =>
       volume: z
         .string()
         .trim()
-        .refine((value) => /^\d+(\.\d{1,3})?$/.test(value) && Number(value) > 0, "Lebih dari 0, maksimal 3 angka di belakang koma."),
+        .refine(
+          (value) => (mode === "percent" ? /^\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,3})?$/).test(value) && Number(value) > 0,
+          mode === "percent" ? "Lebih dari 0, maksimal 2 angka di belakang koma." : "Lebih dari 0, maksimal 3 angka di belakang koma.",
+        ),
       description: z.string().trim().min(1, "Keterangan wajib diisi.").max(500, "Maksimal 500 karakter."),
     })
     .superRefine((value, ctx) => {
       const item = items.find((row) => row.id === value.wbsItemId);
-      if (item && Number(value.volume) > Number(item.remaining)) {
+      if (!item) return;
+      if (mode === "percent") {
+        if (Number(value.volume) > remainingPercent(item)) ctx.addIssue({ code: "custom", path: ["volume"], message: `Melebihi sisa ${formatVolume(remainingPercent(item))}%` });
+        else if (percentToVolume(Number(value.volume), item) <= 0) ctx.addIssue({ code: "custom", path: ["volume"], message: "Terlalu kecil untuk volume pekerjaan ini." });
+      } else if (Number(value.volume) > Number(item.remaining)) {
         ctx.addIssue({ code: "custom", path: ["volume"], message: `Melebihi sisa volume ${formatVolume(item.remaining)} ${item.unit ?? ""}`.trim() });
       }
     });
@@ -50,8 +65,9 @@ type FormValues = z.infer<ReturnType<typeof schemaFor>>;
 export function ProgressDialog({ projectId, data, onClose }: { projectId: string; data: CostProgressOverview; onClose: () => void }) {
   const { create } = useCostProgressMutations(projectId);
   const open = data.items.filter((item) => Number(item.volume) > 0 && Number(item.remaining) > 0);
+  const [mode, setMode] = useState<Mode>("volume");
   const form = useForm<FormValues>({
-    resolver: zodResolver(schemaFor(data.items, data.project.startDate)),
+    resolver: zodResolver(schemaFor(data.items, data.project.startDate, mode)),
     defaultValues: { wbsItemId: "", reportDate: todayInJakarta(), volume: "", description: "" },
   });
   const wbsItemId = useWatch({ control: form.control, name: "wbsItemId" });
@@ -80,7 +96,15 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
       setPhotoError(problem);
       if (problem) return;
       try {
-        await create.mutateAsync({ ...values, volume: values.volume.trim(), photos });
+        const item = data.items.find((row) => row.id === values.wbsItemId);
+        // Mode persen: dikonversi ke volume; sisa penuh dikirim tepat sisa volumenya agar tidak meleset karena pembulatan.
+        const volume =
+          mode === "percent" && item
+            ? Number(values.volume) >= remainingPercent(item)
+              ? item.remaining
+              : String(percentToVolume(Number(values.volume), item))
+            : values.volume.trim();
+        await create.mutateAsync({ ...values, volume, photos });
         onClose();
       } catch {
         // Pesan error ditampilkan oleh mutation; dialog tetap terbuka untuk diperbaiki.
@@ -94,7 +118,7 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Catat Progress</DialogTitle>
-          <DialogDescription>Isi volume yang diselesaikan sejak laporan terakhir, bukan total.</DialogDescription>
+          <DialogDescription>Isi progres yang diselesaikan sejak laporan terakhir (volume atau persentase), bukan total.</DialogDescription>
         </DialogHeader>
         {open.length === 0 ? (
           <div className="rounded-xl border border-dashed border-neutral-border py-10 text-center text-sm text-ink-muted">
@@ -113,15 +137,37 @@ export function ProgressDialog({ projectId, data, onClose }: { projectId: string
                 placeholder="Pilih pekerjaan"
                 options={open.map((item) => ({ value: item.id, label: `${item.code} ${item.description}` }))}
               />
+              <div className="space-y-2">
+                <Label>Isi progres dalam</Label>
+                <Tabs
+                  value={mode}
+                  onValueChange={(value) => {
+                    setMode(value as Mode);
+                    form.setValue("volume", "");
+                    form.clearErrors("volume");
+                  }}
+                >
+                  <TabsList aria-label="Satuan progres" className="h-10">
+                    <TabsTrigger value="volume">Volume</TabsTrigger>
+                    <TabsTrigger value="percent">Persentase</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormInput name="reportDate" label="Tanggal Laporan" type="date" min={data.project.startDate} max={todayInJakarta()} required />
                 <FormInput
                   name="volume"
-                  label={`Volume Dikerjakan${selected?.unit ? ` (${selected.unit})` : ""}`}
+                  label={mode === "percent" ? "Progres Dikerjakan (%)" : `Volume Dikerjakan${selected?.unit ? ` (${selected.unit})` : ""}`}
                   inputMode="decimal"
                   placeholder="0"
                   required
-                  helperText={selected ? `Sisa ${formatVolume(selected.remaining)} dari ${formatVolume(selected.volume)} ${selected.unit ?? ""}`.trim() : undefined}
+                  helperText={
+                    !selected
+                      ? undefined
+                      : mode === "percent"
+                        ? `Sisa ${formatVolume(remainingPercent(selected))}% (${formatVolume(selected.remaining)} dari ${formatVolume(selected.volume)} ${selected.unit ?? ""})`.trim()
+                        : `Sisa ${formatVolume(selected.remaining)} dari ${formatVolume(selected.volume)} ${selected.unit ?? ""}`.trim()
+                  }
                 />
               </div>
               <FormTextarea name="description" label="Keterangan" placeholder="Galian sisi utara selesai" maxLength={500} required />

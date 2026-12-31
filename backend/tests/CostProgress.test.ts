@@ -124,7 +124,9 @@ describe('CostProgressUseCase', () => {
 
   it('builds weekly curve points with actual values only up to today', async () => {
     const { useCase } = setup();
-    const { curve } = await useCase.overview(PM, 'p-1');
+    const { curve, curveMonthly } = await useCase.overview(PM, 'p-1');
+    expect(curveMonthly.map((point) => point.date)).toEqual(['2026-01-01', '2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30', '2026-12-31']);
+    expect(curveMonthly.find((point) => point.date === '2026-03-31')?.actual).toBe(87.5);
     expect(curve[0]).toEqual({ date: '2026-01-01', planned: 0, actual: 0 });
     expect(curve.at(-1)).toEqual({ date: '2026-12-31', planned: 100, actual: null });
     expect(curve.find((point) => point.date === '2026-02-05')?.actual).toBe(12.5);

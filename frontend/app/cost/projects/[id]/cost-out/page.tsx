@@ -32,7 +32,7 @@ const OPEN_STATUSES = ["PENDING", "IN_REVIEW"];
 const formatShortDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 const formatLongDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 const formatQuantity = (value: string) => Number(value).toLocaleString("id-ID", { maximumFractionDigits: 3 });
-const wbsLabel = (row: CostOutRow) => [row.wbsItem.code, row.wbsItem.description].filter(Boolean).join(" ");
+const wbsLabel = (row: CostOutRow) => (row.wbsItem ? [row.wbsItem.code, row.wbsItem.description].filter(Boolean).join(" ") : "-");
 
 /** Kartu pengajuan pembayaran (Menunggu / Diproses) dengan aksi Detail, Reject, Approve. */
 function SubmissionCard({ row, canApprove, onDetail, onApprove, onReject }: { row: CostOutRow; canApprove: boolean; onDetail: () => void; onApprove: () => void; onReject: () => void }) {
@@ -42,11 +42,11 @@ function SubmissionCard({ row, canApprove, onDetail, onApprove, onReject }: { ro
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <p className="text-sm text-ink-muted">
-            {formatShortDate(row.transactionDate)} • {row.vendor.name}
+            {formatShortDate(row.transactionDate)}{row.vendor && ` • ${row.vendor.name}`}
             {row.status === "IN_REVIEW" && <span className="ml-2 rounded-full bg-info-bg px-2 py-0.5 text-xs font-medium text-info">In Review</span>}
           </p>
           <p className="text-sm text-ink-secondary">
-            <span className="font-semibold text-ink">WBS: {row.wbsItem.code ?? "-"}</span> - {row.wbsItem.description}
+            <span className="font-semibold text-ink">WBS: {row.wbsItem?.code ?? "-"}</span>{row.wbsItem && ` - ${row.wbsItem.description}`}
           </p>
           <p className="truncate text-base font-semibold text-ink" title={item?.description ?? row.activityName}>
             {item?.description ?? row.activityName}
@@ -102,7 +102,7 @@ export default function CostOutPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [sortStatus, setSortStatus] = useState<"asc" | "desc" | null>(null);
-  const [form, setForm] = useState<{ costOut?: CostOutDetail } | null>(null);
+  const [form, setForm] = useState<{ costOut?: CostOutDetail; direct?: boolean } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [review, setReview] = useState<{ kind: "approve" | "reject"; row: CostOutRow } | null>(null);
 
@@ -127,7 +127,7 @@ export default function CostOutPage() {
     const scoped = (data?.costOuts ?? []).filter((row) => (tab === "submission" ? OPEN_STATUSES.includes(row.status) : !OPEN_STATUSES.includes(row.status)));
     const matched = query
       ? scoped.filter((row) =>
-          [row.activityName, row.vendor.name, wbsLabel(row), row.firstItem?.description ?? "", row.firstItem?.category ?? "", formatRupiah(Number(row.totalAmount))].some((text) =>
+          [row.activityName, row.vendor?.name ?? "", wbsLabel(row), row.firstItem?.description ?? "", row.firstItem?.category ?? "", formatRupiah(Number(row.totalAmount))].some((text) =>
             text.toLowerCase().includes(query),
           ),
         )
@@ -173,10 +173,16 @@ export default function CostOutPage() {
                 />
               </div>
               {canCreate && (
-                <Button type="button" size="action" className="shrink-0" onClick={() => setForm({})} disabled={!data}>
-                  <Plus className="size-4" />
-                  Record Cost Out
-                </Button>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" size="action" onClick={() => setForm({})} disabled={!data}>
+                    <Plus className="size-4" />
+                    Ajukan Cost Out
+                  </Button>
+                  <Button type="button" size="action" variant="outline" className="border-primary text-primary hover:bg-primary-surface hover:text-primary" onClick={() => setForm({ direct: true })} disabled={!data}>
+                    <Plus className="size-4" />
+                    Record Cost Out
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -278,8 +284,8 @@ export default function CostOutPage() {
                           <TableCell className="max-w-44 truncate" title={wbsLabel(row)}>
                             {wbsLabel(row)}
                           </TableCell>
-                          <TableCell className="max-w-44 truncate" title={row.vendor.name}>
-                            {row.vendor.name}
+                          <TableCell className="max-w-44 truncate" title={row.vendor?.name}>
+                            {row.vendor?.name ?? "-"}
                           </TableCell>
                           <TableCell className="whitespace-nowrap tabular-nums">{formatRupiah(Number(row.totalAmount))}</TableCell>
                           <TableCell>
@@ -347,7 +353,7 @@ export default function CostOutPage() {
         </div>
 
         {form && data && (
-          <CostOutDialog key={form.costOut?.id ?? "new"} projectId={id} summary={data.summary} costOut={form.costOut} onClose={() => setForm(null)} />
+          <CostOutDialog key={form.costOut?.id ?? (form.direct ? "record" : "new")} projectId={id} summary={data.summary} costOut={form.costOut} direct={form.direct} onClose={() => setForm(null)} />
         )}
         {openId && (
           <CostOutDetailDialog

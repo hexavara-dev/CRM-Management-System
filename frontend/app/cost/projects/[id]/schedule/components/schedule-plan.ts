@@ -7,6 +7,8 @@ export type Plans = Record<string, Plan>;
 export type Targets = Record<string, Plan>;
 export type Period = "week" | "month";
 export type View = "gantt" | "percent";
+/** Satuan isian di tampilan Presentase: persen, atau volume pekerjaan (disimpan tetap sebagai persen). */
+export type Unit = "percent" | "volume";
 
 /** Satu kolom waktu; kolom bulan memuat beberapa minggu. */
 /** `group` = judul baris atas (bulan pada tampilan mingguan, tahun pada tampilan bulanan); `range` = tanggal untuk tooltip. */
@@ -125,11 +127,36 @@ export function toggleMonth({ plan, target }: ItemPlan, month: string, monthWeek
   return { plan, target: { ...target, [month]: 0 } };
 }
 
-/** Isi target bulan; 0 menghapus targetnya (minggu-minggu yang sudah diisi tetap). */
-export function setTarget({ plan, target }: ItemPlan, month: string, percent: number): ItemPlan {
-  if (percent > 0) return { plan, target: { ...target, [month]: percent } };
+/**
+ * Isi target bulan; minggu-minggunya otomatis ikut dibagi (rata bila masih kosong, proporsional bila sudah diisi)
+ * dan masih bisa diubah manual. 0 menghapus targetnya (minggu-minggu yang sudah diisi tetap).
+ */
+export function setTarget({ plan, target }: ItemPlan, month: string, percent: number, monthWeeks: string[]): ItemPlan {
+  if (percent > 0) return { plan: fillPlan(plan, monthWeeks, percent), target: { ...target, [month]: percent } };
   const { [month]: _removed, ...rest } = target;
   return { plan, target: rest };
+}
+
+/** 100% dibagi rata ke bulan-bulan, lalu target tiap bulan dibagi rata ke minggunya. */
+function evenMonths(months: string[], byMonth: Map<string, string[]>): ItemPlan {
+  if (months.length === 0) return { plan: {}, target: {} };
+  const target = evenPlan(months);
+  const plan: Plan = {};
+  for (const month of months) Object.assign(plan, evenPlan(byMonth.get(month) ?? [], target[month]));
+  return { plan, target };
+}
+
+/** Klik bulan di Gantt: tandai/batalkan bulan, lalu 100% otomatis dibagi rata ke semua bulan yang ditandai (bisa diubah manual). */
+export function markMonth(item: ItemPlan, month: string, monthWeeks: string[], byMonth: Map<string, string[]>): ItemPlan {
+  const next = toggleMonth(item, month, monthWeeks);
+  const marked = [...byMonth.keys()].filter((key) => key in next.target || (byMonth.get(key) ?? []).some((week) => week in next.plan));
+  return evenMonths(marked, byMonth);
+}
+
+/** Klik minggu di Gantt: tandai/batalkan minggu, lalu 100% otomatis dibagi rata ke semua minggu yang ditandai (bisa diubah manual). */
+export function markWeeks(item: ItemPlan, weeks: string[]): ItemPlan {
+  const marked = Object.keys(togglePlan(item.plan, weeks));
+  return { plan: marked.length > 0 ? evenPlan(marked) : {}, target: {} };
 }
 
 /**

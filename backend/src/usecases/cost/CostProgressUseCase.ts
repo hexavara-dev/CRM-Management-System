@@ -74,7 +74,8 @@ export class CostProgressUseCase {
     });
 
     const plan = projectPlan(project, leaves, schedule.plans, schedule.targets);
-    const curve = this.curve(project.startDate, project.endDate, leaves, reports, plan.plannedAt);
+    const curve = this.curve(project.startDate, project.endDate, leaves, reports, plan.plannedAt, 'week');
+    const curveMonthly = this.curve(project.startDate, project.endDate, leaves, reports, plan.plannedAt, 'month');
     const plannedToday = plan.plannedAt(dateOnly(this.now()));
 
     return {
@@ -104,6 +105,8 @@ export class CostProgressUseCase {
       items,
       termins: this.terminRealization(termins, leaves, done, progress, project.isTerminByProgress),
       curve,
+      /** Kurva yang sama dengan titik di akhir setiap bulan. */
+      curveMonthly,
     };
   }
 
@@ -267,14 +270,16 @@ export class CostProgressUseCase {
 
   /**
    * Titik kurva S dari tanggal mulai sampai selesai (diperpanjang sampai hari ini bila proyek terlambat).
-   * Jarak titik minimal 7 hari dan paling banyak 120 titik; garis aktual berhenti di hari ini.
+   * Mingguan: jarak titik minimal 7 hari dan paling banyak 120 titik. Bulanan: titik di akhir setiap bulan.
+   * Garis aktual berhenti di hari ini.
    */
   private curve(
     start: Date,
     end: Date,
     leaves: Leaf[],
     reports: { wbsItemId: string; reportDate: Date; volume: Prisma.Decimal }[],
-    plannedAt: (date: string) => Prisma.Decimal
+    plannedAt: (date: string) => Prisma.Decimal,
+    period: 'week' | 'month'
   ) {
     const today = dateOnly(this.now());
     const startTime = new Date(`${dateOnly(start)}T00:00:00Z`).getTime();
@@ -282,8 +287,18 @@ export class CostProgressUseCase {
     const days = Math.max(Math.round((lastTime - startTime) / DAY), 0);
     const step = Math.max(7, Math.ceil(days / MAX_CURVE_POINTS));
     const dates: string[] = [];
-    for (let offset = 0; offset < days; offset += step) dates.push(dateOnly(new Date(startTime + offset * DAY)));
-    dates.push(dateOnly(new Date(lastTime)));
+    const last = dateOnly(new Date(lastTime));
+    if (period === 'month') {
+      dates.push(dateOnly(new Date(startTime)));
+      const cursor = new Date(startTime);
+      // Akhir bulan: hari ke-0 bulan berikutnya.
+      for (let monthEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0)); dateOnly(monthEnd) < last; monthEnd = new Date(Date.UTC(monthEnd.getUTCFullYear(), monthEnd.getUTCMonth() + 2, 0))) {
+        if (dateOnly(monthEnd) > dates[dates.length - 1]!) dates.push(dateOnly(monthEnd));
+      }
+    } else {
+      for (let offset = 0; offset < days; offset += step) dates.push(dateOnly(new Date(startTime + offset * DAY)));
+    }
+    if (dates[dates.length - 1] !== last) dates.push(last);
 
     const done = new Map<string, Prisma.Decimal>();
     let index = 0;

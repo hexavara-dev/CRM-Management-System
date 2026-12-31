@@ -36,6 +36,8 @@ export interface CostProgressOverview {
     readyToBill: boolean;
   }[];
   curve: { date: string; planned: number; actual: number | null }[];
+  /** Kurva yang sama dengan titik di akhir setiap bulan. */
+  curveMonthly: { date: string; planned: number; actual: number | null }[];
 }
 
 export interface CostProgressReport {
